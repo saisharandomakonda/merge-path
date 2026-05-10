@@ -11,7 +11,7 @@ This describes the current code path, not the older product sketch.
 - `dev:web` - Next.js at `localhost:3000`
 
 Memurai must already be running as the Redis-compatible broker on
-`redis://localhost:6379/0`. `npm run dev:redis` checks the Windows service
+`redis://127.0.0.1:6379/0`. `npm run dev:redis` checks the Windows service
 status.
 
 ## 2. Startup
@@ -154,7 +154,7 @@ Repo phase is updated from strategy: `C_continue`, `B_buffer`, `cooldown`, or
 - Main database: `data/mergepath.db`
 - Working clones: `workspace/repos/{repo_id}/`
 - Pipeline logs: `log_events`
-- Redis-compatible broker: Memurai on `localhost:6379`
+- Redis-compatible broker: Memurai on `127.0.0.1:6379`
 
 Only GitHub/OpenAI/Codex network calls and intentional GitHub PR/comment actions
 leave the machine.

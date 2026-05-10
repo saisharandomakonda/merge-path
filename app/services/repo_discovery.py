@@ -55,6 +55,12 @@ def save_filters(db: Session, filters: DiscoveryFilters) -> None:
 
 
 def build_search_query(filters: DiscoveryFilters) -> str:
+    """Build a GitHub /search/repositories query.
+
+    Note: `label:` is an issue/PR qualifier and does NOT work on repository
+    search. We use `good-first-issues:` / `help-wanted-issues:` instead,
+    which are first-class repo qualifiers.
+    """
     parts: list[str] = []
 
     langs = [_LANGUAGE_QUERY_NAMES[lang] for lang in filters.languages if lang in _LANGUAGE_QUERY_NAMES]
@@ -66,11 +72,13 @@ def build_search_query(filters: DiscoveryFilters) -> str:
     else:
         parts.append(f"stars:>={filters.min_stars}")
 
-    if filters.label:
-        # GitHub search syntax: label values with spaces must be quoted
-        parts.append(f'label:"{filters.label}"')
-
-    if filters.min_open_issues > 0:
+    label = (filters.label or "").strip().lower()
+    if label in {"help wanted", "help-wanted"}:
+        parts.append(f"help-wanted-issues:>={max(filters.min_open_issues, 1)}")
+    elif label:
+        # Default: anything else is treated as "good first issue" intent
+        parts.append(f"good-first-issues:>={max(filters.min_open_issues, 1)}")
+    elif filters.min_open_issues > 0:
         parts.append(f"good-first-issues:>={filters.min_open_issues}")
 
     if filters.pushed_within_days > 0:

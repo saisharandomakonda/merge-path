@@ -29,9 +29,20 @@ def test_build_search_query_default():
     q = build_search_query(DiscoveryFilters())
     assert "language:Python" in q
     assert "stars:100..5000" in q
-    assert 'label:"good first issue"' in q
+    assert "good-first-issues:>=1" in q
+    # `label:` is not a repository qualifier; must NOT appear
+    assert "label:" not in q
     assert "is:public" in q
     assert "archived:false" in q
+
+
+def test_build_search_query_help_wanted_label():
+    from app.schemas.discovery import DiscoveryFilters
+    from app.services.repo_discovery import build_search_query
+
+    q = build_search_query(DiscoveryFilters(label="help wanted"))
+    assert "help-wanted-issues:>=1" in q
+    assert "good-first-issues:" not in q
 
 
 def test_build_search_query_multilang():

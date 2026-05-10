@@ -30,7 +30,7 @@ Underspecified / decisions I'd make but want to confirm
 The repo has a server-rendered HTML page in app/ui.py. Spec calls for Next.js + React + TypeScript + Tailwind in web/. Are we starting web/ from scratch in phase 7, and keeping the HTML stub working in the meantime, or rip out app/ui.py now?
 
 8. Codex CLI flags.
-The spec acknowledges the actual flag set "depends on the Codex CLI version installed" and only _build_command() should change. Do you have the Codex CLI installed locally, and what version? I'd like to validate the assumed codex exec --cwd ... --prompt-file ... --non-interactive --max-loc N --scope FILE syntax against the real binary before building around it. If it doesn't exist, we stub CodexRunner behind a fake-mode env flag.
+The spec acknowledges the actual flag set "depends on the Codex CLI version installed" and only _build_command() should change. Do you have the Codex CLI installed locally, and what version? I'd like to validate the assumed codex exec --cwd ... --prompt-file ... --non-interactive --max-loc N --scope FILE syntax against the real binary before building around it.
 
 9. "Local dev" means single-user without a JWT login.
 The spec assumes JWT, but PRD says "single-user, self-hosted." Acceptable to ship with a single fixed user seeded at startup and a dev-mode bypass for Authorization header (DEV_AUTO_LOGIN=true)?

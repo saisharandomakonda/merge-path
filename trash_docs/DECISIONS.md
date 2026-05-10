@@ -16,7 +16,7 @@ If a decision here conflicts with a `build_docs/` spec, this file wins. Specs th
 | Database | **SQLite** with WAL mode (single-user local app) |
 | ORM | SQLAlchemy + Alembic |
 | Background jobs | **ARQ** (not Celery) |
-| Job broker | Redis-compatible broker via **Memurai on Windows** (`redis://localhost:6379/0`) |
+| Job broker | Redis-compatible broker via **Memurai on Windows** (`redis://127.0.0.1:6379/0`) |
 | Frontend | **Next.js + React + TypeScript + Tailwind** in `web/` |
 | Charts | Recharts |
 | Code agent | **Codex CLI via official Python SDK** (`openai-codex-sdk` / `codex_app_server`); subprocess fallback |
@@ -152,7 +152,6 @@ with Codex() as codex:
 - Use `output_schema` parameter for structured fix plans (replaces parsing `fix_plan.json` from disk)
 - Sandbox mode: `workspace-write` (allow file edits, no network for the patch stage)
 - Capture diff via `git diff` after thread completes
-- `CODEX_FAKE_MODE=true` env flag returns canned diffs for testing without burning real Codex calls
 
 User installs once: `npm install -g @openai/codex` + `codex login` + `pip install openai-codex-sdk`.
 

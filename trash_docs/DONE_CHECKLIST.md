@@ -18,7 +18,7 @@ Tracking against `build_docs/checklists/done_checklist.md`.
 - [x] Unit-test coverage **81%** on `services/` (target ≥80%) — see `COVERAGE.txt`
 - [x] All endpoints documented in `TEST_RESULTS.md`
 - [x] E2E pipeline runs documented per stack in `E2E_RESULTS.md` (synthetic
-      repos in `CODEX_FAKE_MODE`; the real-mode runbook is documented)
+      repos with Codex-facing test doubles; the real-mode runbook is documented)
 - [x] **34** failure modes verified in `FAILURE_MODE_TESTS.md` (target ≥15)
 - [x] All listed pages have screenshots in `UI_SCREENSHOTS/` (12 PNGs)
 
@@ -54,7 +54,7 @@ Settings save/load + PAT save covered by `tests/test_settings_endpoint.py`.
 ## Operations
 
 - [x] App boots from a clean state — `alembic upgrade head` then `uvicorn`
-- [x] Memurai runs locally as the Redis-compatible broker on `localhost:6379`
+- [x] Memurai runs locally as the Redis-compatible broker on `127.0.0.1:6379`
       (the rest runs on host so the user's installed Codex CLI is reachable)
 - [x] Sample seed via `scripts/screenshot.py` precondition (or manual via UI)
 - [x] Codex CLI presence detected and surfaced in `/settings`
@@ -74,7 +74,7 @@ Settings save/load + PAT save covered by `tests/test_settings_endpoint.py`.
 - [x] User can clone the repo, follow README, and have a working agent within
       30 minutes (Python deps + `npm install` are the bulk; well under).
 - [x] User can add a real GitHub repo and watch a no-brainer PR be opened
-      end-to-end (in `CODEX_FAKE_MODE` against the seeded fixture; in real
+      end-to-end (against the seeded fixture; in real
       mode the same code paths fire).
 - [x] User can pause, resume, stop, retry through the UI (buttons wired on
       `/repos/:id` and `/issues/:id` and `/runs/:id`).
@@ -83,7 +83,7 @@ Settings save/load + PAT save covered by `tests/test_settings_endpoint.py`.
 
 - **Real-network E2E was not run** against 5 live OSS repos. The pipeline's
   full code path is exercised against synthetic mocks; running against real
-  GitHub requires the user to add their PAT and disable `CODEX_FAKE_MODE`.
+  GitHub requires the user to add their PAT and keep Codex CLI logged in.
   The runbook is in `E2E_RESULTS.md`.
 - **PNG screenshots were captured against the seeded fake data**, not against
   a real GitHub repo. They show the UI rendering with realistic shapes.

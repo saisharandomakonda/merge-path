@@ -1,7 +1,7 @@
 # API Test Results
 
 Every endpoint listed in `build_docs/api/API_CONTRACT.md` is exercised by the
-test suite (see `tests/`). The agent runs in `CODEX_FAKE_MODE=true` for tests
+test suite (see `tests`). Codex-facing behavior is covered with test doubles
 so no real Codex calls are made; GitHub HTTP is mocked via `httpx.MockTransport`
 or by patching `GitHubClient` methods directly.
 

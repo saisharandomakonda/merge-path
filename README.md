@@ -17,7 +17,7 @@ implementation decisions are tracked in [`trash_docs/DECISIONS.md`](./trash_docs
 | Live logs | Server-Sent Events at `/api/v1/runs/{id}/stream` |
 | Database | SQLite with WAL mode, managed by Alembic |
 | Worker | ARQ worker, with inline threaded fallback if ARQ/Redis is unavailable |
-| Broker | Memurai on Windows, Redis-compatible at `redis://localhost:6379/0` |
+| Broker | Memurai on Windows, Redis-compatible at `redis://127.0.0.1:6379/0` |
 | Frontend | Next.js 14, React, TypeScript, Tailwind, React Query, Recharts |
 | GitHub | `httpx` REST wrapper in `app/services/github_client.py` |
 | Code agent | Codex CLI subprocess through `app/services/codex_runner.py` |
@@ -27,7 +27,7 @@ implementation decisions are tracked in [`trash_docs/DECISIONS.md`](./trash_docs
 - Python 3.11+
 - Node 18+
 - Git
-- Memurai running as a Windows service on `localhost:6379`
+- Memurai running as a Windows service on `127.0.0.1:6379`
 - Codex CLI installed and logged in:
 
 ```powershell
@@ -68,7 +68,7 @@ OPENAI_API_KEY=sk-...
 ENCRYPTION_KEY=
 
 DATABASE_URL=sqlite:///./data/mergepath.db
-REDIS_URL=redis://localhost:6379/0
+REDIS_URL=redis://127.0.0.1:6379/0
 WORKDIR=./workspace
 
 CODEX_BINARY=codex

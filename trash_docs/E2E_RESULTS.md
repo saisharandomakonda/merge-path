@@ -2,7 +2,7 @@
 
 ## Setup
 
-- `CODEX_FAKE_MODE=true` so we don't burn real Codex credits
+- Codex-facing stages use test doubles so we don't burn real Codex credits
 - GitHub HTTP mocked via `tests/fixtures.py::patch_github` (no real PRs are
   opened against the test repos)
 - Each E2E run drives the full orchestrator state machine — onboarding for
@@ -87,7 +87,7 @@ detections, issues with scores, patch row, PR row).
 1. `pip install openai-codex-sdk` and `npm install -g @openai/codex`
 2. `codex login`
 3. Add a repo via the UI (use a sandbox you control)
-4. Set `CODEX_FAKE_MODE=false` in `.env`
+4. Ensure the real Codex CLI is installed and logged in
 5. Restart backend + worker
 6. Approve a no-brainer; the agent will push to your fork and open a PR
 
