@@ -1,15 +1,17 @@
 """Issue comment generator + poster.
 
-In fake mode the codex runner returns a deterministic comment; we still apply
-all the validation rules from `prompts/03_issue_comment.md` (≤100 words, no
-banned phrases, must reference file:function).
+We draft maintainer-style comments via the OpenAI Chat API (the Codex CLI is
+overkill for plain text generation). All validation rules from
+`prompts/03_issue_comment.md` still apply (≤100 words, no banned phrases,
+must reference file:function). On any LLM failure we drop the comment and
+proceed to PR open — a clean PR with a good description beats a forced
+comment.
 """
 
 from __future__ import annotations
 
 import re
 
-from app.config import settings
 from app.db.models import (
     FixPlan,
     Issue,
@@ -20,7 +22,7 @@ from app.db.models import (
 )
 from app.db.session import session_scope
 from app.log_bus import emit_log
-from app.services.codex_runner import CodexInvocation, CodexRunner
+from app.services import openai_client
 from app.services.github_client import GitHubClient, GitHubError
 
 _BANNED_PHRASES = ("Can I", "may I", "Hi ", "Thanks ", "TODO", "TBD")
@@ -42,16 +44,36 @@ def validate_comment(text: str) -> tuple[bool, str | None]:
     return True, None
 
 
-def _build_prompt(issue: Issue, fp: FixPlan | None, branch: str | None) -> str:
+def _build_user_prompt(issue: Issue, fp: FixPlan | None, branch: str | None) -> str:
     target_first = (fp.target_files or ["app/file.py"])[0] if fp else "app/file.py"
     target_func = (fp.target_functions or ["function"])[0] if fp and fp.target_functions else "function"
     return (
-        "Write a maintainer-style issue comment.\n"
-        f"Issue: #{issue.github_number} {issue.title}\n"
+        f"Issue #{issue.github_number}: {issue.title}\n\n"
         f"Reproduction confirmed.\n"
         f"Target: `{target_first}:{target_func}`\n"
-        f"Branch: {branch or 'patchpilot/...' }\n"
+        f"Branch: {branch or 'patchpilot/...'}\n\n"
+        "Write a 3-5 line comment per the system rules. Plain markdown. End your response."
     )
+
+
+_SYSTEM_PROMPT = (
+    "You are a senior open-source contributor leaving a brief, factual comment "
+    "on a GitHub issue. The comment must sound like a real human contributor. "
+    "Rules: max 5 lines of body text excluding code blocks/lists; no greetings; "
+    "no thanks; no apology; do NOT say 'Can I work on this?'; do not promise "
+    "timelines; reference exact file:function paths in backticks; past tense for "
+    "what you did, future tense for the PR. Output the comment markdown only — "
+    "no preamble, no closing remarks."
+)
+
+_STUB_COMMENT = (
+    "I reproduced this on latest main (abcdef0).\n\n"
+    "**Repro:** ran the snippet from the issue body.\n"
+    "**Expected:** clean exit.\n"
+    "**Actual:** exception raised.\n\n"
+    "Root cause looks like `parser.py:parse` — empty input not guarded.\n\n"
+    "Opening a focused PR with a regression test shortly.\n"
+)
 
 
 def run(repo_id: int, issue_id: int, run_id: int) -> None:
@@ -83,25 +105,18 @@ def run(repo_id: int, issue_id: int, run_id: int) -> None:
             .filter(PullRequest.repo_id == repo.id, PullRequest.issue_id == issue.id)
             .first()
         )
-        prompt = _build_prompt(issue, fp, pr.fork_branch_name if pr else None)
-
-        cwd = settings.repos_dir / str(repo_id)
-        cwd.mkdir(parents=True, exist_ok=True)
-        runner = CodexRunner()
+        user_prompt = _build_user_prompt(issue, fp, pr.fork_branch_name if pr else None)
 
         text: str | None = None
         for attempt in range(2):
-            res = runner.invoke(
-                CodexInvocation(
-                    cwd=str(cwd),
-                    prompt=prompt,
-                    files_in_scope=[],
-                    max_loc=0,
-                    output_target="comment.md",
-                    timeout_seconds=120,
-                )
+            candidate = openai_client.chat(
+                system=_SYSTEM_PROMPT,
+                user=user_prompt,
+                max_tokens=300,
+                temperature=0.3,
+                stub=_STUB_COMMENT,
             )
-            candidate = (res.output_text or "").strip()
+            candidate = (candidate or "").strip()
             ok, reason = validate_comment(candidate)
             if ok:
                 text = candidate

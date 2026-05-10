@@ -26,7 +26,11 @@ def pytest_configure(config) -> None:
     os.environ["DATABASE_URL"] = f"sqlite:///{db_path}"
     os.environ["REDIS_URL"] = "redis://127.0.0.1:0"  # forces fakeredis fallback
     os.environ["WORKDIR"] = str(_TMP_ROOT / "workspace")
+    # Tests always force fake mode regardless of `.env`, so we never
+    # accidentally hit the real OpenAI / Codex backends from CI.
     os.environ["CODEX_FAKE_MODE"] = "true"
+    os.environ["OPENAI_API_KEY"] = ""
+    os.environ["CODEX_API_KEY"] = ""
     os.environ["GITHUB_TOKEN"] = ""
     os.environ["ENCRYPTION_KEY"] = ""
 

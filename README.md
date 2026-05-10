@@ -44,9 +44,9 @@ Everything is visible in an 11-page Next.js UI with a deliberate "classic" theme
 - Node 18+
 - Redis (for log pubsub + the ARQ worker; optional for local dev — the app
   falls back to `fakeredis` and inline pipeline execution if Redis is unavailable)
-- Codex CLI (only required for real-mode runs; install with
-  `npm install -g @openai/codex` then `codex login`. Tests run with
-  `CODEX_FAKE_MODE=true` and need none of this.)
+- Codex CLI for live patch generation: `npm install -g @openai/codex` then
+  `codex login`. (Tests force `CODEX_FAKE_MODE=true` internally and don't
+  need it.)
 
 ## Install
 
@@ -58,7 +58,7 @@ cd merge-path
 python -m venv .venv
 source .venv/Scripts/activate     # or `.venv\Scripts\Activate.ps1` on PowerShell
 pip install -r requirements.txt
-cp .env.example .env
+cp .env.example .env              # then edit .env and fill in your keys
 
 alembic upgrade head              # creates the schema
 
@@ -67,6 +67,21 @@ cd web
 npm install
 cd ..
 ```
+
+### Keys live in `.env` only
+
+Open `.env` in your editor (VS Code is fine) and set:
+
+```
+OPENAI_API_KEY=sk-...
+CODEX_API_KEY=sk-...           # optional; falls back to OPENAI_API_KEY
+GITHUB_TOKEN=ghp_...
+CODEX_FAKE_MODE=false
+CODEX_BINARY=codex
+```
+
+Keys load from `.env` automatically at startup. The Codex subprocess
+inherits them from the backend process.
 
 ## Run (dev)
 
@@ -112,13 +127,20 @@ cd web && npm run typecheck && npm run build
 
 Every env var is documented in [`.env.example`](./.env.example). Highlights:
 
+- `OPENAI_API_KEY` — drives both the OpenAI Chat API client (no-brainer
+  judgment, issue comments, PR drafts) and the Codex CLI subprocess
+- `CODEX_API_KEY` — optional override for the Codex CLI; if absent we forward
+  `OPENAI_API_KEY`
 - `GITHUB_TOKEN` — fallback PAT used when the user hasn't saved one in the UI
 - `ENCRYPTION_KEY` — 32-byte base64 key for at-rest PAT encryption (auto-generated
   on first run if absent)
-- `CODEX_FAKE_MODE=true` — return canned diffs (default; flip to `false` for
-  real Codex calls)
+- `CODEX_FAKE_MODE` — defaults to `false` (live mode). Tests force it to `true`
+  internally so they never hit real APIs.
 - `BUFFER_MULTIPLIER=2.0` — `buffer_until = median_review_hours × multiplier`
   (clamped to [7d, 21d]; +5d grace)
+
+On startup the backend logs which keys are present (just `present` /
+`MISSING`, never the values) so you can confirm `.env` was picked up.
 
 ## Repo layout
 

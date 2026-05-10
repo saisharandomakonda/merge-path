@@ -225,7 +225,17 @@ class CodexRunner:
         if inv.max_loc:
             cmd.extend(["--max-loc", str(inv.max_loc)])
 
+        # Build a clean env that always carries the API keys + PATH for the
+        # subprocess. We start from os.environ (so PATH, HOME, etc. survive)
+        # and then explicitly set the OpenAI/Codex keys from settings — this
+        # way the user only needs to populate `.env`; nothing has to be
+        # exported in their shell.
         env = {**os.environ, "CODEX_NONINTERACTIVE": "1"}
+        if settings.openai_api_key:
+            env["OPENAI_API_KEY"] = settings.openai_api_key
+        codex_key = settings.effective_codex_api_key
+        if codex_key:
+            env["CODEX_API_KEY"] = codex_key
         start = time.time()
         try:
             proc = subprocess.run(

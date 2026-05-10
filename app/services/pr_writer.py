@@ -1,14 +1,13 @@
 """PR title + body generation, then opening the PR via the GitHub API.
 
-Uses Codex to draft, validates the output, and falls back to a deterministic
-template if the LLM fails twice. Idempotent: an existing PR for the branch
-is updated rather than duplicated.
+Uses the OpenAI Chat API to draft the title + body, validates the output, and
+falls back to a deterministic template if the LLM fails twice. Idempotent:
+an existing PR for the branch is updated rather than duplicated.
 """
 
 from __future__ import annotations
 
 import json
-import re
 from datetime import datetime, timedelta, timezone
 
 from app.config import settings
@@ -24,7 +23,7 @@ from app.db.models import (
 )
 from app.db.session import session_scope
 from app.log_bus import emit_log
-from app.services.codex_runner import CodexInvocation, CodexRunner
+from app.services import openai_client
 from app.services.github_client import GitHubClient, GitHubError
 
 
@@ -80,30 +79,43 @@ def _deterministic(title_pattern: str, issue: Issue | None, plan: FixPlan | None
     return title, body
 
 
-def _draft_with_codex(
+_PR_SYSTEM = (
+    "You write GitHub pull request titles and bodies for OSS contributions. "
+    "Body must follow this exact structure (sections in this order): "
+    "## What changed, ## Why, ## How tested, then a 'Fixes #N' line. "
+    "Total body word count <= 250. Title <= 70 chars, lowercase except acronyms, "
+    "no trailing period, no emoji, no marketing language, no 'I' or 'me'. "
+    "Output strict JSON ONLY: {\"title\": ..., \"body\": ...}. No prose."
+)
+
+
+def _draft_with_openai(
     title_pattern: str, issue: Issue | None, plan: FixPlan | None, patch: Patch | None
 ) -> tuple[str, str] | None:
-    runner = CodexRunner()
-    prompt = (
-        "Generate PR title + body for this issue fix. Match repo title pattern: "
-        f"`{title_pattern}`.\n"
-        f"Issue: #{issue.github_number if issue else 0} {issue.title if issue else ''}\n"
-        f"Approach: {plan.approach if plan else ''}\n"
-        f"Files: {(patch.files_modified or []) if patch else []}\n"
-        "Write JSON to ./pr.json: {\"title\": ..., \"body\": ...}"
+    user = (
+        f"Repo title pattern observed: `{title_pattern}`.\n"
+        f"Issue: #{issue.github_number if issue else 0} — {issue.title if issue else ''}\n"
+        f"Root cause: {(plan.root_cause if plan else '') or ''}\n"
+        f"Approach: {(plan.approach if plan else '') or ''}\n"
+        f"Files modified: {(patch.files_modified or []) if patch else []}\n"
+        f"LOC: +{patch.loc_added or 0} / -{patch.loc_removed or 0}\n"
     )
-    cwd = settings.repos_dir / "_drafts"
-    cwd.mkdir(parents=True, exist_ok=True)
-    res = runner.invoke(
-        CodexInvocation(
-            cwd=str(cwd), prompt=prompt, files_in_scope=[], max_loc=0,
-            output_target="pr.json", timeout_seconds=120,
-        )
+    stub = json.dumps({
+        "title": "fix: address the issue",
+        "body": (
+            "## What changed\n\nMinimal fix for the issue.\n\n"
+            "## Why\n\nSee linked issue.\n\n"
+            "## How tested\n\n- Existing tests: passed\n\n"
+            f"Fixes #{issue.github_number if issue else 0}"
+        ),
+    })
+    text = openai_client.chat(
+        system=_PR_SYSTEM, user=user, max_tokens=600, temperature=0.2, stub=stub,
     )
-    if not res.success or not res.output_text:
+    if not text:
         return None
     try:
-        data = json.loads(res.output_text)
+        data = json.loads(text)
         return data.get("title", ""), data.get("body", "")
     except Exception:
         return None
@@ -145,7 +157,7 @@ def open_for_issue(repo_id: int, issue_id: int, run_id: int) -> None:
 
         title_body: tuple[str, str] | None = None
         for attempt in range(2):
-            cand = _draft_with_codex(title_pattern, issue, plan, patch)
+            cand = _draft_with_openai(title_pattern, issue, plan, patch)
             if cand is None:
                 continue
             ok, reason = validate_pr(cand[0], cand[1], issue.github_number)

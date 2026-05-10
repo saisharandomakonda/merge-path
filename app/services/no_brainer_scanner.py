@@ -1,9 +1,9 @@
 """No-brainer scanner.
 
-Per `DECISIONS.md` we use **LLM judgment** for each detection type. We send
-focused Codex prompts; if Codex is in fake mode (default for tests), the
-runner returns a deterministic stub which we still post-process. We also run
-some cheap heuristics first to keep the prompt count tied to actual gaps.
+Per `DECISIONS.md` we use **LLM judgment** for each detection type. We run
+cheap heuristics first to surface candidates, then ask the OpenAI Chat API
+for a confidence score per candidate. In ``CODEX_FAKE_MODE`` the OpenAI
+client returns a deterministic stub so tests don't hit the network.
 """
 
 from __future__ import annotations
@@ -18,7 +18,6 @@ from app.db.models import (
 )
 from app.db.session import session_scope
 from app.log_bus import emit_log
-from app.services.codex_runner import CodexInvocation, CodexRunner
 
 DETECTION_TYPES = [
     "missing_env_docs",
@@ -131,31 +130,36 @@ _HEURISTICS: list[tuple[str, callable]] = [
 
 
 def _llm_confidence(repo_id: int, run_id: int, kind: str, summary: str) -> float:
-    """Use Codex to confirm the heuristic finding. Returns 0.5-1.0 in fake mode.
+    """Confirm a heuristic detection via the OpenAI Chat API.
 
-    In real mode we'd send a prompt asking yes/no + confidence; in fake mode
-    we return a deterministic 0.85 so tests are stable.
+    In fake mode we return a deterministic 0.85 so tests are stable. In live
+    mode we ask the model for a single-line confidence; on any failure we
+    fall back to 0.5 (the heuristic still surfaces, it just doesn't get
+    bumped or downgraded).
     """
-    runner = CodexRunner()
-    if runner.fake:
-        return 0.85
-    inv = CodexInvocation(
-        cwd=str((__import__("app.config").config.settings.repos_dir / str(repo_id))),
-        prompt=(
-            "You are vetting a no-brainer detection in an OSS repo.\n"
-            f"Type: {kind}\n"
-            f"Heuristic finding: {summary}\n"
-            "Reply with a single line: 'CONFIDENCE=<float between 0 and 1>'"
+    from app.services import openai_client
+
+    text = openai_client.chat(
+        system=(
+            "You are vetting a no-brainer documentation detection in an open-source repo. "
+            "Reply with a single line in the form 'CONFIDENCE=<float between 0 and 1>' "
+            "where higher means the detection is correct and worth fixing. No other text."
         ),
-        files_in_scope=[],
-        max_loc=0,
-        timeout_seconds=60,
+        user=(f"Type: {kind}\nHeuristic finding: {summary}\n"
+              "If the finding looks wrong or already addressed elsewhere, return CONFIDENCE=0.2."),
+        max_tokens=20,
+        temperature=0.0,
+        stub="CONFIDENCE=0.85",
     )
-    res = runner.invoke(inv)
-    if not res.success or not res.raw_stdout:
+    if not text:
         return 0.5
-    m = re.search(r"CONFIDENCE\s*=\s*([0-9.]+)", res.raw_stdout)
-    return float(m.group(1)) if m else 0.5
+    m = re.search(r"CONFIDENCE\s*=\s*([0-9.]+)", text)
+    if not m:
+        return 0.5
+    try:
+        return max(0.0, min(1.0, float(m.group(1))))
+    except ValueError:
+        return 0.5
 
 
 def scan(repo_id: int, run_id: int) -> None:

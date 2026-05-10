@@ -20,9 +20,31 @@ from app.utils.logging import configure_logging, get_logger
 _log = get_logger(__name__)
 
 
+def _log_startup_diagnostics() -> None:
+    """Log live-mode posture without ever leaking key values."""
+    _log.info(
+        "PatchPilot config: codex_fake_mode=%s codex_binary=%s openai_model=%s",
+        settings.codex_fake_mode,
+        settings.codex_binary,
+        settings.openai_model,
+    )
+    _log.info(
+        "PatchPilot keys: openai_api_key=%s codex_api_key=%s github_token=%s",
+        "SET" if settings.openai_api_key else "MISSING",
+        "SET" if settings.codex_api_key else "MISSING",
+        "SET" if settings.github_token else "MISSING",
+    )
+    if not settings.codex_fake_mode and not settings.openai_api_key:
+        _log.warning(
+            "live mode is enabled but OPENAI_API_KEY is not set in .env — "
+            "AI-driven stages will fail until a key is added."
+        )
+
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     configure_logging(settings.log_level)
+    _log_startup_diagnostics()
     try:
         ensure_migrations()
     except Exception as exc:  # pragma: no cover
