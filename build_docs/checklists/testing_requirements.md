@@ -31,7 +31,7 @@ Run against a test Postgres + mocked GitHub responses (use `responses` library o
 
 - Add repo → verifies row, enqueues run, run completes
 - Onboarding pipeline end-to-end with fixtures
-- Issue fix pipeline end-to-end with fixtures (uses a fake CodexRunner that returns canned diff)
+- Issue fix pipeline end-to-end with fixtures (patches CodexRunner in test to return a canned diff)
 - Traction polling with simulated PR state changes
 - Strategy adapter with simulated traction history
 

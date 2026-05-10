@@ -21,14 +21,11 @@ _TMP_ROOT: Path | None = None
 
 def pytest_configure(config) -> None:
     global _TMP_ROOT
-    _TMP_ROOT = Path(tempfile.mkdtemp(prefix="patchpilot-tests-"))
+    _TMP_ROOT = Path(tempfile.mkdtemp(prefix="patchpilot-tests-", dir="C:\\tmp"))
     db_path = _TMP_ROOT / "test.db"
-    os.environ["DATABASE_URL"] = f"sqlite:///{db_path}"
+    os.environ["DATABASE_URL"] = f"sqlite:///{db_path.resolve().as_posix()}"
     os.environ["REDIS_URL"] = "redis://127.0.0.1:0"  # forces fakeredis fallback
     os.environ["WORKDIR"] = str(_TMP_ROOT / "workspace")
-    # Tests always force fake mode regardless of `.env`, so we never
-    # accidentally hit the real OpenAI / Codex backends from CI.
-    os.environ["CODEX_FAKE_MODE"] = "true"
     os.environ["OPENAI_API_KEY"] = ""
     os.environ["CODEX_API_KEY"] = ""
     os.environ["GITHUB_TOKEN"] = ""

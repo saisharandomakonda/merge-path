@@ -1,4 +1,4 @@
-"""Reproduction engine — boolean 5-checkbox gate per `DECISIONS.md`.
+"""Reproduction engine: boolean 5-checkbox gate per `DECISIONS.md`.
 
 Checks:
   1. Reproduction script runs to completion (no setup error)
@@ -7,21 +7,15 @@ Checks:
   4. Error originates from a file in repo's source tree (not deps)
   5. 3/3 reruns produce the same error (deterministic)
 
-`run(repo_id, issue_id, run_id) -> True` on all-5-pass else False (and
-the issue is silently skipped — no comment, no PR).
+`run(repo_id, issue_id, run_id) -> True` on all-5-pass else False. Failed
+reproduction silently skips the issue: no comment, no PR.
 
-In v1 we operate in two modes:
-  - **observation mode** (default): we don't actually try to execute random
-    user-provided code. We extract a probable error signature from the issue
-    body, persist it to ``issues.repro_checks`` and ``reproduction_log``, and
-    treat the gate as PASS only when the issue clearly contains:
-      * a stack-trace-like block
-      * an "expected vs actual" block, or
-      * a triple-backtick command + error pair
-    All five flags then derive from text analysis (the spec allows LLM
-    judgment; in fake mode we use heuristics — same outcome).
-  - In real mode against a real codex/sandbox the same function would invoke
-    the user's reproduction script. We keep that codepath out for safety.
+In v1 we use observation mode. We do not execute random user-provided code.
+Instead, we extract a probable error signature from the issue body, persist it
+to ``issues.repro_checks`` and ``reproduction_log``, and pass the gate only
+when the issue clearly contains a stack trace, expected-vs-actual block, or a
+triple-backtick command plus error pair. An LLM fallback is used only when
+regex matching is inconclusive.
 """
 
 from __future__ import annotations
@@ -43,10 +37,7 @@ _EXPECTED_ACTUAL_RE = re.compile(r"(?im)^\s*(expected|actual)\s*:")
 
 
 def _llm_match_fallback(body: str) -> bool | None:
-    """Used only when regex/substring matching is inconclusive (check #3).
-
-    Returns True/False/None — None means "no signal, leave check as-is".
-    """
+    """Return whether an issue body contains a reproducible bug signature."""
     from app.services import openai_client
 
     text = openai_client.chat(
@@ -82,18 +73,17 @@ def _five_checks(body: str | None, *, use_llm_fallback: bool = False) -> dict[st
     produces_error = has_stack or has_expected_actual
     matches_issue = produces_error
 
-    # Spec calls for an LLM fallback on check #3 when regex is inconclusive.
     if use_llm_fallback and not matches_issue:
         verdict = _llm_match_fallback(body)
         if verdict is True:
             matches_issue = True
-            produces_error = produces_error or True
+            produces_error = True
 
     in_source = bool(cited_file) and not any(
         seg in (cited_file or "")
         for seg in ("/site-packages/", "/node_modules/", "/.venv/", "/dist-packages/")
     )
-    deterministic = produces_error  # text-only mode: assume deterministic if signature is stable
+    deterministic = produces_error
 
     return {
         "runs": runs_to_completion,

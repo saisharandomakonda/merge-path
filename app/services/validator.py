@@ -16,8 +16,8 @@ from app.sandbox.validators import DEFAULT_TIMEOUTS, commands_for
 def run(repo_id: int, issue_id: int, run_id: int) -> None:
     """Run test + lint commands and persist results.
 
-    In fake mode (or when the sandbox can't execute the repo) we still record
-    a synthetic 'skipped' validation row so downstream stages can proceed.
+    When no test command is available, record a skipped validation row so
+    downstream stages have an explicit result.
     """
     db = session_scope()
     try:

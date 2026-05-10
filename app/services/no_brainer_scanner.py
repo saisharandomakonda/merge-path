@@ -2,8 +2,7 @@
 
 Per `DECISIONS.md` we use **LLM judgment** for each detection type. We run
 cheap heuristics first to surface candidates, then ask the OpenAI Chat API
-for a confidence score per candidate. In ``CODEX_FAKE_MODE`` the OpenAI
-client returns a deterministic stub so tests don't hit the network.
+for a confidence score per candidate.
 """
 
 from __future__ import annotations
@@ -132,10 +131,8 @@ _HEURISTICS: list[tuple[str, callable]] = [
 def _llm_confidence(repo_id: int, run_id: int, kind: str, summary: str) -> float:
     """Confirm a heuristic detection via the OpenAI Chat API.
 
-    In fake mode we return a deterministic 0.85 so tests are stable. In live
-    mode we ask the model for a single-line confidence; on any failure we
-    fall back to 0.5 (the heuristic still surfaces, it just doesn't get
-    bumped or downgraded).
+    On any failure we fall back to 0.5 (the heuristic still surfaces, it just
+    doesn't get bumped or downgraded).
     """
     from app.services import openai_client
 

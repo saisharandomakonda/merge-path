@@ -1,4 +1,4 @@
-"""Run the full issue_fix pipeline against mocks + fake codex."""
+"""Run the full issue_fix pipeline against mocks and a patched Codex runner."""
 
 from __future__ import annotations
 
@@ -15,6 +15,7 @@ from app.db.models import (
 )
 from app.db.session import session_scope
 from app.pipeline.orchestrator import run_pipeline_sync
+from app.services.codex_runner import CodexResult
 from tests.fixtures import OPEN_ISSUES, patch_github
 
 
@@ -76,6 +77,39 @@ def _seed():
 
 def test_full_issue_fix(tmp_env, monkeypatch):
     patch_github(monkeypatch)
+
+    def invoke(self, inv):
+        if inv.output_target == "fix_plan.json":
+            return CodexResult(
+                success=True,
+                output_text=(
+                    '{"root_cause":"empty input is not guarded",'
+                    '"target_files":["src/parser.py"],'
+                    '"target_functions":["parse"],'
+                    '"approach":"guard empty input",'
+                    '"tests_to_add":["tests/test_parser.py"],'
+                    '"risk_notes":"low"}'
+                ),
+                exit_code=0,
+                duration_seconds=0.01,
+            )
+        return CodexResult(
+            success=True,
+            diff=(
+                "diff --git a/src/parser.py b/src/parser.py\n"
+                "--- a/src/parser.py\n"
+                "+++ b/src/parser.py\n"
+                "@@ -1 +1,2 @@\n"
+                "+if text == '':\n"
+                "+    return None\n"
+            ),
+            files_modified=["src/parser.py"],
+            raw_stdout="patched",
+            exit_code=0,
+            duration_seconds=0.01,
+        )
+
+    monkeypatch.setattr("app.services.codex_runner.CodexRunner.invoke", invoke)
     repo_id, issue_id, run_id = _seed()
 
     run_pipeline_sync(run_id)

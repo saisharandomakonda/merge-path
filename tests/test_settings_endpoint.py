@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 
-def test_get_settings_default(client):
+def test_get_settings_default(client, monkeypatch):
+    monkeypatch.setattr("app.services.codex_runner.CodexRunner.health_check", lambda self: True)
     r = client.get("/api/v1/settings")
     j = r.json()
     assert j["github_pat_set"] is False

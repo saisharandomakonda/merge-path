@@ -11,6 +11,7 @@ from app.db.models import (
 )
 from app.db.session import session_scope
 from app.pipeline.orchestrator import run_pipeline_sync
+from app.services.codex_runner import CodexResult
 from tests.fixtures import patch_github
 
 
@@ -48,6 +49,26 @@ def _seed():
 
 def test_no_brainer_pipeline(tmp_env, monkeypatch):
     patch_github(monkeypatch)
+
+    def invoke(self, inv):
+        return CodexResult(
+            success=True,
+            diff=(
+                "diff --git a/README.md b/README.md\n"
+                "--- a/README.md\n"
+                "+++ b/README.md\n"
+                "@@ -1 +1,3 @@\n"
+                " # Demo\n"
+                "+\n"
+                "+## Configuration\n"
+            ),
+            files_modified=["README.md"],
+            raw_stdout="patched",
+            exit_code=0,
+            duration_seconds=0.01,
+        )
+
+    monkeypatch.setattr("app.services.codex_runner.CodexRunner.invoke", invoke)
     repo_id, nb_id, run_id = _seed()
     run_pipeline_sync(run_id)
 

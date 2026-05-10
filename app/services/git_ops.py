@@ -1,8 +1,7 @@
 """Git operations — clone fork, sync upstream, branch, push.
 
-In tests / fake mode (no network) we work entirely on a local-only git
-repo created by `CodexRunner` so the patch flow can still produce a real
-diff and a `pull_requests` row.
+When network clone fails, we fall back to a local git repo so the patch flow
+can still produce a real diff and a `pull_requests` row.
 """
 
 from __future__ import annotations

@@ -35,7 +35,7 @@ Everything is visible in an 11-page Next.js UI with a deliberate "classic" theme
 | Background jobs | ARQ (Redis broker) |
 | Frontend | Next.js + React + TypeScript + Tailwind |
 | Charts | Recharts |
-| Code agent | Codex CLI via subprocess (`CODEX_FAKE_MODE` for tests) |
+| Code agent | Codex CLI via subprocess |
 | GitHub | httpx + raw REST |
 
 ## Prerequisites
@@ -44,9 +44,8 @@ Everything is visible in an 11-page Next.js UI with a deliberate "classic" theme
 - Node 18+
 - Redis (for log pubsub + the ARQ worker; optional for local dev — the app
   falls back to `fakeredis` and inline pipeline execution if Redis is unavailable)
-- Codex CLI for live patch generation: `npm install -g @openai/codex` then
-  `codex login`. (Tests force `CODEX_FAKE_MODE=true` internally and don't
-  need it.)
+- Codex CLI for patch generation: `npm install -g @openai/codex` then
+  `codex login`.
 
 ## Install
 
@@ -76,7 +75,6 @@ Open `.env` in your editor (VS Code is fine) and set:
 OPENAI_API_KEY=sk-...
 CODEX_API_KEY=sk-...           # optional; falls back to OPENAI_API_KEY
 GITHUB_TOKEN=ghp_...
-CODEX_FAKE_MODE=false
 CODEX_BINARY=codex
 ```
 
@@ -134,8 +132,6 @@ Every env var is documented in [`.env.example`](./.env.example). Highlights:
 - `GITHUB_TOKEN` — fallback PAT used when the user hasn't saved one in the UI
 - `ENCRYPTION_KEY` — 32-byte base64 key for at-rest PAT encryption (auto-generated
   on first run if absent)
-- `CODEX_FAKE_MODE` — defaults to `false` (live mode). Tests force it to `true`
-  internally so they never hit real APIs.
 - `BUFFER_MULTIPLIER=2.0` — `buffer_until = median_review_hours × multiplier`
   (clamped to [7d, 21d]; +5d grace)
 
