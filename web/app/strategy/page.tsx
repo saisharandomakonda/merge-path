@@ -9,8 +9,8 @@ export default function StrategyPage() {
   const summary = useQuery({ queryKey: ["strategy-summary"], queryFn: () => api<any>("/strategy/summary") });
   const repos = useQuery({ queryKey: ["repos"], queryFn: () => api<Page<Repo>>("/repos?page_size=100") });
 
-  if (summary.isLoading || repos.isLoading) return <p>Loading…</p>;
-  const s = summary.data!;
+  if (summary.isLoading || repos.isLoading || !summary.data) return <p>Loading…</p>;
+  const s = summary.data;
   const items = repos.data?.items ?? [];
 
   return (

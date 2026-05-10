@@ -35,10 +35,10 @@ export default function Dashboard() {
     queryFn: () => api<{ items: { id: number; kind: string; status: string; stage: string | null; started_at: string | null }[] }>("/activity?page=1&page_size=10"),
   });
 
-  if (overview.isLoading) return <p>Loading…</p>;
+  if (overview.isLoading || !overview.data) return <p>Loading…</p>;
   if (overview.isError) return <p className="text-oxblood">Failed to load.</p>;
-  const o = overview.data!;
-  const pieData = Object.entries(o.verdict_distribution).map(([k, v]) => ({ name: k, value: v }));
+  const o = overview.data;
+  const pieData = Object.entries(o.verdict_distribution ?? {}).map(([k, v]) => ({ name: k, value: v }));
 
   return (
     <div className="space-y-8">
