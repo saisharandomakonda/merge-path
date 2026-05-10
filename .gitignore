@@ -41,3 +41,11 @@ htmlcov/
 .coverage
 coverage.xml
 
+# Dev logs (created by `npm run dev:logged`)
+dev.log
+worker.log
+*.log
+
+# Playwright MCP artifacts
+.playwright-mcp/
+
