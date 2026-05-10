@@ -3,7 +3,8 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "concurrently -k -n redis,api,worker,web -c cyan,green,yellow,magenta \"npm run dev:redis\" \"npm run dev:api\" \"npm run dev:worker\" \"npm run dev:web\"",
+    "dev": "concurrently -k -n api,worker,web -c green,yellow,magenta \"npm run dev:api\" \"npm run dev:worker\" \"npm run dev:web\"",
+    "dev:all": "concurrently -k -n redis,api,worker,web -c cyan,green,yellow,magenta \"npm run dev:redis\" \"npm run dev:api\" \"npm run dev:worker\" \"npm run dev:web\"",
     "dev:redis": "docker compose up redis",
     "dev:api": ".venv\\Scripts\\python.exe -m uvicorn app.main:app --reload --port 8000",
     "dev:worker": ".venv\\Scripts\\arq.exe app.pipeline.worker.WorkerSettings",
