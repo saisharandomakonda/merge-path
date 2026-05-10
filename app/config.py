@@ -37,14 +37,13 @@ class Settings(BaseSettings):
     git_commit_email: str = "patchpilot@local"
     encryption_key: str | None = Field(default=None, repr=False)
 
-    # OpenAI / Codex (live mode by default).
+    # OpenAI / Codex.
     openai_api_key: str | None = Field(default=None, repr=False)
     codex_api_key: str | None = Field(default=None, repr=False)
     openai_model: str = "gpt-4o-mini"
     codex_binary: str = "codex"
     codex_default_timeout: int = 600
     codex_max_loc_default: int = 200
-    codex_fake_mode: bool = False
 
     buffer_multiplier: float = 2.0
     buffer_min_days: int = 7

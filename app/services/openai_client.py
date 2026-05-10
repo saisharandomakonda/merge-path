@@ -7,9 +7,6 @@ drafting. Code-edit tasks (plan + patch) keep going through ``CodexRunner``.
 The wrapper is deliberately small: one method, ``chat(...)``, returns the raw
 assistant text or ``None`` on failure. Callers do their own validation and
 fall back to deterministic templates / heuristics when ``None`` is returned.
-
-Honors ``CODEX_FAKE_MODE``: in fake mode we never reach the network, we just
-return a deterministic stub keyed by the ``stub`` argument.
 """
 
 from __future__ import annotations
@@ -59,13 +56,7 @@ def chat(
 
     Returns ``None`` if the call failed for any reason — callers should fall
     back to a deterministic path.
-
-    In ``CODEX_FAKE_MODE`` we never touch the network and return ``stub`` (or a
-    generic placeholder).
     """
-    if settings.codex_fake_mode:
-        return stub if stub is not None else "[fake openai_client] stub response"
-
     client = _get_client()
     if client is None:
         _log.warning("openai client unavailable (no key or sdk import failed)")
@@ -96,5 +87,4 @@ def health_check() -> dict[str, Any]:
         "openai_key_set": bool(settings.openai_api_key),
         "codex_key_set": bool(settings.codex_api_key),
         "openai_model": settings.openai_model,
-        "fake_mode": bool(settings.codex_fake_mode),
     }
