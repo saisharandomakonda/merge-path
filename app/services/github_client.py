@@ -292,6 +292,14 @@ class GitHubClient:
         r = self._request("GET", f"/repos/{full_name}/pulls/{number}/reviews")
         return r.body or []
 
+    def fork_repo(self, full_name: str, *, default_branch_only: bool = True) -> dict[str, Any]:
+        """POST /repos/{full}/forks. Idempotent on GitHub side."""
+        return self._request(
+            "POST",
+            f"/repos/{full_name}/forks",
+            json={"default_branch_only": default_branch_only},
+        ).body or {}
+
     def search_repositories(
         self,
         query: str,

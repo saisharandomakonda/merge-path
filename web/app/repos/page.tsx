@@ -4,21 +4,52 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { api, postJson } from "@/lib/api";
-import type { Page, Repo } from "@/lib/types";
+import type { DiscoveryRefreshResult, Page, Repo } from "@/lib/types";
 
 export default function ReposPage() {
   const [open, setOpen] = useState(false);
+  const [refreshNote, setRefreshNote] = useState<string | null>(null);
+  const qc = useQueryClient();
   const repos = useQuery({
     queryKey: ["repos"],
     queryFn: () => api<Page<Repo>>("/repos?page=1&page_size=100"),
+  });
+
+  const refresh = useMutation({
+    mutationFn: () => postJson<DiscoveryRefreshResult>("/discovery/refresh", {}),
+    onSuccess: (data) => {
+      const promoted = data.promoted ?? 0;
+      const fetched = data.fetched ?? 0;
+      setRefreshNote(`Fetched ${fetched} · promoted ${promoted}`);
+      qc.invalidateQueries({ queryKey: ["repos"] });
+      qc.invalidateQueries({ queryKey: ["discovery-pool"] });
+    },
+    onError: (e: any) => {
+      const msg = e?.body?.detail?.message || "Discovery refresh failed";
+      setRefreshNote(typeof msg === "string" ? msg : "Discovery refresh failed");
+    },
   });
 
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <h1 className="text-2xl">Repositories</h1>
-        <button className="btn" onClick={() => setOpen(true)}>Add repo</button>
+        <div className="flex gap-2">
+          <button
+            className="btn secondary"
+            onClick={() => refresh.mutate()}
+            disabled={refresh.isPending}
+            title="Search GitHub for new candidates and auto-promote up to the active cap"
+          >
+            {refresh.isPending ? "Searching…" : "Auto-fetch from GitHub"}
+          </button>
+          <button className="btn" onClick={() => setOpen(true)}>Add repo</button>
+        </div>
       </div>
+
+      {refreshNote && (
+        <p className="text-sm text-gray-600">{refreshNote}</p>
+      )}
 
       {repos.isLoading && <p>Loading…</p>}
       {repos.isError && <p className="text-oxblood">Failed to load</p>}

@@ -1,0 +1,146 @@
+"""Promote pool entries → Repository rows + kick off onboarding.
+
+Run automatically after discovery, or invoked per-entry via the API.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from sqlalchemy.orm import Session
+
+from app.db.models import DiscoveredRepository, Repository, User
+from app.pipeline.queue import enqueue_run
+from app.services.github_client import GitHubClient, GitHubError
+from app.services.repo_discovery import get_filters
+from app.utils.logging import get_logger
+
+_log = get_logger(__name__)
+
+
+def _active_count(db: Session, user_id: int) -> int:
+    return db.query(Repository).filter(Repository.user_id == user_id).count()
+
+
+def _promote_one(
+    db: Session,
+    user: User,
+    entry: DiscoveredRepository,
+    *,
+    gh: GitHubClient,
+) -> Repository | None:
+    full_name = f"{entry.upstream_owner}/{entry.upstream_name}"
+    try:
+        fork = gh.fork_repo(full_name)
+    except GitHubError as exc:
+        _log.warning("promote: fork failed for %s: %s", full_name, exc.message)
+        return None
+
+    fork_full = fork.get("full_name") or ""
+    fork_url = fork.get("html_url") or ""
+    if "/" not in fork_full or not fork_url:
+        _log.warning("promote: fork response missing data for %s", full_name)
+        return None
+
+    fork_owner, _, fork_name = fork_full.partition("/")
+    parent = fork.get("parent") or {}
+    default_branch = parent.get("default_branch") or fork.get("default_branch") or "main"
+
+    repo = Repository(
+        user_id=user.id,
+        upstream_url=entry.upstream_url,
+        upstream_owner=entry.upstream_owner,
+        upstream_name=entry.upstream_name,
+        upstream_default_branch=default_branch,
+        fork_url=fork_url,
+        fork_owner=fork_owner,
+        fork_name=fork_name,
+        language=entry.language,
+        stars=entry.stars,
+        current_phase="A_initial",
+    )
+    db.add(repo)
+    db.flush()
+
+    entry.status = "promoted"
+    entry.promoted_repo_id = repo.id
+
+    enqueue_run(db, repo_id=repo.id, kind="onboarding")
+    return repo
+
+
+def promote_pool_for_user(
+    db: Session,
+    user: User,
+    *,
+    gh: GitHubClient | None = None,
+    cap_override: int | None = None,
+) -> dict[str, Any]:
+    """Fill empty active slots from pool. Idempotent — safe to re-run."""
+    filters = get_filters(db)
+    cap = cap_override if cap_override is not None else filters.active_cap
+
+    active = _active_count(db, user.id)
+    if active >= cap:
+        return {"promoted": 0, "skipped": 0, "active": active, "cap": cap}
+
+    slots = cap - active
+    pool = (
+        db.query(DiscoveredRepository)
+        .filter(
+            DiscoveredRepository.user_id == user.id,
+            DiscoveredRepository.status == "pool",
+        )
+        .order_by(DiscoveredRepository.stars.desc().nullslast())
+        .limit(slots)
+        .all()
+    )
+    if not pool:
+        return {"promoted": 0, "skipped": 0, "active": active, "cap": cap}
+
+    gh = gh or GitHubClient.for_user(user)
+    promoted = 0
+    skipped = 0
+
+    for entry in pool:
+        repo = _promote_one(db, user, entry, gh=gh)
+        if repo is None:
+            skipped += 1
+        else:
+            promoted += 1
+
+    db.commit()
+    _log.info(
+        "promote: cap=%s active_before=%s promoted=%s skipped=%s",
+        cap,
+        active,
+        promoted,
+        skipped,
+    )
+    return {"promoted": promoted, "skipped": skipped, "active": active + promoted, "cap": cap}
+
+
+def promote_one_entry(
+    db: Session,
+    user: User,
+    discovered_id: int,
+    *,
+    gh: GitHubClient | None = None,
+) -> Repository | None:
+    """Promote a single pool entry by id (bypasses the cap)."""
+    entry = (
+        db.query(DiscoveredRepository)
+        .filter(
+            DiscoveredRepository.id == discovered_id,
+            DiscoveredRepository.user_id == user.id,
+        )
+        .first()
+    )
+    if entry is None or entry.status != "pool":
+        return None
+
+    gh = gh or GitHubClient.for_user(user)
+    repo = _promote_one(db, user, entry, gh=gh)
+    if repo is not None:
+        db.commit()
+    return repo

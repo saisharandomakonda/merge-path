@@ -97,3 +97,41 @@ export type NoBrainer = {
   pr_id?: number | null;
   detected_at?: string | null;
 };
+
+export type DiscoveryFilters = {
+  languages: string[];
+  min_stars: number;
+  max_stars: number;
+  label?: string | null;
+  min_open_issues: number;
+  pushed_within_days: number;
+  per_run_limit: number;
+  active_cap: number;
+};
+
+export type DiscoveredRepo = {
+  id: number;
+  upstream_owner: string;
+  upstream_name: string;
+  upstream_url: string;
+  language?: string | null;
+  stars?: number | null;
+  description?: string | null;
+  open_issues_count?: number | null;
+  pushed_at?: string | null;
+  status: string;
+  promoted_repo_id?: number | null;
+  first_seen_at: string;
+  last_seen_at: string;
+};
+
+export type DiscoveryRefreshResult = {
+  fetched: number;
+  new: number;
+  updated: number;
+  pool_total: number;
+  query: string;
+  promoted?: number;
+  promotion_skipped?: number;
+  active_count?: number;
+};

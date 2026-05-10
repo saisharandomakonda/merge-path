@@ -15,6 +15,7 @@ from app.schemas.discovery import (
     DiscoveryRefreshResponse,
 )
 from app.services.github_client import GitHubError
+from app.services.promote_pool import promote_one_entry, promote_pool_for_user
 from app.services.repo_discovery import discover_for_user, get_filters, save_filters
 
 router = APIRouter()
@@ -45,7 +46,11 @@ def update_filters(
 
 
 @router.post("/discovery/refresh")
-def refresh_now(db: Session = Depends(get_db), user: User = Depends(current_user)) -> dict:
+def refresh_now(
+    promote: bool = True,
+    db: Session = Depends(get_db),
+    user: User = Depends(current_user),
+) -> dict:
     try:
         result = discover_for_user(db, user)
     except GitHubError as exc:
@@ -53,7 +58,49 @@ def refresh_now(db: Session = Depends(get_db), user: User = Depends(current_user
             status_code=exc.status,
             detail={"error": exc.code, "message": exc.message},
         ) from None
-    return DiscoveryRefreshResponse(**result).model_dump()
+
+    out = DiscoveryRefreshResponse(**result).model_dump()
+    if promote:
+        try:
+            promotion = promote_pool_for_user(db, user)
+        except GitHubError as exc:
+            raise HTTPException(
+                status_code=exc.status,
+                detail={"error": exc.code, "message": exc.message},
+            ) from None
+        out["promoted"] = promotion["promoted"]
+        out["promotion_skipped"] = promotion["skipped"]
+        out["active_count"] = promotion["active"]
+    return out
+
+
+@router.post("/discovery/pool/{discovered_id}/promote")
+def promote_pool_entry(
+    discovered_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(current_user),
+) -> dict:
+    try:
+        repo = promote_one_entry(db, user, discovered_id)
+    except GitHubError as exc:
+        raise HTTPException(
+            status_code=exc.status,
+            detail={"error": exc.code, "message": exc.message},
+        ) from None
+    if repo is None:
+        raise HTTPException(
+            status_code=400,
+            detail={
+                "error": "promote_failed",
+                "message": "entry not in pool, or fork could not be created",
+            },
+        )
+    return {
+        "discovered_id": discovered_id,
+        "repo_id": repo.id,
+        "upstream": f"{repo.upstream_owner}/{repo.upstream_name}",
+        "fork": f"{repo.fork_owner}/{repo.fork_name}",
+    }
 
 
 @router.get("/discovery/pool")

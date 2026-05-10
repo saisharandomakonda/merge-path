@@ -1,8 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, putJson } from "@/lib/api";
+import type { DiscoveryFilters } from "@/lib/types";
+
+const ALL_LANGS = ["python", "javascript", "typescript", "go", "rust"] as const;
 
 export default function SettingsPage() {
   const qc = useQueryClient();
@@ -67,6 +70,148 @@ export default function SettingsPage() {
         <p className="text-sm">Binary: <span className="font-mono">{s.codex_binary}</span></p>
         <p className="text-sm">Healthy: <span className={`badge ${s.codex_healthy ? "green" : "red"}`}>{s.codex_healthy ? "yes" : "no"}</span></p>
       </div>
+
+      <DiscoveryFiltersCard />
+    </div>
+  );
+}
+
+function DiscoveryFiltersCard() {
+  const qc = useQueryClient();
+  const [draft, setDraft] = useState<DiscoveryFilters | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const q = useQuery({
+    queryKey: ["discovery-filters"],
+    queryFn: () => api<DiscoveryFilters>("/discovery/filters"),
+  });
+
+  useEffect(() => {
+    if (q.data && draft === null) setDraft(q.data);
+  }, [q.data, draft]);
+
+  const save = useMutation({
+    mutationFn: (body: DiscoveryFilters) => putJson<DiscoveryFilters>("/discovery/filters", body),
+    onSuccess: (data) => {
+      setError(null);
+      setDraft(data);
+      qc.invalidateQueries({ queryKey: ["discovery-filters"] });
+    },
+    onError: (e: any) => {
+      const msg = e?.body?.detail?.message || e?.body?.detail?.error || "Save failed";
+      setError(typeof msg === "string" ? msg : "Save failed");
+    },
+  });
+
+  if (q.isLoading || !draft) {
+    return (
+      <div className="card">
+        <h3 className="font-serif text-lg mb-3">Discovery filters</h3>
+        <p className="text-sm">Loading…</p>
+      </div>
+    );
+  }
+
+  const toggleLang = (lang: string) => {
+    const has = draft.languages.includes(lang);
+    setDraft({
+      ...draft,
+      languages: has ? draft.languages.filter((l) => l !== lang) : [...draft.languages, lang],
+    });
+  };
+
+  return (
+    <div className="card">
+      <h3 className="font-serif text-lg mb-1">Discovery filters</h3>
+      <p className="text-xs text-gray-600 mb-3">
+        Used by the daily auto-fetch and the Refresh button on the Discovery page.
+      </p>
+
+      <label className="text-xs uppercase tracking-wide text-gray-600">Languages</label>
+      <div className="flex flex-wrap gap-2 mb-3 mt-1">
+        {ALL_LANGS.map((lang) => {
+          const on = draft.languages.includes(lang);
+          return (
+            <button
+              key={lang}
+              type="button"
+              onClick={() => toggleLang(lang)}
+              className={`px-2 py-1 text-xs rounded-sm border ${
+                on ? "border-ink bg-ink text-cream" : "border-edge hover:bg-edge/40"
+              }`}
+            >
+              {lang}
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="grid grid-cols-2 gap-3 mb-3">
+        <div>
+          <label className="text-xs uppercase tracking-wide text-gray-600">Min stars</label>
+          <input
+            type="number"
+            className="input"
+            value={draft.min_stars}
+            onChange={(e) => setDraft({ ...draft, min_stars: Number(e.target.value) })}
+          />
+        </div>
+        <div>
+          <label className="text-xs uppercase tracking-wide text-gray-600">Max stars</label>
+          <input
+            type="number"
+            className="input"
+            value={draft.max_stars}
+            onChange={(e) => setDraft({ ...draft, max_stars: Number(e.target.value) })}
+          />
+        </div>
+        <div>
+          <label className="text-xs uppercase tracking-wide text-gray-600">Label</label>
+          <input
+            className="input"
+            placeholder="good first issue"
+            value={draft.label ?? ""}
+            onChange={(e) => setDraft({ ...draft, label: e.target.value || null })}
+          />
+        </div>
+        <div>
+          <label className="text-xs uppercase tracking-wide text-gray-600">Pushed within (days)</label>
+          <input
+            type="number"
+            className="input"
+            value={draft.pushed_within_days}
+            onChange={(e) => setDraft({ ...draft, pushed_within_days: Number(e.target.value) })}
+          />
+        </div>
+        <div>
+          <label className="text-xs uppercase tracking-wide text-gray-600">Per-run limit</label>
+          <input
+            type="number"
+            className="input"
+            value={draft.per_run_limit}
+            onChange={(e) => setDraft({ ...draft, per_run_limit: Number(e.target.value) })}
+          />
+        </div>
+        <div>
+          <label className="text-xs uppercase tracking-wide text-gray-600">Active cap</label>
+          <input
+            type="number"
+            className="input"
+            value={draft.active_cap}
+            onChange={(e) => setDraft({ ...draft, active_cap: Number(e.target.value) })}
+          />
+        </div>
+      </div>
+
+      {error && <p className="text-oxblood text-sm mb-2">{error}</p>}
+
+      <button
+        className="btn"
+        onClick={() => save.mutate(draft)}
+        disabled={save.isPending || draft.languages.length === 0}
+      >
+        {save.isPending ? "Saving…" : "Save filters"}
+      </button>
     </div>
   );
 }
