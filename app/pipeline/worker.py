@@ -21,17 +21,19 @@ async def shutdown(ctx: dict) -> None:
 
 try:
     from arq.connections import RedisSettings  # type: ignore
+    from arq.cron import cron  # type: ignore
 
+    from app.pipeline.discovery_worker import discover_repos
     from app.pipeline.queue import run_pipeline_arq
     from app.pipeline.traction_worker import poll_traction
 
     class WorkerSettings:
-        functions = [run_pipeline_arq, poll_traction]
+        functions = [run_pipeline_arq, poll_traction, discover_repos]
         on_startup = startup
         on_shutdown = shutdown
         redis_settings = RedisSettings.from_dsn(settings.redis_url)
         max_jobs = settings.max_concurrent_runs
-        cron_jobs: list = []
+        cron_jobs = [cron(discover_repos, hour={9}, minute={0}, run_at_startup=False)]
 
 except Exception:  # pragma: no cover
     class WorkerSettings:  # type: ignore

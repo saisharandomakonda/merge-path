@@ -291,3 +291,24 @@ class GitHubClient:
     def list_pull_reviews(self, full_name: str, number: int) -> list[dict[str, Any]]:
         r = self._request("GET", f"/repos/{full_name}/pulls/{number}/reviews")
         return r.body or []
+
+    def search_repositories(
+        self,
+        query: str,
+        *,
+        sort: str = "updated",
+        order: str = "desc",
+        per_page: int = 50,
+        page: int = 1,
+    ) -> dict[str, Any]:
+        """Hit GET /search/repositories. Caller builds the qualifier string."""
+        r = self._request(
+            "GET",
+            "/search/repositories",
+            params={"q": query, "sort": sort, "order": order, "per_page": per_page, "page": page},
+        )
+        body = r.body if isinstance(r.body, dict) else {}
+        return {
+            "total_count": body.get("total_count", 0),
+            "items": body.get("items", []) or [],
+        }

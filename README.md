@@ -42,8 +42,8 @@ Everything is visible in an 11-page Next.js UI with a deliberate "classic" theme
 
 - Python 3.11+
 - Node 18+
-- Redis (for log pubsub + the ARQ worker; optional for local dev — the app
-  falls back to `fakeredis` and inline pipeline execution if Redis is unavailable)
+- Memurai on Windows, used as the Redis-compatible broker for ARQ and live logs.
+  It should be running on `redis://localhost:6379/0`.
 - Codex CLI for patch generation: `npm install -g @openai/codex` then
   `codex login`.
 
@@ -76,6 +76,7 @@ OPENAI_API_KEY=sk-...
 CODEX_API_KEY=sk-...           # optional; falls back to OPENAI_API_KEY
 GITHUB_TOKEN=ghp_...
 CODEX_BINARY=codex
+REDIS_URL=redis://localhost:6379/0
 ```
 
 Keys load from `.env` automatically at startup. The Codex subprocess
@@ -83,31 +84,42 @@ inherits them from the backend process.
 
 ## Run (dev)
 
-In three terminals:
+This project uses Memurai as the local Redis-compatible broker on Windows.
+Check that it is running:
 
-```bash
-# 1. Backend (FastAPI)
-uvicorn app.main:app --reload --port 8000
-
-# 2. Worker (ARQ) — optional; without it, runs execute inline
-arq app.pipeline.worker.WorkerSettings
-
-# 3. Frontend (Next.js)
-cd web && npm run dev      # → http://localhost:3000
+```powershell
+npm run dev:redis
 ```
+
+Expected output includes:
+
+```text
+Memurai Running
+```
+
+Then start the full local stack:
+
+```powershell
+npm run dev
+```
+
+This starts:
+
+- FastAPI backend on <http://localhost:8000>
+- ARQ worker using Memurai at `redis://localhost:6379/0`
+- Next.js frontend on <http://localhost:3000>
 
 Open <http://localhost:3000>. Click **Add repo** in the top right of the
 Repositories page. Enter both URLs. The agent will verify the fork-of-upstream
 relationship, then onboard automatically.
 
-## Run (with Docker Compose)
+## Redis broker
 
-```bash
-docker compose up
-```
+Do not use Docker for Redis in normal Windows dev. We use Memurai because it is
+Redis-compatible and lightweight for this local single-user app.
 
-Brings up Redis. Backend + worker + frontend run on the host (Codex CLI must
-be installed there anyway, so we don't containerize them by default).
+If `npm run dev:redis` does not show `Memurai Running`, start the Memurai
+Windows service first, then rerun `npm run dev`.
 
 ## Test
 

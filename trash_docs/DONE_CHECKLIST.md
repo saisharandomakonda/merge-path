@@ -54,8 +54,8 @@ Settings save/load + PAT save covered by `tests/test_settings_endpoint.py`.
 ## Operations
 
 - [x] App boots from a clean state — `alembic upgrade head` then `uvicorn`
-- [x] `docker compose up` brings up Redis (the rest runs on host so the
-      user's installed Codex CLI is reachable)
+- [x] Memurai runs locally as the Redis-compatible broker on `localhost:6379`
+      (the rest runs on host so the user's installed Codex CLI is reachable)
 - [x] Sample seed via `scripts/screenshot.py` precondition (or manual via UI)
 - [x] Codex CLI presence detected and surfaced in `/settings`
 - [x] Frontend builds without errors (`npm run build`)

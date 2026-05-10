@@ -132,7 +132,7 @@ Cover at least 15 most important failure modes.
 
 A fresh clone of the project, following the README, must:
 
-- Bring up Postgres, Redis, FastAPI, Celery, frontend with one command (e.g., `docker compose up` or `make dev`)
+- Bring up SQLite-backed FastAPI, ARQ worker, Next.js frontend, and a Redis-compatible broker with one documented command. On Windows local dev, use Memurai on `localhost:6379`.
 - Run migrations cleanly
 - Seed sample data (one alive repo, one stale, one with PRs)
 - Show populated dashboard within 30s

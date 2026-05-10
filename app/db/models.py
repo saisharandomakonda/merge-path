@@ -443,3 +443,37 @@ class SettingKV(Base):
     key: Mapped[str] = mapped_column(String(80), primary_key=True)
     value: Mapped[dict | None] = mapped_column(JSON)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, onupdate=_utcnow)
+
+
+class DiscoveredRepository(Base):
+    """Pool of repos auto-fetched from GitHub Search.
+
+    A row here is a candidate. Promotion creates a Repository row (which
+    requires a fork). Until promoted, the entry sits in the pool.
+    """
+
+    __tablename__ = "discovered_repositories"
+    __table_args__ = (
+        UniqueConstraint("user_id", "upstream_owner", "upstream_name", name="uq_discovered_user_upstream"),
+        Index("ix_discovered_user_status", "user_id", "status"),
+        Index("ix_discovered_score", "stars"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+
+    upstream_owner: Mapped[str] = mapped_column(String(120), nullable=False)
+    upstream_name: Mapped[str] = mapped_column(String(120), nullable=False)
+    upstream_url: Mapped[str] = mapped_column(Text, nullable=False)
+
+    language: Mapped[str | None] = mapped_column(String(40))
+    stars: Mapped[int | None] = mapped_column(Integer)
+    description: Mapped[str | None] = mapped_column(Text)
+    open_issues_count: Mapped[int | None] = mapped_column(Integer)
+    pushed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    status: Mapped[str] = mapped_column(String(16), default="pool", nullable=False)
+    promoted_repo_id: Mapped[int | None] = mapped_column(ForeignKey("repositories.id", ondelete="SET NULL"))
+
+    first_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+    last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, onupdate=_utcnow)

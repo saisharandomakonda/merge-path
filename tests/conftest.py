@@ -51,7 +51,8 @@ def _truncate_all() -> None:
         "patches", "issue_comments", "fix_plans", "no_brainer_opportunities",
         "issues", "pipeline_runs", "repository_pr_patterns", "repository_scan",
         "repository_profile", "repository_health_signals", "contribution_rules",
-        "repo_strategy", "settings_kv", "repositories", "users",
+        "repo_strategy", "discovered_repositories", "settings_kv",
+        "repositories", "users",
     ]
     with engine.begin() as conn:
         for t in table_order:

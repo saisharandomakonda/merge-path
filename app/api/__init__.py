@@ -7,14 +7,17 @@ from fastapi import APIRouter
 from app.api import (
     activity,
     auth,
+    discovery,
     issues,
     metrics,
     nobrainers,
     prs,
     repos,
     runs,
-    settings as settings_api,
     strategy,
+)
+from app.api import (
+    settings as settings_api,
 )
 
 api_router = APIRouter()
@@ -28,3 +31,4 @@ api_router.include_router(metrics.router, tags=["metrics"])
 api_router.include_router(strategy.router, tags=["strategy"])
 api_router.include_router(settings_api.router, tags=["settings"])
 api_router.include_router(activity.router, tags=["activity"])
+api_router.include_router(discovery.router, tags=["discovery"])

@@ -16,7 +16,7 @@ If a decision here conflicts with a `build_docs/` spec, this file wins. Specs th
 | Database | **SQLite** with WAL mode (single-user local app) |
 | ORM | SQLAlchemy + Alembic |
 | Background jobs | **ARQ** (not Celery) |
-| Job broker | Redis (via Docker on Windows) |
+| Job broker | Redis-compatible broker via **Memurai on Windows** (`redis://localhost:6379/0`) |
 | Frontend | **Next.js + React + TypeScript + Tailwind** in `web/` |
 | Charts | Recharts |
 | Code agent | **Codex CLI via official Python SDK** (`openai-codex-sdk` / `codex_app_server`); subprocess fallback |
@@ -160,6 +160,7 @@ User installs once: `npm install -g @openai/codex` + `codex login` + `pip instal
 
 - Plain `subprocess.run` with timeout
 - No Docker, no namespace isolation
+- Windows local dev uses Memurai as the Redis-compatible broker; Docker Redis is not required.
 - Single-user trust model — user controls what runs
 - Add containerization only if multi-tenant (never, per current scope)
 
