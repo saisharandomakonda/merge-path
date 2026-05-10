@@ -60,7 +60,7 @@ def _dispatch(run_id: int) -> None:
         async def _enq() -> None:
             redis_settings = RedisSettings.from_dsn(settings.redis_url)
             pool = await create_pool(redis_settings)
-            await pool.enqueue_job("run_pipeline", run_id)
+            await pool.enqueue_job("run_pipeline_arq", run_id)
 
         try:
             anyio.from_thread.run(_enq)
