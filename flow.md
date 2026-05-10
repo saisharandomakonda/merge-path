@@ -7,7 +7,7 @@ This describes the current code path, not the older product sketch.
 `npm run dev` starts three host processes:
 
 - `dev:api` - FastAPI at `localhost:8000`
-- `dev:worker` - ARQ worker using `app.pipeline.worker.WorkerSettings`
+- `dev:worker` - ARQ worker using `app.pipeline.worker.WorkerSettings`, reloaded by `--watch app`
 - `dev:web` - Next.js at `localhost:3000`
 
 Memurai must already be running as the Redis-compatible broker on

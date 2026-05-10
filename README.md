@@ -166,7 +166,7 @@ Main route groups:
 npm run dev              # API + ARQ worker + web
 npm run dev:redis        # check Memurai service status
 npm run dev:api          # API only
-npm run dev:worker       # ARQ worker only
+npm run dev:worker       # ARQ worker only, auto-reloads on app/ changes
 npm run dev:web          # Next.js only
 
 pytest
