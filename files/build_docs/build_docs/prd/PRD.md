@@ -120,8 +120,8 @@ Agent reads issues and PRs from upstream, pushes branches to fork, opens PRs fro
 
 Every issue gets its own branch:
 ```
-patchpilot/issue-{number}-{slug}
-patchpilot/no-brainer-{type}-{timestamp}
+mergepath/issue-{number}-{slug}
+mergepath/no-brainer-{type}-{timestamp}
 ```
 
 ### 8.3 Reproduction confidence gate

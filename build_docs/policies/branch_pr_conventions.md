@@ -3,8 +3,8 @@
 ## Branch Naming
 
 ```
-patchpilot/issue-{number}-{slug}
-patchpilot/no-brainer-{type}-{ts}
+mergepath/issue-{number}-{slug}
+mergepath/no-brainer-{type}-{ts}
 ```
 
 - `{slug}` = first 6 words of issue title, lowercase, alphanumeric + dash, max 40 chars
@@ -13,10 +13,10 @@ patchpilot/no-brainer-{type}-{ts}
 
 Examples:
 ```
-patchpilot/issue-4231-fix-empty-input-error
-patchpilot/issue-89-handle-trailing-slash-in-url
-patchpilot/no-brainer-setup-docs-20260501-1430
-patchpilot/no-brainer-env-vars-20260502-0915
+mergepath/issue-4231-fix-empty-input-error
+mergepath/issue-89-handle-trailing-slash-in-url
+mergepath/no-brainer-setup-docs-20260501-1430
+mergepath/no-brainer-env-vars-20260502-0915
 ```
 
 ## Commit Message

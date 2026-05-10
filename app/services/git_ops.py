@@ -44,8 +44,8 @@ def ensure_clone(repo: Repository, *, pat: str | None = None) -> Path:
         if shutil.which("git") is None:
             # offline: init local only
             _git(target, "init", "-q")
-            _git(target, "config", "user.email", "patchpilot@local")
-            _git(target, "config", "user.name", "PatchPilot")
+            _git(target, "config", "user.email", "mergepath@local")
+            _git(target, "config", "user.name", "Mergepath")
             (target / "README.md").write_text("# placeholder\n")
             _git(target, "add", "-A")
             _git(target, "commit", "-q", "-m", "init")
@@ -61,8 +61,8 @@ def ensure_clone(repo: Repository, *, pat: str | None = None) -> Path:
             if rc2 != 0:
                 # finally: init local
                 _git(target, "init", "-q")
-                _git(target, "config", "user.email", "patchpilot@local")
-                _git(target, "config", "user.name", "PatchPilot")
+                _git(target, "config", "user.email", "mergepath@local")
+                _git(target, "config", "user.name", "Mergepath")
                 (target / "README.md").write_text("# placeholder\n")
                 _git(target, "add", "-A")
                 _git(target, "commit", "-q", "-m", "init")
@@ -76,13 +76,13 @@ def ensure_clone(repo: Repository, *, pat: str | None = None) -> Path:
 
 
 def _branch_for_issue(issue: Issue) -> str:
-    return f"patchpilot/issue-{issue.github_number}-{slugify(issue.title or 'fix')}"
+    return f"mergepath/issue-{issue.github_number}-{slugify(issue.title or 'fix')}"
 
 
 def _branch_for_no_brainer(nb: NoBrainerOpportunity) -> str:
     ts = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M")
     type_slug = (nb.type or "docs").replace("_", "-")
-    return f"patchpilot/no-brainer-{type_slug}-{ts}"
+    return f"mergepath/no-brainer-{type_slug}-{ts}"
 
 
 def _commit_and_push(target: Path, branch: str, message: str, push: bool, run_id: int) -> str | None:
@@ -94,8 +94,8 @@ def _commit_and_push(target: Path, branch: str, message: str, push: bool, run_id
         # no changes staged; nothing to commit
         emit_log(run_id, "warn", "no changes to commit", stage="push_branch")
         return None
-    rc, _, err = _git(target, "-c", "user.email=patchpilot@local",
-                      "-c", "user.name=PatchPilot",
+    rc, _, err = _git(target, "-c", "user.email=mergepath@local",
+                      "-c", "user.name=Mergepath",
                       "commit", "-m", message)
     if rc != 0:
         emit_log(run_id, "warn", f"commit failed: {err[:200]}", stage="push_branch")

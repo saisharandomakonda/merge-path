@@ -51,7 +51,7 @@ def _build_user_prompt(issue: Issue, fp: FixPlan | None, branch: str | None) -> 
         f"Issue #{issue.github_number}: {issue.title}\n\n"
         f"Reproduction confirmed.\n"
         f"Target: `{target_first}:{target_func}`\n"
-        f"Branch: {branch or 'patchpilot/...'}\n\n"
+        f"Branch: {branch or 'mergepath/...'}\n\n"
         "Write a 3-5 line comment per the system rules. Plain markdown. End your response."
     )
 

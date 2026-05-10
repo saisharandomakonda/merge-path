@@ -19,7 +19,7 @@ export function Sidebar() {
   return (
     <aside className="w-56 bg-cream border-r border-edge px-4 py-6 sticky top-0 h-screen">
       <div className="mb-8">
-        <h2 className="font-serif text-xl text-ink">PatchPilot</h2>
+        <h2 className="font-serif text-xl text-ink">Mergepath</h2>
         <p className="text-xs text-gray-600 mt-1">Autonomous OSS agent</p>
       </div>
       <nav className="flex flex-col gap-1 text-sm">

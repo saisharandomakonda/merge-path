@@ -12,7 +12,7 @@ def test_health(client):
 def test_root(client):
     r = client.get("/")
     j = r.json()
-    assert j["name"] == "PatchPilot"
+    assert j["name"] == "Mergepath"
 
 
 def test_auth_me_returns_seed_user(client):

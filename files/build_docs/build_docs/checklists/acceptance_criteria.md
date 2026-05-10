@@ -113,7 +113,7 @@ Concrete pass/fail criteria per feature. Each item must be demonstrable. Used as
 - [ ] Initial clone is from fork (not upstream)
 - [ ] `upstream` remote is added and `git fetch upstream` runs successfully
 - [ ] Default branch on fork is synced with upstream before each issue
-- [ ] Branches use the `patchpilot/issue-N-slug` or `patchpilot/no-brainer-...` pattern
+- [ ] Branches use the `mergepath/issue-N-slug` or `mergepath/no-brainer-...` pattern
 - [ ] Push uses `--force-with-lease` when overwriting
 
 ## O. Buffer + Traction

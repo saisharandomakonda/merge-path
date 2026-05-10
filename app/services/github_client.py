@@ -27,7 +27,7 @@ from app.utils.logging import get_logger
 _log = get_logger(__name__)
 
 _BASE = "https://api.github.com"
-_UA = f"PatchPilot/{settings.app_version}"
+_UA = f"Mergepath/{settings.app_version}"
 
 
 class GitHubError(Exception):

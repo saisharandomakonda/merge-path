@@ -9,7 +9,7 @@ import unicodedata
 def slugify(text: str, max_words: int = 6, max_chars: int = 40) -> str:
     """Lowercase, alphanum + dashes only, first N words, max chars.
 
-    Used to derive the `{slug}` portion of `patchpilot/issue-{n}-{slug}`.
+    Used to derive the `{slug}` portion of `mergepath/issue-{n}-{slug}`.
     """
     if not text:
         return "x"

@@ -82,8 +82,8 @@ Branch naming:
 
 | Type | Pattern | Example |
 |---|---|---|
-| Issue fix | `patchpilot/issue-{n}-{slug}` | `patchpilot/issue-4231-fix-empty-input-error` |
-| No-brainer | `patchpilot/docs-{type}-{ts}` | `patchpilot/docs-setup-20260501-1430` |
+| Issue fix | `mergepath/issue-{n}-{slug}` | `mergepath/issue-4231-fix-empty-input-error` |
+| No-brainer | `mergepath/docs-{type}-{ts}` | `mergepath/docs-setup-20260501-1430` |
 
 `{slug}` = first 6 words of issue title, lowercased, alphanum + dashes only, max 40 chars.
 

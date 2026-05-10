@@ -1,4 +1,4 @@
-# PatchPilot
+# Mergepath
 
 Autonomous OSS contribution agent. Scores GitHub repos, learns merge culture,
 picks reproducible issues, generates fixes via Codex CLI, opens PRs from a

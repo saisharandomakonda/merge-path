@@ -22,19 +22,19 @@ load_dotenv(dotenv_path=_DOTENV_PATH, override=False)
 
 
 class Settings(BaseSettings):
-    app_name: str = "PatchPilot"
+    app_name: str = "Mergepath"
     app_version: str = "0.1.0"
     app_env: str = "local"
     api_prefix: str = "/api/v1"
     log_level: str = "INFO"
 
-    database_url: str = "sqlite:///./data/patchpilot.db"
+    database_url: str = "sqlite:///./data/mergepath.db"
     redis_url: str = "redis://localhost:6379/0"
     workdir: Path = Path("./workspace")
 
     github_token: str | None = Field(default=None, repr=False)
-    git_commit_name: str = "PatchPilot"
-    git_commit_email: str = "patchpilot@local"
+    git_commit_name: str = "Mergepath"
+    git_commit_email: str = "mergepath@local"
     encryption_key: str | None = Field(default=None, repr=False)
 
     # OpenAI / Codex.
@@ -52,7 +52,7 @@ class Settings(BaseSettings):
     max_concurrent_runs: int = 3
     min_health_score: int = 40
 
-    seed_user_email: str = "local@patchpilot"
+    seed_user_email: str = "local@mergepath"
     seed_user_name: str = "Local User"
 
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")

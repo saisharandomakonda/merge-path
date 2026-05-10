@@ -4,7 +4,7 @@ import { Sidebar } from "@/components/Sidebar";
 import { QueryProvider } from "@/components/QueryProvider";
 
 export const metadata: Metadata = {
-  title: "PatchPilot",
+  title: "Mergepath",
   description: "Autonomous OSS contribution agent",
 };
 

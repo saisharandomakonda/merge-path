@@ -82,7 +82,7 @@ Run the actual agent against **5 real public repos**, one per stack. For each:
 - PR patterns: ✅ (sample size 40, test_required=true)
 - No-brainers detected: 3
 - No-brainer PR opened: https://github.com/pallets/click/pull/<n>
-- Branch on fork: patchpilot/no-brainer-env-vars-...
+- Branch on fork: mergepath/no-brainer-env-vars-...
 - Validation: tests passed locally
 - PR description: passed validation
 - SSE log stream: 142 events captured

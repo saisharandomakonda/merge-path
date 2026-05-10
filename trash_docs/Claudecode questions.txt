@@ -4,7 +4,7 @@ Conflicts between spec and existing code
 These need a decision; they're not optional.
 
 1. Database: SQLite (current) vs Postgres (spec).
-Spec says Postgres 15+. Current code uses SQLite (sqlite:///./data/patchpilot.db) and inits via init_db() at startup. Alembic isn't set up. Before phase-1 changes:
+Spec says Postgres 15+. Current code uses SQLite (sqlite:///./data/mergepath.db) and inits via init_db() at startup. Alembic isn't set up. Before phase-1 changes:
 
 Stay on SQLite for local dev and treat Postgres as production-only?
 Or switch fully to Postgres now, add Alembic, regenerate migrations from scratch? I'd recommend switch now — the spec relies on JSONB/advisory locks which SQLite can't do, and the existing init_db.create_all will collide with Alembic anyway. Confirm.

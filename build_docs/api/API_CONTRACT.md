@@ -22,7 +22,7 @@
 Returns the seeded user record.
 
 ```json
-{ "id": 1, "email": "local@patchpilot", "github_username": null, "has_pat": false }
+{ "id": 1, "email": "local@mergepath", "github_username": null, "has_pat": false }
 ```
 
 ### `POST /auth/login`
@@ -375,7 +375,7 @@ GET /prs?repo_id=1&status=open&type=issue_fix&from=2026-04-01&to=2026-05-01&page
       "upstream_pr_number": 4232,
       "upstream_url": "...",
       "title": "...",
-      "fork_branch_name": "patchpilot/issue-4231-fix-empty-input",
+      "fork_branch_name": "mergepath/issue-4231-fix-empty-input",
       "files_changed_count": 2, "loc_added": 34, "loc_removed": 4,
       "status": "open",
       "opened_at": "...",

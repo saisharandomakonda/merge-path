@@ -102,5 +102,5 @@ def repo_lock(repo_id: int, timeout: int = 600, blocking_timeout: int = 30):
     """Per-repo lock — used to serialize git ops on the same clone."""
     client = get_redis()
     if hasattr(client, "lock") and not isinstance(client, _InMemoryRedis):
-        return client.lock(f"patchpilot:repo:{repo_id}", timeout=timeout, blocking_timeout=blocking_timeout)
-    return client.lock(f"patchpilot:repo:{repo_id}", timeout=timeout, blocking_timeout=blocking_timeout)
+        return client.lock(f"mergepath:repo:{repo_id}", timeout=timeout, blocking_timeout=blocking_timeout)
+    return client.lock(f"mergepath:repo:{repo_id}", timeout=timeout, blocking_timeout=blocking_timeout)

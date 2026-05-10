@@ -21,7 +21,7 @@ _TMP_ROOT: Path | None = None
 
 def pytest_configure(config) -> None:
     global _TMP_ROOT
-    _TMP_ROOT = Path(tempfile.mkdtemp(prefix="patchpilot-tests-", dir="C:\\tmp"))
+    _TMP_ROOT = Path(tempfile.mkdtemp(prefix="mergepath-tests-", dir="C:\\tmp"))
     db_path = _TMP_ROOT / "test.db"
     os.environ["DATABASE_URL"] = f"sqlite:///{db_path.resolve().as_posix()}"
     os.environ["REDIS_URL"] = "redis://127.0.0.1:0"  # forces fakeredis fallback

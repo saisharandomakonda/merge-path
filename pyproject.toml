@@ -3,12 +3,12 @@ requires = ["setuptools>=68", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "patchpilot"
+name = "mergepath"
 version = "0.1.0"
 description = "Autonomous OSS contribution agent — local single-user app."
 readme = "README.md"
 requires-python = ">=3.11"
-authors = [{ name = "PatchPilot" }]
+authors = [{ name = "Mergepath" }]
 dependencies = [
     "fastapi==0.115.6",
     "uvicorn[standard]==0.32.1",

@@ -1,4 +1,4 @@
-"""Structured logger setup. Use stdlib logging; one global logger named 'patchpilot'."""
+"""Structured logger setup. Use stdlib logging; one global logger named 'mergepath'."""
 
 from __future__ import annotations
 
@@ -22,5 +22,5 @@ def configure_logging(level: str | None = None) -> None:
     logging.getLogger("urllib3").setLevel("WARNING")
 
 
-def get_logger(name: str = "patchpilot") -> logging.Logger:
+def get_logger(name: str = "mergepath") -> logging.Logger:
     return logging.getLogger(name)

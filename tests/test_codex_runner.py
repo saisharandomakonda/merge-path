@@ -10,8 +10,8 @@ from app.services.codex_runner import CodexInvocation, CodexRunner
 def _init_repo(cwd):
     cwd.mkdir()
     subprocess.run(["git", "init", "-q"], cwd=cwd, check=True)
-    subprocess.run(["git", "config", "user.email", "test@patchpilot.local"], cwd=cwd, check=True)
-    subprocess.run(["git", "config", "user.name", "PatchPilot Test"], cwd=cwd, check=True)
+    subprocess.run(["git", "config", "user.email", "test@mergepath.local"], cwd=cwd, check=True)
+    subprocess.run(["git", "config", "user.name", "Mergepath Test"], cwd=cwd, check=True)
     (cwd / "README.md").write_text("# demo\n", encoding="utf-8")
     subprocess.run(["git", "add", "-A"], cwd=cwd, check=True)
     subprocess.run(["git", "commit", "-q", "-m", "init"], cwd=cwd, check=True)

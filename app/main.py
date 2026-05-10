@@ -23,12 +23,12 @@ _log = get_logger(__name__)
 def _log_startup_diagnostics() -> None:
     """Log runtime posture without ever leaking key values."""
     _log.info(
-        "PatchPilot config: codex_binary=%s openai_model=%s",
+        "Mergepath config: codex_binary=%s openai_model=%s",
         settings.codex_binary,
         settings.openai_model,
     )
     _log.info(
-        "PatchPilot keys: openai_api_key=%s codex_api_key=%s github_token=%s",
+        "Mergepath keys: openai_api_key=%s codex_api_key=%s github_token=%s",
         "SET" if settings.openai_api_key else "MISSING",
         "SET" if settings.codex_api_key else "MISSING",
         "SET" if settings.github_token else "MISSING",
@@ -50,7 +50,7 @@ async def lifespan(_app: FastAPI):
         _log.error("migration failed: %s", exc)
         raise
     ensure_seed_user()
-    _log.info("PatchPilot %s ready (%s)", settings.app_version, settings.app_env)
+    _log.info("Mergepath %s ready (%s)", settings.app_version, settings.app_env)
     yield
 
 

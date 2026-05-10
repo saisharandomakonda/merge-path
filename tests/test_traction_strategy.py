@@ -24,7 +24,7 @@ def _seed_repo_with_pr(merged: bool = False):
         s.refresh(repo)
         pr = PullRequest(
             repo_id=repo.id, type="issue_fix", upstream_pr_number=42, status="open",
-            fork_branch_name="patchpilot/issue-1", upstream_url="https://github.com/x/y/pull/42",
+            fork_branch_name="mergepath/issue-1", upstream_url="https://github.com/x/y/pull/42",
         )
         s.add(pr)
         s.commit()

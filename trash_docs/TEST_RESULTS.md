@@ -25,7 +25,7 @@ GET /api/v1/auth/me
 ```
 Response (200):
 ```json
-{ "id": 1, "email": "local@patchpilot", "github_username": null, "has_pat": false }
+{ "id": 1, "email": "local@mergepath", "github_username": null, "has_pat": false }
 ```
 
 ### `POST /api/v1/auth/login`
@@ -34,7 +34,7 @@ No-op kept for spec compatibility — returns the seeded user.
 
 ```json
 // res 200
-{ "access_token": "local", "token_type": "bearer", "user": {"id": 1, "email": "local@patchpilot"} }
+{ "access_token": "local", "token_type": "bearer", "user": {"id": 1, "email": "local@mergepath"} }
 ```
 
 ---
