@@ -16,6 +16,18 @@
           }
         ]
       }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "git add -A && git commit -m \"auto-checkpoint: $(date '+%Y-%m-%d %H:%M:%S')\"; git push origin HEAD; exit 0",
+            "timeout": 60,
+            "statusMessage": "auto-commit + push"
+          }
+        ]
+      }
     ]
   }
 }
