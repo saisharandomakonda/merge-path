@@ -1,91 +1,85 @@
 # Mergepath
 
-Autonomous OSS contribution agent. Scores GitHub repos, learns merge culture,
-picks reproducible issues, generates fixes via Codex CLI, opens PRs from a
-user-owned fork to upstream, tracks traction, adapts strategy.
+Autonomous OSS contribution agent. Mergepath finds suitable GitHub repositories,
+discovers small fixable work, generates patches with Codex, opens pull requests
+from your fork to upstream, and tracks maintainer traction.
 
-**Single user. Self-hosted. Local-first.**
+**Single-user. Self-hosted. Local-first. No login layer.**
 
-The full design is in [`build_docs/`](./build_docs/) — start with
-[`prd/PRD.md`](./build_docs/prd/PRD.md) and the locked decisions in
-[`DECISIONS.md`](./DECISIONS.md).
+The canonical planning docs live in [`build_docs/`](./build_docs/). Current
+implementation decisions are tracked in [`trash_docs/DECISIONS.md`](./trash_docs/DECISIONS.md).
 
----
+## Current Stack
 
-## What it does
-
-1. You give it a GitHub repo (upstream URL + your fork URL)
-2. It scores repo health, builds a code map, learns the repo's PR conventions
-3. Detects no-brainer doc fixes (missing env docs, no troubleshooting, etc.)
-4. Picks reproducible issues, scores them 0–100
-5. Reproduces locally; if all 5 boolean checks pass, plans + generates a fix via Codex
-6. Validates against the repo's own tests, runs guardrails, opens a fork→upstream PR
-7. Polls traction every 30 minutes; adapts per-repo strategy (green/yellow/red/blacklist)
-
-Everything is visible in an 11-page Next.js UI with a deliberate "classic" theme
-(cream background, serif headings, dense tables — see PRD §9).
-
-## Stack
-
-| Layer | Tech |
+| Layer | Current implementation |
 |---|---|
-| Backend | Python 3.11+, FastAPI (sync default, async at SSE only) |
-| DB | SQLite with WAL mode |
-| ORM | SQLAlchemy + Alembic |
-| Background jobs | ARQ (Redis broker) |
-| Frontend | Next.js + React + TypeScript + Tailwind |
-| Charts | Recharts |
-| Code agent | Codex CLI via subprocess |
-| GitHub | httpx + raw REST |
+| Backend | Python 3.11+, FastAPI, synchronous request handlers |
+| Live logs | Server-Sent Events at `/api/v1/runs/{id}/stream` |
+| Database | SQLite with WAL mode, managed by Alembic |
+| Worker | ARQ worker, with inline threaded fallback if ARQ/Redis is unavailable |
+| Broker | Memurai on Windows, Redis-compatible at `redis://localhost:6379/0` |
+| Frontend | Next.js 14, React, TypeScript, Tailwind, React Query, Recharts |
+| GitHub | `httpx` REST wrapper in `app/services/github_client.py` |
+| Code agent | Codex CLI subprocess through `app/services/codex_runner.py` |
 
 ## Prerequisites
 
 - Python 3.11+
 - Node 18+
-- Memurai on Windows, used as the Redis-compatible broker for ARQ and live logs.
-  It should be running on `redis://localhost:6379/0`.
-- Codex CLI for patch generation: `npm install -g @openai/codex` then
-  `codex login`.
+- Git
+- Memurai running as a Windows service on `localhost:6379`
+- Codex CLI installed and logged in:
+
+```powershell
+npm install -g @openai/codex
+codex login
+```
 
 ## Install
 
-```bash
+```powershell
 git clone <this-repo>
 cd merge-path
 
-# backend
 python -m venv .venv
-source .venv/Scripts/activate     # or `.venv\Scripts\Activate.ps1` on PowerShell
+.\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
-cp .env.example .env              # then edit .env and fill in your keys
 
-alembic upgrade head              # creates the schema
+copy .env.example .env
 
-# frontend
-cd web
 npm install
-cd ..
+npm --prefix web install
 ```
 
-### Keys live in `.env` only
+The API runs Alembic migrations automatically on startup. You can also run them
+manually:
 
-Open `.env` in your editor (VS Code is fine) and set:
-
+```powershell
+.\.venv\Scripts\python.exe -m alembic upgrade head
 ```
-OPENAI_API_KEY=sk-...
-CODEX_API_KEY=sk-...           # optional; falls back to OPENAI_API_KEY
+
+## Environment
+
+Set secrets and runtime paths in `.env`:
+
+```env
 GITHUB_TOKEN=ghp_...
-CODEX_BINARY=codex
+OPENAI_API_KEY=sk-...
+ENCRYPTION_KEY=
+
+DATABASE_URL=sqlite:///./data/mergepath.db
 REDIS_URL=redis://localhost:6379/0
+WORKDIR=./workspace
+
+CODEX_BINARY=codex
 ```
 
-Keys load from `.env` automatically at startup. The Codex subprocess
-inherits them from the backend process.
+GitHub token resolution is: encrypted PAT saved in the UI first, then
+`GITHUB_TOKEN` from `.env`. Secrets are never logged.
 
-## Run (dev)
+## Run Locally
 
-This project uses Memurai as the local Redis-compatible broker on Windows.
-Check that it is running:
+Check Memurai:
 
 ```powershell
 npm run dev:redis
@@ -97,7 +91,7 @@ Expected output includes:
 Memurai Running
 ```
 
-Then start the full local stack:
+Start the full local stack:
 
 ```powershell
 npm run dev
@@ -105,87 +99,91 @@ npm run dev
 
 This starts:
 
-- FastAPI backend on <http://localhost:8000>
-- ARQ worker using Memurai at `redis://localhost:6379/0`
-- Next.js frontend on <http://localhost:3000>
+- API: <http://localhost:8000>
+- API docs: <http://localhost:8000/docs>
+- ARQ worker connected to Memurai
+- Web UI: <http://localhost:3000>
 
-Open <http://localhost:3000>. Click **Add repo** in the top right of the
-Repositories page. Enter both URLs. The agent will verify the fork-of-upstream
-relationship, then onboard automatically.
+The frontend proxies `/api/v1/*` to the backend through `web/next.config.mjs`.
 
-## Redis broker
+## What The App Does
 
-Do not use Docker for Redis in normal Windows dev. We use Memurai because it is
-Redis-compatible and lightweight for this local single-user app.
+1. A repo is added manually with both an upstream URL and your fork URL, or found
+   by GitHub discovery and promoted.
+2. Mergepath verifies/forks as needed, saves the repo, and enqueues an
+   onboarding run.
+3. Onboarding fetches metadata, scores health, profiles README/config, builds a
+   code map, learns PR patterns, scans no-brainer fixes, and detects issues.
+4. An issue-fix run reproduces the issue, asks Codex to plan and patch, validates
+   the patch, runs guardrails, pushes a branch, comments, opens a PR, and
+   schedules traction tracking.
+5. A no-brainer run prepares a small docs/setup fix, asks Codex for the patch,
+   runs guardrails, pushes, opens a PR, and schedules traction.
+6. The worker polls open PRs for comments, reviews, approval, merge/close state,
+   updates traction, and adapts repo strategy.
 
-If `npm run dev:redis` does not show `Memurai Running`, start the Memurai
-Windows service first, then rerun `npm run dev`.
+## UI Pages
 
-## Test
+- `/` - dashboard metrics, funnel, recent activity
+- `/repos` - add repos, auto-fetch candidates, list active repositories
+- `/repos/{id}` - profile, scan, PR patterns, issues, no-brainers, PRs, runs
+- `/discovery` - GitHub Search pool, filters, promote/skip candidates
+- `/scores` - repository health ranking
+- `/issues` and `/issues/{id}` - issue candidates, reproduction, fix plan, patch, PR
+- `/prs` and `/prs/{id}` - opened PRs and traction history
+- `/strategy` - green/yellow/red/blacklist repo strategy summary
+- `/activity` - pipeline run feed
+- `/runs/{id}` - run detail and live log stream
+- `/settings` - GitHub PAT, tuning, Codex health, discovery filters
 
-```bash
-pytest                                   # 139 tests
-pytest --cov=app/services                # 81% coverage on services
-ruff check .                             # lint
-mypy app/                                # types
+## API Shape
 
-# frontend
-cd web && npm run typecheck && npm run build
+All routes are under `/api/v1`. There is no real auth; `/auth/me` returns the
+seeded local user and `/auth/login` is a compatibility no-op.
+
+Main route groups:
+
+- Repos: `/repos`, `/repos/{id}`, `/repos/{id}/rescan`, pause/resume, health/profile/scan/PR patterns/strategy
+- Discovery: `/discovery/filters`, `/discovery/refresh`, `/discovery/pool`
+- Issues: `/repos/{id}/issues`, `/issues/{id}`, skip/retry
+- No-brainers: `/repos/{id}/no-brainers`, approve/skip
+- PRs: `/prs`, `/prs/{id}`, `/prs/{id}/traction`
+- Runs: `/runs`, `/runs/{id}`, logs, stop, SSE stream
+- Metrics: overview, timeseries, by-repo, funnel
+- Settings: `/settings`, `/settings/pat`
+
+## Runtime Data
+
+- SQLite database: `data/mergepath.db`
+- Alembic migrations: `alembic/versions/`
+- Per-repo clones: `workspace/repos/{repo_id}/`
+- Logs: persisted in `log_events`, streamed live through Redis pubsub when available
+- UI screenshots/artifacts: `UI_SCREENSHOTS/` and `trash_docs/`
+
+## Useful Commands
+
+```powershell
+npm run dev              # API + ARQ worker + web
+npm run dev:redis        # check Memurai service status
+npm run dev:api          # API only
+npm run dev:worker       # ARQ worker only
+npm run dev:web          # Next.js only
+
+pytest
+pytest --cov=app --cov-report=term-missing
+ruff check .
+mypy app/
+
+npm --prefix web run typecheck
+npm --prefix web run build
 ```
 
-## Configuration
+## Notes
 
-Every env var is documented in [`.env.example`](./.env.example). Highlights:
-
-- `OPENAI_API_KEY` — drives both the OpenAI Chat API client (no-brainer
-  judgment, issue comments, PR drafts) and the Codex CLI subprocess
-- `CODEX_API_KEY` — optional override for the Codex CLI; if absent we forward
-  `OPENAI_API_KEY`
-- `GITHUB_TOKEN` — fallback PAT used when the user hasn't saved one in the UI
-- `ENCRYPTION_KEY` — 32-byte base64 key for at-rest PAT encryption (auto-generated
-  on first run if absent)
-- `BUFFER_MULTIPLIER=2.0` — `buffer_until = median_review_hours × multiplier`
-  (clamped to [7d, 21d]; +5d grace)
-
-On startup the backend logs which keys are present (just `present` /
-`MISSING`, never the values) so you can confirm `.env` was picked up.
-
-## Repo layout
-
-```
-app/                  FastAPI backend
-  api/                routes
-  schemas/            Pydantic req/res
-  db/                 models + session
-  services/           business logic
-  pipeline/           orchestrator + ARQ worker
-  sandbox/            subprocess + per-stack validators
-  utils/              crypto, slug, redis, logging
-alembic/              migrations
-build_docs/           full spec
-tests/                pytest
-web/                  Next.js frontend
-scripts/              ops scripts (screenshot.py)
-UI_SCREENSHOTS/       per-page PNGs
-```
-
-## Key design rules (from `CLAUDE.md`)
-
-1. One PR = one problem. No drive-by changes.
-2. Async only at the SSE endpoint. Everything else is sync FastAPI.
-3. PAT and secrets — never log, never commit. Use `app/utils/crypto.py`.
-4. Reproduction confidence < 0.7 → skip silently. No comment, no PR.
-5. The two-URL repo model is load-bearing. PRs go fork→upstream; issues are read from upstream.
-
-## Artifacts
-
-- [`TEST_RESULTS.md`](./TEST_RESULTS.md) — every endpoint, sample req/res
-- [`E2E_RESULTS.md`](./E2E_RESULTS.md) — pipeline runs against synthetic repos for 5 stacks
-- [`FAILURE_MODE_TESTS.md`](./FAILURE_MODE_TESTS.md) — 34 failure modes verified
-- [`COVERAGE.txt`](./COVERAGE.txt) — line coverage (81% on services)
-- [`UI_SCREENSHOTS/`](./UI_SCREENSHOTS/) — PNG of every page
-
-## Authentication
-
-There is no authentication. This is a single-user local app per
-[`DECISIONS.md`](./DECISIONS.md). Don't expose it on a public network.
+- Do not use Docker for normal Windows Redis dev. Memurai is the intended local
+  broker.
+- `docker-compose.yml` is a legacy/optional Redis-only helper and is not part of
+  the normal Windows flow.
+- The app is local-only. Do not expose it on a public network.
+- Real GitHub comments and PRs require a valid PAT and should be tested against a
+  sandbox repository.
