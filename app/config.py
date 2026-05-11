@@ -57,6 +57,9 @@ class Settings(BaseSettings):
     engagement_nudge_days: int = 5
     max_outstanding_comments_per_repo: int = 2
     max_outstanding_comments_global: int = 12
+    # When True, onboarding auto-queues engagement (first-contact comment) runs for
+    # eligible issues. Off by default — flip it once you've watched a few manual ones.
+    auto_engage_after_onboarding: bool = False
 
     seed_user_email: str = "local@mergepath"
     seed_user_name: str = "Local User"

@@ -59,7 +59,7 @@ def _seed():
             score=80,
             score_breakdown={"reproducible": 30},
             eligibility_verdict="eligible",
-            status="detected",
+            status="engaged",  # fix pipeline only runs on engaged issues
         )
         s.add(issue)
         s.commit()

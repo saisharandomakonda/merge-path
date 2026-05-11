@@ -146,20 +146,83 @@ def skip_issue(
     return {"id": i.id, "status": "skipped"}
 
 
-@router.post("/issues/{issue_id}/retry", status_code=202)
-def retry_issue(
-    issue_id: int,
-    db: Session = Depends(get_db),
-    user: User = Depends(current_user),
-) -> dict:
+# Issue statuses from which a fix run may legitimately start (i.e. the
+# maintainer signal already happened — see build_docs/policies/engagement_voice.md).
+_FIX_ELIGIBLE_STATUSES = {"engaged", "fixing", "pr_open", "abandoned", "failed"}
+
+
+def _issue_and_repo(db: Session, issue_id: int, user: User) -> tuple[Issue, Repository]:
     i = db.query(Issue).filter(Issue.id == issue_id).first()
     if not i:
         raise HTTPException(status_code=404, detail={"error": "issue_not_found", "message": "no such issue"})
     repo = db.query(Repository).filter(Repository.id == i.repo_id, Repository.user_id == user.id).first()
     if not repo:
         raise HTTPException(status_code=404, detail={"error": "issue_not_found", "message": "no such issue"})
+    return i, repo
+
+
+@router.post("/issues/{issue_id}/retry", status_code=202)
+def retry_issue(
+    issue_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(current_user),
+) -> dict:
+    i, repo = _issue_and_repo(db, issue_id, user)
     if repo.paused:
         raise HTTPException(status_code=409, detail={"error": "repo_paused", "message": "repo is paused"})
+    if i.status not in _FIX_ELIGIBLE_STATUSES:
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "error": "issue_not_engaged",
+                "message": (
+                    "issue has not been engaged yet — comment first via /engage, "
+                    "or skip the wait via /fast-track"
+                ),
+            },
+        )
     run_id = enqueue_run(db, repo_id=repo.id, kind="issue_fix", issue_id=i.id)
     db.commit()
     return {"run_id": run_id, "kind": "issue_fix", "status": "pending"}
+
+
+@router.post("/issues/{issue_id}/engage", status_code=202)
+def engage_issue(
+    issue_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(current_user),
+) -> dict:
+    """Kick off the comment-first engagement pipeline: reproduce → post a
+    first-contact comment → mark the issue `commented`. No code is written."""
+    i, repo = _issue_and_repo(db, issue_id, user)
+    if repo.paused:
+        raise HTTPException(status_code=409, detail={"error": "repo_paused", "message": "repo is paused"})
+    if i.status not in ("detected",):
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "error": "issue_not_engageable",
+                "message": f"issue is in status '{i.status}', not 'detected'",
+            },
+        )
+    run_id = enqueue_run(db, repo_id=repo.id, kind="engagement", issue_id=i.id)
+    db.commit()
+    return {"run_id": run_id, "kind": "engagement", "status": "pending"}
+
+
+@router.post("/issues/{issue_id}/fast-track", status_code=202)
+def fast_track_issue(
+    issue_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(current_user),
+) -> dict:
+    """Skip the wait — mark the issue `engaged` and queue the fix pipeline now.
+    For when maintainer interest is already obvious."""
+    i, repo = _issue_and_repo(db, issue_id, user)
+    if repo.paused:
+        raise HTTPException(status_code=409, detail={"error": "repo_paused", "message": "repo is paused"})
+    i.status = "engaged"
+    db.commit()
+    run_id = enqueue_run(db, repo_id=repo.id, kind="issue_fix", issue_id=i.id)
+    db.commit()
+    return {"run_id": run_id, "kind": "issue_fix", "status": "pending", "issue_status": "engaged"}

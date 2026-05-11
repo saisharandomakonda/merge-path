@@ -70,25 +70,61 @@ Onboarding and rescan stages:
 5. `analyze_pr_patterns` - sample merged PR conventions
 6. `scan_no_brainers` - detect small docs/setup opportunities
 7. `detect_issues` - fetch and score open issues
+8. `kickoff_engagement` - if `auto_engage_after_onboarding` is on, queue
+   engagement runs for the top eligible issues (respecting comment caps)
 
-## 6. Issue Fix Pipeline
+## 6. Comment-First Strategy: Engagement → Signal → Fix
 
-Started by `POST /api/v1/issues/{issue_id}/retry`.
+Substantive issues are **not fixed directly**. The bot acts like a senior
+contributor: it comments first, waits for a real signal, then writes code.
+Voice spec: `build_docs/policies/engagement_voice.md`. State machine:
+`build_docs/specs/02_pipeline_state_machine.md`.
 
-Stages:
+### 6a. Engagement pipeline (`kind='engagement'`)
 
-1. `reproduce` - run reproduction checks; abandon if confidence is too low
+Triggered by `POST /api/v1/issues/{id}/engage` (manual), or auto by the
+`kickoff_engagement` onboarding stage. Stages:
+
+1. `reproduce` - same repro engine; abandon silently if confidence < 0.7
+2. `first_comment` - draft + post a grounded, deferential first-contact comment
+   (root-cause hypothesis, 1-2 approaches, an offer to PR — no code, no
+   greeting, never "can I work on this"); records an `issue_comments` row with
+   `kind='first_contact'`
+3. `mark_commented` - issue → `commented`; the pipeline ends here
+
+### 6b. Engagement poller (ARQ cron, ~4×/day)
+
+`app.services.engagement_poller.poll_engagement` scans `commented` issues:
+
+- maintainer reply (substantive, `author_association` OWNER/MEMBER/COLLABORATOR)
+  or issue assigned to us → issue → `engaged`, an `issue_fix` run is queued
+- maintainer says duplicate / won't fix / out of scope → issue → `declined`
+- assigned to someone else → `declined` (taken)
+- silence past `engagement_response_days` (10) → post one nudge comment
+- silence past `engagement_nudge_days` (5) after the nudge → issue → `stale`
+
+`POST /api/v1/issues/{id}/fast-track` skips the wait: issue → `engaged` and the
+fix is queued immediately (use when maintainer interest is already obvious).
+
+### 6c. Issue Fix pipeline (`kind='issue_fix'`)
+
+Runs only for issues in `status='engaged'` (gate enforced both at the enqueue
+endpoints and in the orchestrator — a fix on a non-engaged issue is abandoned).
+`POST /api/v1/issues/{id}/retry` re-queues it. Stages:
+
+1. `reproduce` - gate check + re-run reproduction
 2. `plan_fix` - ask Codex/OpenAI path for a fix plan
 3. `generate_patch` - run Codex CLI in the cloned repo
 4. `validate` - run detected test/build/lint commands
 5. `guardrail` - reject risky or oversized changes
 6. `push_branch` - commit and push to the user's fork when a PAT is available
-7. `post_comment` - draft/post issue comment
+7. `post_comment` - post the PR-precursor comment ("I have the fix in hand")
 8. `open_pr` - create or record the upstream PR
 9. `schedule_traction` - add initial traction row
 
 Branches use `mergepath/issue-{number}-{slug}`. Git operations are serialized
-with a per-repo Redis lock.
+with a per-repo Redis lock. No-brainers skip the engagement dance entirely (a
+2-line doc PR is welcome anywhere) — see §7.
 
 ## 7. No-Brainer Pipeline
 

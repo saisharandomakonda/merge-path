@@ -188,6 +188,15 @@ class GitHubClient:
                 return None
         return None
 
+    def get_issue(self, full_name: str, number: int) -> dict[str, Any]:
+        return self._request("GET", f"/repos/{full_name}/issues/{number}").body or {}
+
+    def list_issue_comments(self, full_name: str, number: int) -> list[dict[str, Any]]:
+        """Comments on an issue (or PR — PRs are issues). Includes
+        `author_association` and `created_at` per the GitHub schema."""
+        r = self._request("GET", f"/repos/{full_name}/issues/{number}/comments")
+        return r.body or []
+
     def list_open_issues(self, full_name: str, *, max_pages: int = 3, per_page: int = 50) -> list[dict[str, Any]]:
         out: list[dict[str, Any]] = []
         for page in range(1, max_pages + 1):

@@ -8,18 +8,32 @@ export default function IssueDetail() {
   const { id } = useParams<{ id: string }>();
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ["issue", id], queryFn: () => api<any>(`/issues/${id}`) });
+  const refresh = () => qc.invalidateQueries({ queryKey: ["issue", id] });
+  const onErr = (e: any) => {
+    const msg = e?.body?.detail?.message || e?.body?.detail?.error || e.message;
+    alert(typeof msg === "string" ? msg : "Action failed");
+  };
   const skip = useMutation({
     mutationFn: () => postJson(`/issues/${id}/skip`, { reason: "user" }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["issue", id] }),
+    onSuccess: refresh, onError: onErr,
+  });
+  const engage = useMutation({
+    mutationFn: () => postJson(`/issues/${id}/engage`, {}),
+    onSuccess: refresh, onError: onErr,
+  });
+  const fastTrack = useMutation({
+    mutationFn: () => postJson(`/issues/${id}/fast-track`, {}),
+    onSuccess: refresh, onError: onErr,
   });
   const retry = useMutation({
     mutationFn: () => postJson(`/issues/${id}/retry`, {}),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["issue", id] }),
+    onSuccess: refresh, onError: onErr,
   });
 
   if (q.isLoading) return <p>Loading…</p>;
   if (q.isError) return <p>Issue not found.</p>;
   const i = q.data;
+  const fixEligible = ["engaged", "fixing", "pr_open", "abandoned", "failed"].includes(i.status);
 
   return (
     <div className="space-y-6">
@@ -32,7 +46,26 @@ export default function IssueDetail() {
           </p>
         </div>
         <div className="flex gap-2">
-          <button className="btn" onClick={() => retry.mutate()}>Retry</button>
+          {i.status === "detected" && (
+            <button className="btn" onClick={() => engage.mutate()} disabled={engage.isPending}>
+              {engage.isPending ? "Queuing…" : "Comment on issue"}
+            </button>
+          )}
+          {fixEligible && (
+            <button className="btn" onClick={() => retry.mutate()} disabled={retry.isPending}>
+              {retry.isPending ? "Queuing…" : "Run fix"}
+            </button>
+          )}
+          {!fixEligible && (
+            <button
+              className="btn secondary"
+              onClick={() => fastTrack.mutate()}
+              disabled={fastTrack.isPending}
+              title="Skip the wait — mark engaged and queue the fix now"
+            >
+              {fastTrack.isPending ? "…" : "Fast-track to fix"}
+            </button>
+          )}
           <button className="btn secondary" onClick={() => skip.mutate()}>Skip</button>
         </div>
       </div>

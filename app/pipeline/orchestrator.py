@@ -155,6 +155,7 @@ def _onboarding_stage(run_id: int, repo_id: int, stage: str) -> None:
     """Dispatch one onboarding stage."""
     from app.services import (
         code_mapper,
+        engagement_poller,
         health_scorer,
         issue_scorer,
         no_brainer_scanner,
@@ -176,6 +177,8 @@ def _onboarding_stage(run_id: int, repo_id: int, stage: str) -> None:
         no_brainer_scanner.scan(repo_id, run_id)
     elif stage == "detect_issues":
         issue_scorer.detect(repo_id, run_id)
+    elif stage == "kickoff_engagement":
+        engagement_poller.kickoff_for_repo(repo_id, run_id)
 
 
 def _engagement_stage(run_id: int, repo_id: int, stage: str) -> None:
@@ -239,6 +242,16 @@ def _issue_fix_stage(run_id: int, repo_id: int, stage: str) -> None:
         raise _Abandon("no issue attached to issue_fix run")
 
     if stage == "reproduce":
+        # Gate: the fix pipeline only runs on issues that got a maintainer
+        # signal (or were fast-tracked). See build_docs/policies/engagement_voice.md.
+        db = session_scope()
+        try:
+            issue = db.query(Issue).filter(Issue.id == issue_id).first()
+            issue_status = issue.status if issue else None
+        finally:
+            db.close()
+        if issue_status not in ("engaged", "fixing", "pr_open", "abandoned", "failed"):
+            raise _Abandon(f"issue_not_engaged:{issue_status}")
         ok = repro_engine.run(repo_id, issue_id, run_id)
         if not ok:
             raise _Abandon("repro_confidence_below_threshold")

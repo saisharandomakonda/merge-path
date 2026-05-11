@@ -11,6 +11,7 @@ ONBOARDING_STAGES = [
     "analyze_pr_patterns",
     "scan_no_brainers",
     "detect_issues",
+    "kickoff_engagement",
     "done",
 ]
 
@@ -55,6 +56,7 @@ STAGE_TIMEOUTS_SECONDS: dict[str, int] = {
     "analyze_pr_patterns": 180,
     "scan_no_brainers": 120,
     "detect_issues": 180,
+    "kickoff_engagement": 30,
     "reproduce": 600,
     "first_comment": 30,
     "mark_commented": 5,
