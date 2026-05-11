@@ -14,6 +14,14 @@ ONBOARDING_STAGES = [
     "done",
 ]
 
+# Engagement pipeline ordering (comment-first contact, no code yet)
+ENGAGEMENT_STAGES = [
+    "reproduce",
+    "first_comment",
+    "mark_commented",
+    "done",
+]
+
 # Issue-fix pipeline ordering
 ISSUE_FIX_STAGES = [
     "reproduce",
@@ -48,6 +56,8 @@ STAGE_TIMEOUTS_SECONDS: dict[str, int] = {
     "scan_no_brainers": 120,
     "detect_issues": 180,
     "reproduce": 600,
+    "first_comment": 30,
+    "mark_commented": 5,
     "plan_fix": 300,
     "generate_patch": 600,
     "validate": 900,

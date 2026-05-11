@@ -18,7 +18,12 @@ from app.db.models import (
 )
 from app.db.session import session_scope
 from app.log_bus import emit_log
-from app.pipeline.stages import ISSUE_FIX_STAGES, NO_BRAINER_STAGES, ONBOARDING_STAGES
+from app.pipeline.stages import (
+    ENGAGEMENT_STAGES,
+    ISSUE_FIX_STAGES,
+    NO_BRAINER_STAGES,
+    ONBOARDING_STAGES,
+)
 from app.utils.logging import get_logger
 
 _log = get_logger(__name__)
@@ -57,6 +62,8 @@ def run_pipeline_sync(run_id: int) -> None:
         try:
             if run.kind in ("onboarding", "rescan"):
                 _execute_stages(run.id, repo.id, ONBOARDING_STAGES, _onboarding_stage)
+            elif run.kind == "engagement":
+                _execute_stages(run.id, repo.id, ENGAGEMENT_STAGES, _engagement_stage)
             elif run.kind == "issue_fix":
                 _execute_stages(run.id, repo.id, ISSUE_FIX_STAGES, _issue_fix_stage)
             elif run.kind == "no_brainer_fix":
@@ -169,6 +176,44 @@ def _onboarding_stage(run_id: int, repo_id: int, stage: str) -> None:
         no_brainer_scanner.scan(repo_id, run_id)
     elif stage == "detect_issues":
         issue_scorer.detect(repo_id, run_id)
+
+
+def _engagement_stage(run_id: int, repo_id: int, stage: str) -> None:
+    """Comment-first contact pipeline: reproduce → post first-contact comment →
+    move the issue to `commented`. No code is written here. See
+    build_docs/policies/engagement_voice.md and specs/02."""
+    from app.services import comment_planner, repro_engine
+
+    db = session_scope()
+    try:
+        run = db.query(PipelineRun).filter(PipelineRun.id == run_id).first()
+        issue_id = run.issue_id if run else None
+    finally:
+        db.close()
+
+    if issue_id is None:
+        raise _Abandon("no issue attached to engagement run")
+
+    if stage == "reproduce":
+        ok = repro_engine.run(repo_id, issue_id, run_id)
+        if not ok:
+            raise _Abandon("repro_confidence_below_threshold")
+    elif stage == "first_comment":
+        posted = comment_planner.run_first_contact(repo_id, issue_id, run_id)
+        if not posted:
+            # No comment went out (low confidence, validation failed, GH error).
+            # Per the safety rule: skip silently — don't mark the issue commented.
+            raise _Abandon("first_contact_comment_not_posted")
+    elif stage == "mark_commented":
+        db = session_scope()
+        try:
+            issue = db.query(Issue).filter(Issue.id == issue_id).first()
+            if issue:
+                issue.status = "commented"
+                db.commit()
+            emit_log(run_id, "info", "issue marked commented; awaiting maintainer signal", stage="mark_commented")
+        finally:
+            db.close()
 
 
 def _issue_fix_stage(run_id: int, repo_id: int, stage: str) -> None:

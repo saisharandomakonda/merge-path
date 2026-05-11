@@ -315,6 +315,7 @@ class IssueComment(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     issue_id: Mapped[int] = mapped_column(ForeignKey("issues.id", ondelete="CASCADE"))
+    kind: Mapped[str] = mapped_column(String(20), default="pr_precursor", nullable=False)
     drafted_text: Mapped[str | None] = mapped_column(Text)
     posted_text: Mapped[str | None] = mapped_column(Text)
     posted_url: Mapped[str | None] = mapped_column(Text)

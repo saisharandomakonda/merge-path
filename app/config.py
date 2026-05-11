@@ -52,6 +52,12 @@ class Settings(BaseSettings):
     max_concurrent_runs: int = 3
     min_health_score: int = 40
 
+    # Comment-first engagement strategy
+    engagement_response_days: int = 10
+    engagement_nudge_days: int = 5
+    max_outstanding_comments_per_repo: int = 2
+    max_outstanding_comments_global: int = 12
+
     seed_user_email: str = "local@mergepath"
     seed_user_name: str = "Local User"
 

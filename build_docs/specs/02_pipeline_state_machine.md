@@ -2,7 +2,52 @@
 
 ## PipelineRun
 
-A `PipelineRun` represents one execution of either the **Onboarding** pipeline or the **Issue Fix** pipeline.
+A `PipelineRun` represents one execution of the **Onboarding**, **Engagement**, **Issue Fix**, or **No-Brainer Fix** pipeline.
+
+## Comment-first strategy (Engagement before Fix)
+
+Substantive issues are **not fixed directly**. The flow is two-phase:
+
+1. **Engagement pipeline** (`kind='engagement'`): reproduce the issue, then post one
+   thoughtful first-contact comment (see `build_docs/policies/engagement_voice.md`).
+   The issue moves to `status='commented'`. The pipeline ends here.
+2. **Wait for a signal.** A periodic poller (the engagement poller, alongside the
+   traction poller) checks `commented` issues for a maintainer reply or an
+   assignment. On a positive signal the issue moves to `engaged`; on a stop
+   signal (`duplicate`/`won't fix`) it moves to `declined`; on silence past
+   `engagement_response_days` it gets one optional nudge, then `stale`.
+3. **Issue Fix pipeline** (`kind='issue_fix'`): runs only for issues in
+   `status='engaged'`. Unchanged from before, except it no longer posts the
+   first-contact comment (already done); its `post_comment` stage now posts the
+   PR-precursor comment ("I have the fix in hand").
+
+No-brainers (typo/doc fixes) **skip this dance** — a 2-line doc PR is welcome
+anywhere; making someone respond to "can I fix this typo?" is worse. They keep
+their existing direct pipeline.
+
+### Issue lifecycle
+
+```
+detected ──(scored eligible, repro ≥ 0.7)──→ (engagement run) ──→ commented
+   │                                                                  │
+   │ repro < 0.7 or ineligible → skipped (silent)        maintainer reply / assigned
+   │                                                                  ↓
+   │                                                              engaged ──(issue_fix run)──→ pr_open → ...
+   │                                                                  │
+   │                                            duplicate / won't fix / out of scope
+   │                                                                  ↓
+   │                                                              declined (cooldown)
+   │
+   │  commented + no response past engagement_response_days
+   ↓
+ (one nudge) ── still silent past engagement_nudge_days ──→ stale
+```
+
+Issue `status` values: `detected`, `skipped`, `commented`, `engaged`, `declined`,
+`stale`, plus the pre-existing fix-flow values (`fixing`, `pr_open`, etc.).
+`fast_track`: a manual UI action can move a `detected` (or `commented`) issue
+straight to `engaged`, bypassing the wait — for when the maintainer interest is
+already obvious.
 
 ### Status enum
 
@@ -25,7 +70,12 @@ fetch_metadata → score_health → fetch_profile → build_code_map
 → analyze_pr_patterns → scan_no_brainers → detect_issues → done
 ```
 
-**Issue Fix pipeline:**
+**Engagement pipeline:**
+```
+reproduce → first_comment → mark_commented → done
+```
+
+**Issue Fix pipeline** (runs only for `status='engaged'` issues):
 ```
 reproduce → plan_fix → generate_patch → validate → guardrail
 → push_branch → post_comment → open_pr → schedule_traction → done
