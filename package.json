@@ -7,7 +7,7 @@
     "dev:all": "npm run dev",
     "dev:redis": "powershell -NoProfile -Command \"Get-Service Memurai | Select-Object Name,Status\"",
     "dev:api": ".venv\\Scripts\\python.exe -m uvicorn app.main:app --reload --port 8000",
-    "dev:worker": ".venv\\Scripts\\arq.exe app.pipeline.worker.WorkerSettings --watch app",
+    "dev:worker": ".venv\\Scripts\\arq.exe app.pipeline.worker.WorkerSettings",
     "dev:web": "npm --prefix web run dev",
     "dev:logged": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/dev-logged.ps1"
   },
