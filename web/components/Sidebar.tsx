@@ -12,6 +12,7 @@ const NAV: { href: string; label: string }[] = [
   { href: "/discovery", label: "Discovery" },
   { href: "/scores", label: "Scores" },
   { href: "/issues", label: "Issues" },
+  { href: "/comments", label: "Comments" },
   { href: "/prs", label: "PRs" },
   { href: "/strategy", label: "Strategy" },
   { href: "/activity", label: "Activity" },

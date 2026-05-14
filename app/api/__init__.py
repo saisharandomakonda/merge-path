@@ -7,6 +7,7 @@ from fastapi import APIRouter
 from app.api import (
     activity,
     auth,
+    comments,
     discovery,
     issues,
     live,
@@ -34,3 +35,4 @@ api_router.include_router(settings_api.router, tags=["settings"])
 api_router.include_router(activity.router, tags=["activity"])
 api_router.include_router(discovery.router, tags=["discovery"])
 api_router.include_router(live.router, tags=["live"])
+api_router.include_router(comments.router, tags=["comments"])

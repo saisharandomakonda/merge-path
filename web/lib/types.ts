@@ -135,3 +135,28 @@ export type DiscoveryRefreshResult = {
   promotion_skipped?: number;
   active_count?: number;
 };
+
+export type CommentRow = {
+  id: number;
+  issue_id: number;
+  issue_number?: number | null;
+  issue_title?: string | null;
+  repo_id?: number | null;
+  repo_full_name?: string | null;
+  kind: string;
+  status?: string | null;
+  drafted_text?: string | null;
+  posted_text?: string | null;
+  posted_url?: string | null;
+  github_comment_id?: number | null;
+  posted_at?: string | null;
+  created_at: string;
+};
+
+export type CommentsPage = {
+  items: CommentRow[];
+  total: number;
+  page: number;
+  page_size: number;
+  counts_by_kind: Record<string, number>;
+};

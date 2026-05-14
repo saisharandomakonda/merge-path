@@ -1,0 +1,181 @@
+"use client";
+
+import Link from "next/link";
+import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { api } from "@/lib/api";
+import type { CommentRow, CommentsPage } from "@/lib/types";
+
+const KIND_LABELS: { value: string; label: string }[] = [
+  { value: "", label: "All" },
+  { value: "first_contact", label: "First contact" },
+  { value: "engagement_nudge", label: "Nudge" },
+  { value: "discussion_reply", label: "Reply" },
+  { value: "pr_precursor", label: "PR precursor" },
+];
+
+const KIND_BADGE: Record<string, string> = {
+  first_contact: "navy",
+  engagement_nudge: "gray",
+  discussion_reply: "navy",
+  pr_precursor: "green",
+};
+
+function snippet(text?: string | null): string {
+  if (!text) return "—";
+  const collapsed = text.replace(/\s+/g, " ").trim();
+  return collapsed.length > 160 ? collapsed.slice(0, 160) + "…" : collapsed;
+}
+
+export default function CommentsPage() {
+  const [kind, setKind] = useState<string>("");
+  const [status, setStatus] = useState<string>("");
+  const [page, setPage] = useState(1);
+
+  const params = new URLSearchParams();
+  if (kind) params.set("kind", kind);
+  if (status) params.set("status", status);
+  params.set("page", String(page));
+  params.set("page_size", "50");
+
+  const q = useQuery({
+    queryKey: ["comments", kind, status, page],
+    queryFn: () => api<CommentsPage>(`/comments?${params.toString()}`),
+  });
+
+  const data = q.data;
+  const counts = data?.counts_by_kind ?? {};
+  const totalAll = Object.values(counts).reduce((a, b) => a + b, 0);
+
+  return (
+    <div className="space-y-4">
+      <div>
+        <h1 className="text-2xl">Comments</h1>
+        <p className="text-sm text-gray-600 mt-1">
+          Every comment the bot has drafted or posted. Voice rules in{" "}
+          <span className="font-mono text-xs">build_docs/policies/engagement_voice.md</span>.
+        </p>
+      </div>
+
+      <div className="flex flex-wrap gap-2 items-center">
+        {KIND_LABELS.map((k) => {
+          const n = k.value ? counts[k.value] ?? 0 : totalAll;
+          const active = kind === k.value;
+          return (
+            <button
+              key={k.value || "all"}
+              onClick={() => { setKind(k.value); setPage(1); }}
+              className={`px-3 py-1 rounded-sm border text-sm ${
+                active ? "border-ink bg-ink text-cream" : "border-edge hover:bg-edge/40"
+              }`}
+            >
+              {k.label} <span className="text-xs opacity-70 ml-1">({n})</span>
+            </button>
+          );
+        })}
+        <div className="ml-2 flex items-center gap-2 text-sm">
+          <label className="text-xs uppercase tracking-wide text-gray-600">Status:</label>
+          <select
+            className="input"
+            value={status}
+            onChange={(e) => { setStatus(e.target.value); setPage(1); }}
+            style={{ width: 140 }}
+          >
+            <option value="">Any</option>
+            <option value="posted">Posted</option>
+            <option value="skipped">Skipped</option>
+          </select>
+        </div>
+      </div>
+
+      {q.isLoading && <p className="text-sm">Loading…</p>}
+      {q.isError && <p className="text-oxblood text-sm">Failed to load comments.</p>}
+
+      {data && data.items.length === 0 && (
+        <div className="card text-sm text-gray-600">
+          No comments yet. Once the engagement pipeline posts a first-contact comment,
+          it'll show up here.
+        </div>
+      )}
+
+      {data && data.items.length > 0 && (
+        <>
+          <table>
+            <thead>
+              <tr>
+                <th>When</th>
+                <th>Kind</th>
+                <th>Status</th>
+                <th>Repo · Issue</th>
+                <th>Text</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.items.map((c) => (
+                <tr key={c.id}>
+                  <td className="text-xs font-mono text-gray-600 whitespace-nowrap">
+                    {c.posted_at
+                      ? new Date(c.posted_at).toLocaleString()
+                      : new Date(c.created_at).toLocaleString()}
+                  </td>
+                  <td>
+                    <span className={`badge ${KIND_BADGE[c.kind] || "gray"}`}>{c.kind}</span>
+                  </td>
+                  <td>
+                    <span className={`badge ${c.status === "posted" ? "green" : c.status === "skipped" ? "red" : "gray"}`}>
+                      {c.status ?? "—"}
+                    </span>
+                  </td>
+                  <td className="text-sm">
+                    <div className="font-mono text-xs">{c.repo_full_name}</div>
+                    <Link href={`/issues/${c.issue_id}`} className="underline">
+                      #{c.issue_number ?? c.issue_id} {c.issue_title ? `— ${c.issue_title.slice(0, 60)}` : ""}
+                    </Link>
+                  </td>
+                  <td className="text-sm max-w-md">
+                    {snippet(c.posted_text || c.drafted_text)}
+                  </td>
+                  <td className="whitespace-nowrap">
+                    {c.posted_url && (
+                      <a
+                        href={c.posted_url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="underline text-sm"
+                      >
+                        GitHub
+                      </a>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+
+          <div className="flex items-center justify-between mt-2 text-sm">
+            <span className="text-gray-600">
+              {data.total} comment{data.total === 1 ? "" : "s"} · page {data.page}
+            </span>
+            <div className="flex gap-2">
+              <button
+                className="btn secondary"
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                disabled={data.page <= 1}
+              >
+                Prev
+              </button>
+              <button
+                className="btn secondary"
+                onClick={() => setPage((p) => p + 1)}
+                disabled={data.page * data.page_size >= data.total}
+              >
+                Next
+              </button>
+            </div>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
