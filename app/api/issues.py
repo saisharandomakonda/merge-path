@@ -18,8 +18,20 @@ from app.db.models import (
 from app.db.session import get_db
 from app.pipeline.queue import enqueue_run
 from app.schemas.issue import IssueDetail, IssueRow, SkipRequest
+from app.services.mode import ModeGateError
 
 router = APIRouter()
+
+
+def _enqueue_or_409(db: Session, *, repo_id: int, kind: str, issue_id: int) -> int:
+    """Wrap enqueue_run so the mode gate becomes a clean 409."""
+    try:
+        return enqueue_run(db, repo_id=repo_id, kind=kind, issue_id=issue_id)
+    except ModeGateError as exc:
+        raise HTTPException(
+            status_code=409,
+            detail={"error": "mode_blocked", "message": str(exc)},
+        ) from None
 
 
 def _row(i: Issue) -> dict:
@@ -181,7 +193,7 @@ def retry_issue(
                 ),
             },
         )
-    run_id = enqueue_run(db, repo_id=repo.id, kind="issue_fix", issue_id=i.id)
+    run_id = _enqueue_or_409(db, repo_id=repo.id, kind="issue_fix", issue_id=i.id)
     db.commit()
     return {"run_id": run_id, "kind": "issue_fix", "status": "pending"}
 
@@ -205,7 +217,7 @@ def engage_issue(
                 "message": f"issue is in status '{i.status}', not 'detected'",
             },
         )
-    run_id = enqueue_run(db, repo_id=repo.id, kind="engagement", issue_id=i.id)
+    run_id = enqueue_run(db, repo_id=repo.id, kind="engagement", issue_id=i.id)  # engagement allowed in both modes
     db.commit()
     return {"run_id": run_id, "kind": "engagement", "status": "pending"}
 
@@ -221,8 +233,14 @@ def fast_track_issue(
     i, repo = _issue_and_repo(db, issue_id, user)
     if repo.paused:
         raise HTTPException(status_code=409, detail={"error": "repo_paused", "message": "repo is paused"})
+    # Queue the fix first; if mode blocks it, don't bump the issue status.
+    try:
+        run_id = enqueue_run(db, repo_id=repo.id, kind="issue_fix", issue_id=i.id)
+    except ModeGateError as exc:
+        raise HTTPException(
+            status_code=409,
+            detail={"error": "mode_blocked", "message": str(exc)},
+        ) from None
     i.status = "engaged"
-    db.commit()
-    run_id = enqueue_run(db, repo_id=repo.id, kind="issue_fix", issue_id=i.id)
     db.commit()
     return {"run_id": run_id, "kind": "issue_fix", "status": "pending", "issue_status": "engaged"}

@@ -193,9 +193,21 @@ def _promote_engaged(db, issue: Issue, *, reason: str) -> str:
     if existing is None:
         repo = db.query(Repository).filter(Repository.id == issue.repo_id).first()
         if repo and not repo.paused:
-            enqueue_run(db, repo_id=issue.repo_id, kind="issue_fix", issue_id=issue.id)
-            db.commit()
-    _log.info("issue %s engaged (%s); fix queued", issue.id, reason)
+            try:
+                enqueue_run(db, repo_id=issue.repo_id, kind="issue_fix", issue_id=issue.id)
+                db.commit()
+            except Exception as exc:  # ModeGateError → don't crash the poll loop
+                from app.services.mode import ModeGateError
+
+                if isinstance(exc, ModeGateError):
+                    _log.info(
+                        "issue %s engaged but fix not queued (commenting mode); "
+                        "flip to dev mode and call /issues/%s/retry to run it",
+                        issue.id, issue.id,
+                    )
+                else:
+                    raise
+    _log.info("issue %s engaged (%s)", issue.id, reason)
     return "engaged"
 
 

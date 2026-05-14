@@ -2,9 +2,12 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useQuery } from "@tanstack/react-query";
+import { api } from "@/lib/api";
 
 const NAV: { href: string; label: string }[] = [
   { href: "/", label: "Dashboard" },
+  { href: "/live", label: "Live" },
   { href: "/repos", label: "Repos" },
   { href: "/discovery", label: "Discovery" },
   { href: "/scores", label: "Scores" },
@@ -17,11 +20,32 @@ const NAV: { href: string; label: string }[] = [
 
 export function Sidebar() {
   const pathname = usePathname();
+  const s = useQuery({
+    queryKey: ["settings"],
+    queryFn: () => api<{ operating_mode: string }>("/settings"),
+  });
+  const mode = s.data?.operating_mode ?? "commenting";
   return (
     <aside className="w-56 bg-cream border-r border-edge px-4 py-6 sticky top-0 h-screen">
-      <div className="mb-8">
+      <div className="mb-6">
         <h2 className="font-serif text-xl text-ink">Mergepath</h2>
         <p className="text-xs text-gray-600 mt-1">Autonomous OSS agent</p>
+      </div>
+      <div className="mb-6">
+        <span
+          className={`block w-full text-center text-xs px-2 py-1.5 rounded-sm border ${
+            mode === "commenting"
+              ? "border-forest bg-forest/10 text-forest"
+              : "border-oxblood bg-oxblood/10 text-oxblood"
+          }`}
+          title={
+            mode === "commenting"
+              ? "Bot only comments — no PRs are opened"
+              : "Full pipeline — PRs will be opened on engaged issues"
+          }
+        >
+          {mode === "commenting" ? "Commenting mode" : "Dev mode · PRs ON"}
+        </span>
       </div>
       <nav className="flex flex-col gap-1 text-sm">
         {NAV.map((n) => {

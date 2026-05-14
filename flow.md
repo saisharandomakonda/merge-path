@@ -29,8 +29,31 @@ The web app calls `/api/v1/*` through `web/lib/api.ts`. Next.js rewrites those
 requests to the backend URL from `NEXT_PUBLIC_API_BASE`, defaulting to
 `http://localhost:8000`.
 
-The sidebar exposes Dashboard, Repos, Discovery, Scores, Issues, PRs, Strategy,
-Activity, and Settings.
+The sidebar exposes Dashboard, Live, Repos, Discovery, Scores, Issues, PRs,
+Strategy, Activity, and Settings. A mode badge in the sidebar and a banner in
+the main content area show the current operating mode (see §3a).
+
+### 3a. Operating modes
+
+`operating_mode` is stored in `settings_kv` (hot-swappable from Settings):
+
+- **commenting** (default): the bot fetches, reproduces, posts first-contact
+  comments, runs the engagement poller, and runs the discussion engager. It
+  **does not open PRs** — `enqueue_run` rejects `issue_fix` and
+  `no_brainer_fix` with `ModeGateError`, which surfaces as HTTP 409
+  `mode_blocked` from `/issues/{id}/retry` and `/fast-track`. The engagement
+  poller still promotes engaged issues but skips the fix queue.
+- **dev**: full pipeline. PRs may be opened on engaged issues.
+
+### 3b. Live commentary
+
+`/live` (page) subscribes to `/api/v1/live` (SSE). Every log event the workers
+emit is republished to the `live:global` Redis channel by `log_bus.emit_log`;
+the endpoint runs each through `app.services.narrator.narrate`, which turns
+raw stage/message pairs into friendly one-liners with a category icon
+(🔎 search, 🔬 repro, 💬 comment, 📨 posted, ⚠️ warn, ✅ done…). Internal
+noise is filtered out. On connect the page replays the most recent ~40
+narratable events.
 
 ## 4. Adding A Repository
 
@@ -94,6 +117,10 @@ Triggered by `POST /api/v1/issues/{id}/engage` (manual), or auto by the
 
 ### 6b. Engagement poller (ARQ cron, ~4×/day)
 
+In **commenting** mode the poller still runs the classification but does not
+queue the fix on `engaged`; you flip to dev and call `/issues/{id}/retry` to
+ship code. In **dev** mode, `engaged` triggers an `issue_fix` run automatically.
+
 `app.services.engagement_poller.poll_engagement` scans `commented` issues:
 
 - maintainer reply (substantive, `author_association` OWNER/MEMBER/COLLABORATOR)
@@ -105,6 +132,24 @@ Triggered by `POST /api/v1/issues/{id}/engage` (manual), or auto by the
 
 `POST /api/v1/issues/{id}/fast-track` skips the wait: issue → `engaged` and the
 fix is queued immediately (use when maintainer interest is already obvious).
+Both `/retry` and `/fast-track` return 409 `mode_blocked` in commenting mode.
+
+### 6d. Discussion engager (ARQ cron, 2×/day)
+
+`app.services.discussion_engager.run_discussion_engager` is the second wave of
+engagement: it watches issues we've already first-contacted, finds substantive
+comments from non-maintainer contributors (within the past
+`discussion_window_days = 7`), and **auto-posts a short reply** that shares
+repro steps or ties the comment back to the root cause. Strictly capped:
+
+- `discussion_max_per_day = 5` global ceiling
+- `discussion_min_days_between_replies_per_issue = 7` per-issue cooldown
+- Skip threads where a maintainer has spoken since our first-contact (the
+  engagement poller handles those)
+- Validation rejects banned phrases, hype, and missing `file.py:function`
+  references (see [policies/engagement_voice.md](build_docs/policies/engagement_voice.md))
+
+This runs in **both** modes — replies are commenting either way.
 
 ### 6c. Issue Fix pipeline (`kind='issue_fix'`)
 

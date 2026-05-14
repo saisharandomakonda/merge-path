@@ -31,7 +31,14 @@ def enqueue_run(
     Returns the run id. The dispatch tries ARQ first, falls back to a
     threaded inline execution. Either way the row is committed before we
     return.
+
+    Gated by the current operating mode: `issue_fix` and `no_brainer_fix`
+    raise `ModeGateError` in `commenting` mode. See `app/services/mode.py`.
     """
+    from app.services.mode import assert_kind_allowed  # local: avoid circular
+
+    assert_kind_allowed(kind)
+
     run = PipelineRun(
         repo_id=repo_id,
         issue_id=issue_id,

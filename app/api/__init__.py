@@ -9,6 +9,7 @@ from app.api import (
     auth,
     discovery,
     issues,
+    live,
     metrics,
     nobrainers,
     prs,
@@ -32,3 +33,4 @@ api_router.include_router(strategy.router, tags=["strategy"])
 api_router.include_router(settings_api.router, tags=["settings"])
 api_router.include_router(activity.router, tags=["activity"])
 api_router.include_router(discovery.router, tags=["discovery"])
+api_router.include_router(live.router, tags=["live"])

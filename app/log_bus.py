@@ -36,7 +36,12 @@ def emit_log(
     }
 
     try:
-        get_redis().publish(f"runs:{run_id}", json.dumps(event))
+        client = get_redis()
+        payload = json.dumps(event)
+        client.publish(f"runs:{run_id}", payload)
+        # Also publish to the global live channel — the /live SSE endpoint
+        # narrates these into a friendly stream for the user.
+        client.publish("live:global", payload)
     except Exception as exc:  # pragma: no cover
         _log.warning("redis publish failed: %s", exc)
 

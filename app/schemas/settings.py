@@ -16,6 +16,7 @@ class SettingsOut(BaseModel):
     pause_all: bool
     codex_binary: str
     codex_healthy: bool
+    operating_mode: str = "commenting"
 
 
 class SettingsUpdate(BaseModel):
@@ -25,6 +26,7 @@ class SettingsUpdate(BaseModel):
     max_concurrent_runs: int | None = None
     min_health_score: int | None = None
     pause_all: bool | None = None
+    operating_mode: str | None = None
 
 
 class PATSet(BaseModel):

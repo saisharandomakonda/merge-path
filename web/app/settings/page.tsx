@@ -38,6 +38,8 @@ export default function SettingsPage() {
     <div className="space-y-6 max-w-2xl">
       <h1 className="text-2xl">Settings</h1>
 
+      <OperatingModeCard current={s.operating_mode} />
+
       <div className="card">
         <h3 className="font-serif text-lg mb-3">GitHub PAT</h3>
         <p className="text-sm mb-2">
@@ -212,6 +214,62 @@ function DiscoveryFiltersCard() {
       >
         {save.isPending ? "Saving…" : "Save filters"}
       </button>
+    </div>
+  );
+}
+
+
+function OperatingModeCard({ current }: { current?: string }) {
+  const qc = useQueryClient();
+  const [err, setErr] = useState<string | null>(null);
+  const mode = current ?? "commenting";
+  const set = useMutation({
+    mutationFn: (m: "commenting" | "dev") => putJson("/settings", { operating_mode: m }),
+    onSuccess: () => {
+      setErr(null);
+      qc.invalidateQueries({ queryKey: ["settings"] });
+    },
+    onError: (e: any) => {
+      setErr(e?.body?.detail?.message || "Could not switch mode");
+    },
+  });
+
+  const isCommenting = mode === "commenting";
+  return (
+    <div className="card">
+      <h3 className="font-serif text-lg mb-1">Operating mode</h3>
+      <p className="text-xs text-gray-600 mb-4">
+        <strong>Commenting</strong> = the bot only comments on issues (safe, no PRs).{" "}
+        <strong>Dev</strong> = full pipeline; engaged issues turn into PRs on your fork.
+        See <span className="font-mono">build_docs/policies/engagement_voice.md</span>.
+      </p>
+      <div className="flex gap-2">
+        <button
+          type="button"
+          onClick={() => set.mutate("commenting")}
+          disabled={set.isPending || isCommenting}
+          className={`px-3 py-2 rounded-sm border text-sm ${
+            isCommenting
+              ? "border-forest bg-forest/10 text-forest"
+              : "border-edge hover:bg-edge/40"
+          }`}
+        >
+          Commenting mode {isCommenting && "·"} {isCommenting && <span className="ml-1">active</span>}
+        </button>
+        <button
+          type="button"
+          onClick={() => set.mutate("dev")}
+          disabled={set.isPending || !isCommenting}
+          className={`px-3 py-2 rounded-sm border text-sm ${
+            !isCommenting
+              ? "border-oxblood bg-oxblood/10 text-oxblood"
+              : "border-edge hover:bg-edge/40"
+          }`}
+        >
+          Dev mode {!isCommenting && "·"} {!isCommenting && <span className="ml-1">active</span>}
+        </button>
+      </div>
+      {err && <p className="text-oxblood text-sm mt-2">{err}</p>}
     </div>
   );
 }

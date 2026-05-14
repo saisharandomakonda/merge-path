@@ -25,11 +25,15 @@ try:
 
     from app.pipeline.discovery_worker import discover_repos
     from app.pipeline.queue import run_pipeline_arq
-    from app.services.engagement_poller import poll_engagement
     from app.pipeline.traction_worker import poll_traction
+    from app.services.discussion_engager import run_discussion_engager
+    from app.services.engagement_poller import poll_engagement
 
     class WorkerSettings:
-        functions = [run_pipeline_arq, poll_traction, discover_repos, poll_engagement]
+        functions = [
+            run_pipeline_arq, poll_traction, discover_repos,
+            poll_engagement, run_discussion_engager,
+        ]
         on_startup = startup
         on_shutdown = shutdown
         redis_settings = RedisSettings.from_dsn(settings.redis_url)
@@ -37,6 +41,7 @@ try:
         cron_jobs = [
             cron(discover_repos, hour={9}, minute={0}, run_at_startup=False),
             cron(poll_engagement, hour={1, 7, 13, 19}, minute={0}, run_at_startup=False),
+            cron(run_discussion_engager, hour={3, 15}, minute={30}, run_at_startup=False),
         ]
 
 except Exception:  # pragma: no cover

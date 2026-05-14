@@ -61,6 +61,13 @@ class Settings(BaseSettings):
     # eligible issues. Off by default — flip it once you've watched a few manual ones.
     auto_engage_after_onboarding: bool = False
 
+    # Discussion engager: auto-reply to other contributors' comments on issues
+    # we're already in (status commented / engaged). Strict caps below.
+    discussion_engager_enabled: bool = True
+    discussion_max_per_day: int = 5
+    discussion_min_days_between_replies_per_issue: int = 7
+    discussion_window_days: int = 7  # only react to comments newer than this
+
     seed_user_email: str = "local@mergepath"
     seed_user_name: str = "Local User"
 

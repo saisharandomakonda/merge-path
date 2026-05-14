@@ -12,6 +12,7 @@ from app.db.session import get_db
 from app.schemas.settings import PATSet, SettingsOut, SettingsUpdate
 from app.services.codex_runner import CodexRunner
 from app.services.github_client import GitHubClient, GitHubError
+from app.services.mode import ALLOWED_MODES, OPERATING_MODE_KEY, DEFAULT_MODE
 from app.utils.crypto import encrypt
 
 router = APIRouter()
@@ -46,6 +47,7 @@ def get_settings(db: Session = Depends(get_db), user: User = Depends(current_use
         pause_all=_kv_get(db, "pause_all", False),
         codex_binary=app_settings.codex_binary,
         codex_healthy=codex_healthy,
+        operating_mode=_kv_get(db, OPERATING_MODE_KEY, DEFAULT_MODE),
     ).model_dump()
 
 
@@ -63,6 +65,16 @@ def update_settings(
         v = getattr(body, k)
         if v is not None:
             _kv_set(db, k, v)
+    if body.operating_mode is not None:
+        if body.operating_mode not in ALLOWED_MODES:
+            raise HTTPException(
+                status_code=422,
+                detail={
+                    "error": "invalid_mode",
+                    "message": f"operating_mode must be one of {ALLOWED_MODES}",
+                },
+            )
+        _kv_set(db, OPERATING_MODE_KEY, body.operating_mode)
     db.commit()
     return get_settings(db, user)
 
