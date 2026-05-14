@@ -68,6 +68,10 @@ async def live_stream(request: Request) -> EventSourceResponse:
     """SSE: replay recent + tail `live:global` indefinitely."""
 
     async def gen() -> AsyncIterator[dict]:
+        # Send a comment first to flush any buffering proxy (Next.js dev
+        # server can hold the stream until it sees bytes).
+        yield {"comment": "live-stream-open"}
+
         # 1. Replay recent narratable events on connect.
         db = next(get_db())
         try:
@@ -130,4 +134,11 @@ async def live_stream(request: Request) -> EventSourceResponse:
             except Exception:
                 pass
 
-    return EventSourceResponse(gen())
+    return EventSourceResponse(
+        gen(),
+        headers={
+            "Cache-Control": "no-cache, no-transform",
+            "X-Accel-Buffering": "no",
+        },
+        ping=10,
+    )
