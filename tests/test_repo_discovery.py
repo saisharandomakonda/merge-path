@@ -34,6 +34,25 @@ def test_build_search_query_default():
     assert "label:" not in q
     assert "is:public" in q
     assert "archived:false" in q
+    # Default min_total_open_issues=300 → open-issues:>=300 qualifier present
+    assert "open-issues:>=300" in q
+
+
+def test_build_search_query_min_total_open_issues_disabled():
+    from app.schemas.discovery import DiscoveryFilters
+    from app.services.repo_discovery import build_search_query
+
+    q = build_search_query(DiscoveryFilters(min_total_open_issues=0))
+    assert "open-issues:" not in q
+
+
+def test_build_search_query_min_total_open_issues_custom():
+    from app.schemas.discovery import DiscoveryFilters
+    from app.services.repo_discovery import build_search_query
+
+    q = build_search_query(DiscoveryFilters(min_total_open_issues=500))
+    assert "open-issues:>=500" in q
+    assert "open-issues:>=300" not in q
 
 
 def test_build_search_query_help_wanted_label():

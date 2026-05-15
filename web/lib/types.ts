@@ -104,6 +104,7 @@ export type DiscoveryFilters = {
   max_stars: number;
   label?: string | null;
   min_open_issues: number;
+  min_total_open_issues: number;
   pushed_within_days: number;
   per_run_limit: number;
   active_cap: number;

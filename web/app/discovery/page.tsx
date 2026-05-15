@@ -99,6 +99,12 @@ export default function DiscoveryPage() {
               <strong>Pushed within:</strong> {f.pushed_within_days}d
             </span>
             <span>
+              <strong>Min total open issues:</strong>{" "}
+              {f.min_total_open_issues && f.min_total_open_issues > 0
+                ? f.min_total_open_issues
+                : "off"}
+            </span>
+            <span>
               <strong>Active cap:</strong> {f.active_cap}
             </span>
           </div>

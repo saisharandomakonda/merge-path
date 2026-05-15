@@ -87,3 +87,27 @@ def test_repro_narration_with_confidence():
     assert out is not None
     assert out["category"] == "repro"
     assert "0.87" in out["text"]
+
+
+def test_repro_below_threshold_with_underscore_is_narrated():
+    # The orchestrator raises _Abandon("repro_confidence_below_threshold")
+    # which becomes a log message with underscores. Narrator should still
+    # render the "couldn't reproduce; skipping silently" line.
+    out = narrate(
+        run_id=42, stage="reproduce", level="warn",
+        message="repro_confidence_below_threshold", ctx=_CTX_ISSUE,
+    )
+    assert out is not None
+    assert out["category"] == "warn"
+    assert "couldn't reproduce" in out["text"]
+    assert "#101" in out["text"]
+
+
+def test_repro_below_threshold_with_spaces_still_works():
+    out = narrate(
+        run_id=42, stage="reproduce", level="warn",
+        message="confidence below threshold; skipping", ctx=_CTX_ISSUE,
+    )
+    assert out is not None
+    assert out["category"] == "warn"
+    assert "couldn't reproduce" in out["text"]

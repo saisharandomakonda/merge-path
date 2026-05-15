@@ -14,7 +14,13 @@ class DiscoveryFilters(BaseModel):
     min_stars: int = Field(default=100, ge=0)
     max_stars: int = Field(default=5000, ge=0)
     label: str | None = Field(default="good first issue")
-    min_open_issues: int = Field(default=1, ge=0)
+    min_open_issues: int = Field(default=1, ge=0)  # drives `good-first-issues:>=N`
+    min_total_open_issues: int = Field(
+        default=300, ge=0,
+        description="Repo must have at least this many TOTAL open issues "
+                    "(maps to GitHub `open-issues:>=N`). Bigger pool → "
+                    "higher chance of finding a reproducible bug. 0 disables.",
+    )
     pushed_within_days: int = Field(default=30, ge=1, le=365)
     per_run_limit: int = Field(default=50, ge=1, le=100)
     active_cap: int = Field(default=15, ge=1, le=100)
@@ -36,6 +42,7 @@ class DiscoveryFiltersUpdate(BaseModel):
     max_stars: int | None = Field(default=None, ge=0)
     label: str | None = None
     min_open_issues: int | None = Field(default=None, ge=0)
+    min_total_open_issues: int | None = Field(default=None, ge=0)
     pushed_within_days: int | None = Field(default=None, ge=1, le=365)
     per_run_limit: int | None = Field(default=None, ge=1, le=100)
     active_cap: int | None = Field(default=None, ge=1, le=100)

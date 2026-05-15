@@ -81,6 +81,12 @@ def build_search_query(filters: DiscoveryFilters) -> str:
     elif filters.min_open_issues > 0:
         parts.append(f"good-first-issues:>={filters.min_open_issues}")
 
+    # Total-open-issues qualifier — bigger pool, higher chance of finding a
+    # reproducible bug. 0 disables.
+    min_total = getattr(filters, "min_total_open_issues", 0) or 0
+    if min_total > 0:
+        parts.append(f"open-issues:>={min_total}")
+
     if filters.pushed_within_days > 0:
         cutoff = (datetime.now(timezone.utc) - timedelta(days=filters.pushed_within_days)).date().isoformat()
         parts.append(f"pushed:>{cutoff}")

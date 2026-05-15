@@ -89,7 +89,9 @@ _RULES: list[tuple[str, str, str]] = [
      "comment|💬 {repo} — queued {n} engagement run(s)"),
     ("reproduce", r"repro_confidence=(?P<conf>[0-9.]+)",
      "repro|🔬 issue #{issue} — reproduced, confidence {conf}"),
-    ("reproduce", r"(low|below)\s*threshold",
+    # Match "below threshold", "below_threshold", "low threshold", "low_threshold"
+    # so the silent-skip safety rule shows up clearly on /live.
+    ("reproduce", r"(low|below)[\s_]*threshold",
      "warn|⚠️ issue #{issue} — couldn't reproduce; skipping silently"),
     ("first_comment", r"first-contact attempt \d+ invalid",
      None),  # filter — internal retry noise

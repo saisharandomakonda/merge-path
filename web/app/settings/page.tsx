@@ -203,6 +203,21 @@ function DiscoveryFiltersCard() {
             onChange={(e) => setDraft({ ...draft, active_cap: Number(e.target.value) })}
           />
         </div>
+        <div className="col-span-2">
+          <label className="text-xs uppercase tracking-wide text-gray-600">
+            Min total open issues
+          </label>
+          <input
+            type="number"
+            className="input"
+            value={draft.min_total_open_issues ?? 0}
+            onChange={(e) => setDraft({ ...draft, min_total_open_issues: Number(e.target.value) })}
+          />
+          <p className="text-xs text-gray-600 mt-1">
+            Repo must have at least this many open issues (active + closed-eligible).
+            Bigger pool = higher chance of finding a reproducible bug. <strong>0 disables.</strong>
+          </p>
+        </div>
       </div>
 
       {error && <p className="text-oxblood text-sm mb-2">{error}</p>}
