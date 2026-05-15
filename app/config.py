@@ -58,8 +58,9 @@ class Settings(BaseSettings):
     max_outstanding_comments_per_repo: int = 2
     max_outstanding_comments_global: int = 12
     # When True, onboarding auto-queues engagement (first-contact comment) runs for
-    # eligible issues. Off by default — flip it once you've watched a few manual ones.
-    auto_engage_after_onboarding: bool = False
+    # eligible issues. Posts real comments to real GitHub issues, bounded by the
+    # outstanding-comments caps above. Review on github.com.
+    auto_engage_after_onboarding: bool = True
 
     # Discussion engager: auto-reply to other contributors' comments on issues
     # we're already in (status commented / engaged). Strict caps below.

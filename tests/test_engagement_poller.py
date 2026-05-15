@@ -222,9 +222,10 @@ def _seed_repo_with_detected_issues(n=4):
         s.close()
 
 
-def test_kickoff_noop_when_disabled(tmp_env):
+def test_kickoff_noop_when_disabled(tmp_env, monkeypatch):
+    from app.config import settings as cfg
+    monkeypatch.setattr(cfg, "auto_engage_after_onboarding", False)
     repo_id = _seed_repo_with_detected_issues()
-    # default: auto_engage_after_onboarding = False
     assert ep.kickoff_for_repo(repo_id) == 0
     s = session_scope()
     try:
