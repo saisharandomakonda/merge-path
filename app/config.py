@@ -59,8 +59,9 @@ class Settings(BaseSettings):
     max_outstanding_comments_global: int = 12
     # When True, onboarding auto-queues engagement (first-contact comment) runs for
     # eligible issues. Posts real comments to real GitHub issues, bounded by the
-    # outstanding-comments caps above. Review on github.com.
-    auto_engage_after_onboarding: bool = True
+    # outstanding-comments caps above. Default OFF — the repro_engine LLM judgment
+    # has to land + be verified on real issues before we unleash auto-posting.
+    auto_engage_after_onboarding: bool = False
 
     # Discussion engager: auto-reply to other contributors' comments on issues
     # we're already in (status commented / engaged). Strict caps below.

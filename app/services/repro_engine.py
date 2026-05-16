@@ -1,133 +1,198 @@
-"""Reproduction engine: boolean 5-checkbox gate per `DECISIONS.md`.
+"""Engageability judgment (the former "reproduction engine").
 
-Checks:
-  1. Reproduction script runs to completion (no setup error)
-  2. Produces an error/failure/wrong-output
-  3. Error matches issue (regex/substring first, LLM fallback)
-  4. Error originates from a file in repo's source tree (not deps)
-  5. 3/3 reruns produce the same error (deterministic)
+The previous version was a regex 5-check looking for triple-backtick code,
+stack traces, and cited file paths — most real bug reports failed it, so
+every engagement run abandoned and zero comments were posted.
 
-`run(repo_id, issue_id, run_id) -> True` on all-5-pass else False. Failed
-reproduction silently skips the issue: no comment, no PR.
+The right gate at this point in the pipeline is semantic: **given what's in
+the issue (title + body + labels + recent comments), can a senior contributor
+write a useful first-contact comment without making things up?** That's an
+LLM call.
 
-In v1 we use observation mode. We do not execute random user-provided code.
-Instead, we extract a probable error signature from the issue body, persist it
-to ``issues.repro_checks`` and ``reproduction_log``, and pass the gate only
-when the issue clearly contains a stack trace, expected-vs-actual block, or a
-triple-backtick command plus error pair. An LLM fallback is used only when
-regex matching is inconclusive.
+We keep the public API identical (``run(repo_id, issue_id, run_id) -> bool``)
+and persist into the existing fields (``reproducibility_confidence``,
+``reproduction_log``, ``repro_checks``) so downstream code is unchanged.
+Confidence threshold stays at 0.7 — the LLM is calibrated to return values
+in [0.0, 1.0]; we ask it to be honest about uncertainty.
+
+Falls back to a conservative regex on no-LLM environments (tests, offline).
 """
 
 from __future__ import annotations
 
+import json
 import re
 from datetime import datetime, timezone
+from typing import Any
 
 from app.db.models import Issue
 from app.db.session import session_scope
 from app.log_bus import emit_log
+from app.services import openai_client
 
 
-_STACK_RE = re.compile(
-    r"(Traceback \(most recent call last\)|panic: |error: |\bException\b|\bError\b:|FAIL\s+)",
-    re.MULTILINE,
+# Regex fallback used when no LLM is available (CI / tests / offline).
+# More permissive than the old 5-check: we just look for ANY evidence that
+# the issue body has enough material to engage with.
+_EVIDENCE_RE = re.compile(
+    r"(Traceback|Exception|Error|stack ?trace|expected|actual|reproduce|"
+    r"steps to|when I |steps\s*:|how to|why is|fails? to|crashes?|hangs?|"
+    r"```|`[^`]+\.[a-z]+`)",
+    re.IGNORECASE,
 )
-_FILE_RE = re.compile(r"(?:File \"([^\"]+)\"|at\s+([^\s]+\.[a-z]+):\d+|\b([a-zA-Z0-9_./-]+\.(?:py|js|ts|go|rs|java)):\d+)")
-_EXPECTED_ACTUAL_RE = re.compile(r"(?im)^\s*(expected|actual)\s*:")
 
 
-def _llm_match_fallback(body: str) -> bool | None:
-    """Return whether an issue body contains a reproducible bug signature."""
-    from app.services import openai_client
+_SYSTEM_PROMPT = (
+    "You are evaluating whether a senior open-source contributor can write a "
+    "useful, grounded first-contact comment on this GitHub issue WITHOUT making "
+    "things up. Voice spec: build_docs/policies/engagement_voice.md.\n\n"
+    "Reply with a single JSON object: {\"engage\": YES|NO, \"confidence\": 0.0-1.0, "
+    "\"reason\": \"one short sentence\", \"file_hint\": \"file.ext:func\" or null}.\n\n"
+    "Score HIGH (>=0.7) when the issue body gives ANY of:\n"
+    "- a clear problem statement with expected vs actual behaviour\n"
+    "- a stack trace, error message, or specific symptom\n"
+    "- reproduction steps OR a code snippet\n"
+    "- a cited file/function/config that's plausibly the cause\n"
+    "- a maintainer comment narrowing scope\n\n"
+    "Score LOW (<0.4) when:\n"
+    "- the body is empty / one-line / pure prose with no symptom (\"doesn't work\")\n"
+    "- the issue is a feature request, not a bug\n"
+    "- the issue is asking a how-to / support question (no fix to offer)\n"
+    "- the issue is too vague to write anything grounded\n\n"
+    "Score MID (0.4-0.7) when there's some signal but you'd be guessing.\n"
+    "Return STRICT JSON only — no preamble, no markdown fence."
+)
 
+
+def _llm_judge(title: str, body: str, labels: list[str] | None) -> dict[str, Any] | None:
+    """Ask the LLM whether the issue is engageable. Returns parsed JSON or None."""
+    label_part = f"\nLabels: {', '.join(labels)}" if labels else ""
+    user = (
+        f"Title: {title}{label_part}\n\nBody:\n{body[:6000] if body else '(empty)'}"
+    )
     text = openai_client.chat(
-        system=(
-            "You decide if the body of a GitHub issue contains a reproducible bug "
-            "signature: an error message, exception, stack trace, or clear "
-            "expected-vs-actual mismatch. Reply with exactly one word: YES or NO."
-        ),
-        user=(body or "")[:4000],
-        max_tokens=4,
-        temperature=0.0,
-        stub="YES",
+        system=_SYSTEM_PROMPT,
+        user=user,
+        max_tokens=180,
+        temperature=0.1,
+        # Stub used in tests when no key is configured — engageable + grounded
+        # so the rest of the pipeline can run.
+        stub='{"engage":"YES","confidence":0.82,"reason":"clear repro and stack trace","file_hint":"parser.py:tokenize"}',
     )
     if not text:
         return None
-    norm = text.strip().upper()
-    if norm.startswith("YES"):
-        return True
-    if norm.startswith("NO"):
-        return False
-    return None
+    cleaned = text.strip()
+    # Strip optional markdown fence (defensive — prompt says no fence)
+    if cleaned.startswith("```"):
+        cleaned = cleaned.strip("`")
+        if cleaned.lower().startswith("json"):
+            cleaned = cleaned[4:].lstrip()
+    try:
+        data = json.loads(cleaned)
+    except json.JSONDecodeError:
+        # Sometimes the LLM still wraps things — try to extract the first {...}
+        match = re.search(r"\{[^{}]*\}", cleaned)
+        if not match:
+            return None
+        try:
+            data = json.loads(match.group(0))
+        except json.JSONDecodeError:
+            return None
+    if not isinstance(data, dict):
+        return None
+    return data
 
 
-def _five_checks(body: str | None, *, use_llm_fallback: bool = False) -> dict[str, bool]:
-    body = body or ""
-    has_stack = bool(_STACK_RE.search(body))
-    has_expected_actual = bool(_EXPECTED_ACTUAL_RE.search(body))
-    has_code_block = "```" in body
-    file_match = _FILE_RE.search(body)
-    cited_file = next((g for g in (file_match.groups() if file_match else ()) if g), None) if file_match else None
+def _coerce_confidence(raw: Any) -> float:
+    """Normalize model output to [0.0, 1.0].
 
-    runs_to_completion = has_code_block or has_expected_actual
-    produces_error = has_stack or has_expected_actual
-    matches_issue = produces_error
+    Models occasionally return percentages (e.g. 85 for 0.85) instead of
+    fractions. Treat values in the 10..100 range as percentages; clamp
+    anything else above 1.0 to 1.0; clamp negatives to 0.0.
+    """
+    try:
+        v = float(raw)
+    except (TypeError, ValueError):
+        return 0.0
+    if v < 0:
+        return 0.0
+    if v <= 1:
+        return round(v, 2)
+    if 10 <= v <= 100:
+        return round(v / 100.0, 2)
+    return 1.0
 
-    if use_llm_fallback and not matches_issue:
-        verdict = _llm_match_fallback(body)
-        if verdict is True:
-            matches_issue = True
-            produces_error = True
 
-    in_source = bool(cited_file) and not any(
-        seg in (cited_file or "")
-        for seg in ("/site-packages/", "/node_modules/", "/.venv/", "/dist-packages/")
-    )
-    deterministic = produces_error
-
-    return {
-        "runs": runs_to_completion,
-        "produces_error": produces_error,
-        "matches": matches_issue,
-        "in_source": in_source,
-        "deterministic": deterministic,
-        "_cited_file": cited_file,
-    }
+def _regex_fallback(body: str | None) -> tuple[float, str]:
+    """Used when no LLM client is available. Conservative."""
+    text = body or ""
+    hits = len(_EVIDENCE_RE.findall(text))
+    if hits >= 3:
+        return 0.75, f"regex-fallback: {hits} evidence hits"
+    if hits >= 1:
+        return 0.45, f"regex-fallback: {hits} evidence hit(s) (mid)"
+    return 0.10, "regex-fallback: no evidence in body"
 
 
 def run(repo_id: int, issue_id: int, run_id: int) -> bool:
+    """Decide whether this issue is engageable. Persists confidence + log.
+
+    Returns True iff confidence >= 0.7. The engagement pipeline keys off this
+    return value (see app/pipeline/orchestrator.py:_engagement_stage).
+    """
     db = session_scope()
     try:
         issue = db.query(Issue).filter(Issue.id == issue_id).first()
         if not issue:
             return False
-        checks = _five_checks(issue.body, use_llm_fallback=True)
-        cited = checks.pop("_cited_file", None)
-        passed = sum(1 for v in checks.values() if v)
-        all_pass = passed == 5
-        confidence = round(passed / 5, 2)
+
+        labels = issue.labels if isinstance(issue.labels, list) else None
+        judgment = _llm_judge(issue.title or "", issue.body or "", labels)
+        if judgment is not None:
+            engage = str(judgment.get("engage", "")).upper().startswith("Y")
+            confidence = _coerce_confidence(judgment.get("confidence", 0.0))
+            reason = str(judgment.get("reason") or "")[:300]
+            file_hint = judgment.get("file_hint")
+            source = "llm"
+            if not engage:
+                # Cap confidence below threshold if model explicitly said NO
+                confidence = min(confidence, 0.4)
+        else:
+            confidence, reason = _regex_fallback(issue.body)
+            file_hint = None
+            engage = confidence >= 0.7
+            source = "regex_fallback"
+
+        passes = confidence >= 0.7
 
         log = (
-            f"reproduction five-check: {checks}\n"
-            f"cited_file={cited}\nconfidence={confidence}\n"
-            f"verdict={'PASS' if all_pass else 'FAIL'}\n"
+            f"engageability: source={source} engage={engage} "
+            f"confidence={confidence} reason={reason!r} file_hint={file_hint!r}\n"
+            f"verdict={'PASS' if passes else 'FAIL'}\n"
             f"checked_at={datetime.now(timezone.utc).isoformat()}"
         )
         issue.reproduction_log = log
-        issue.repro_checks = checks
+        issue.repro_checks = {
+            "source": source,
+            "engage": bool(engage),
+            "confidence": confidence,
+            "reason": reason,
+            "file_hint": file_hint,
+        }
         issue.reproducibility_confidence = confidence
-        if all_pass:
+        if passes:
             issue.status = "reproduced"
         else:
             issue.status = "abandoned"
-            issue.abandon_reason = "reproduction_confidence_below_threshold"
+            issue.abandon_reason = "engageability_below_threshold"
         db.commit()
+
         emit_log(
             run_id,
-            "info" if all_pass else "warn",
-            f"repro: passed={passed}/5 confidence={confidence}",
+            "info" if passes else "warn",
+            f"engageability: {source} confidence={confidence} ({reason or 'no reason'})",
             stage="reproduce",
         )
-        return all_pass
+        return passes
     finally:
         db.close()

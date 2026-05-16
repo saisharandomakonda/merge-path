@@ -33,6 +33,9 @@ class _Cancelled(Exception):
     pass
 
 
+_TERMINAL_STATUSES = {"succeeded", "failed", "abandoned", "cancelled"}
+
+
 def run_pipeline_sync(run_id: int) -> None:
     """Top-level driver. Catches any exception and marks the run failed."""
     db = session_scope()
@@ -40,6 +43,12 @@ def run_pipeline_sync(run_id: int) -> None:
         run = db.query(PipelineRun).filter(PipelineRun.id == run_id).first()
         if not run:
             _log.warning("run %s not found", run_id)
+            return
+        # Guard: never re-execute a run that has already reached a terminal
+        # state. Stops compute drain when stale ARQ jobs land on worker boot
+        # (each replay otherwise re-ran the whole pipeline).
+        if run.status in _TERMINAL_STATUSES:
+            _log.info("run %s already %s; skipping re-execution", run_id, run.status)
             return
         repo = db.query(Repository).filter(Repository.id == run.repo_id).first()
         if not repo:
