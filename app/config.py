@@ -57,11 +57,11 @@ class Settings(BaseSettings):
     engagement_nudge_days: int = 5
     max_outstanding_comments_per_repo: int = 2
     max_outstanding_comments_global: int = 12
-    # When True, onboarding auto-queues engagement (first-contact comment) runs for
-    # eligible issues. Posts real comments to real GitHub issues, bounded by the
-    # outstanding-comments caps above. Default OFF — the repro_engine LLM judgment
-    # has to land + be verified on real issues before we unleash auto-posting.
-    auto_engage_after_onboarding: bool = False
+    # When True, both onboarding (kickoff_engagement stage) AND the periodic
+    # auto_kickoff_engagement cron queue engagement (first-contact comment) runs
+    # for eligible issues. Posts to real GitHub. Blast radius is bounded by the
+    # outstanding-comments caps above + the LLM engageability gate (>=0.7).
+    auto_engage_after_onboarding: bool = True
 
     # Discussion engager: auto-reply to other contributors' comments on issues
     # we're already in (status commented / engaged). Strict caps below.

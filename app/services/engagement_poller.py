@@ -294,6 +294,61 @@ def kickoff_for_repo(repo_id: int, run_id: int | None = None) -> int:
         db.close()
 
 
+def kickoff_engagement_for_all_repos_sync() -> dict[str, int]:
+    """Periodic auto-engage: scan every alive, unpaused repo and queue
+    engagement runs for the top eligible `detected` issues. Caps + the
+    LLM engageability gate are the only brakes.
+
+    No-op unless `settings.auto_engage_after_onboarding`. Designed to run as
+    an ARQ cron so already-onboarded repos pick up new issues over time —
+    `kickoff_engagement` (the onboarding stage) only fires once per onboarding.
+    """
+    if not settings.auto_engage_after_onboarding:
+        return {"checked": 0, "queued": 0, "skipped_repos": 0}
+
+    db = session_scope()
+    try:
+        repos = (
+            db.query(Repository)
+            .filter(Repository.paused.is_(False))
+            .all()
+        )
+        if not repos:
+            return {"checked": 0, "queued": 0, "skipped_repos": 0}
+
+        # Global budget cuts the loop short.
+        global_budget = settings.max_outstanding_comments_global - _outstanding_count(db)
+        if global_budget <= 0:
+            _log.info("auto_kickoff_engagement: global cap hit; skipping all")
+            return {"checked": 0, "queued": 0, "skipped_repos": len(repos), "global_cap_hit": True}
+
+        counts = {"checked": 0, "queued": 0, "skipped_repos": 0}
+    finally:
+        db.close()
+
+    # Iterate outside the session — kickoff_for_repo opens its own session
+    # and we want each repo's budget recomputed freshly (in case earlier repos
+    # in the loop pushed us toward the global cap).
+    for repo in repos:
+        if counts["queued"] >= global_budget:
+            counts["skipped_repos"] += 1
+            continue
+        counts["checked"] += 1
+        try:
+            queued = kickoff_for_repo(repo.id)
+        except Exception as exc:  # pragma: no cover -- defensive
+            _log.warning("auto_kickoff_engagement: repo %s failed: %s", repo.id, exc)
+            counts["skipped_repos"] += 1
+            continue
+        counts["queued"] += queued
+    _log.info("auto_kickoff_engagement: %s", counts)
+    return counts
+
+
+async def auto_kickoff_engagement(ctx: dict[str, Any]) -> dict[str, int]:
+    return kickoff_engagement_for_all_repos_sync()
+
+
 async def poll_engagement(ctx: dict[str, Any]) -> dict[str, int]:
     return poll_engagement_sync()
 

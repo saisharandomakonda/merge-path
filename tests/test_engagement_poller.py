@@ -243,3 +243,135 @@ def test_kickoff_respects_per_repo_cap(tmp_env, monkeypatch):
         queued = ep.kickoff_for_repo(repo_id)
     assert queued == 2
     assert m.call_count == 2
+
+
+# --- auto_kickoff_engagement sweep ---------------------------------------
+
+
+def _seed_repo_with_n_issues(n: int) -> int:
+    """Helper that allows multiple unique repos in the same test."""
+    s = session_scope()
+    try:
+        u = s.query(User).first()
+        existing_repos = s.query(Repository).count()
+        suffix = existing_repos
+        repo = Repository(
+            user_id=u.id, upstream_url=f"https://github.com/o{suffix}/r",
+            upstream_owner=f"o{suffix}", upstream_name="r",
+            fork_url=f"https://github.com/me/r{suffix}", fork_owner="me", fork_name=f"r{suffix}",
+            health_score=80, health_verdict="alive",
+        )
+        s.add(repo)
+        s.commit()
+        s.refresh(repo)
+        for k in range(n):
+            s.add(Issue(
+                repo_id=repo.id, github_number=100 + k, title=f"bug {k}",
+                body="x", labels=["bug"], github_state="open",
+                github_url=f"https://github.com/o{suffix}/r/issues/{100+k}",
+                score=90 - k, eligibility_verdict="eligible", status="detected",
+            ))
+        s.commit()
+        return repo.id
+    finally:
+        s.close()
+
+
+def test_sweep_noop_when_disabled(tmp_env, monkeypatch):
+    from app.config import settings as cfg
+    monkeypatch.setattr(cfg, "auto_engage_after_onboarding", False)
+    _seed_repo_with_n_issues(3)
+    out = ep.kickoff_engagement_for_all_repos_sync()
+    assert out["queued"] == 0
+    assert out["checked"] == 0
+
+
+def test_sweep_iterates_all_active_repos(tmp_env, monkeypatch):
+    from app.config import settings as cfg
+    monkeypatch.setattr(cfg, "auto_engage_after_onboarding", True)
+    monkeypatch.setattr(cfg, "max_outstanding_comments_per_repo", 2)
+    monkeypatch.setattr(cfg, "max_outstanding_comments_global", 12)
+    _seed_repo_with_n_issues(3)
+    _seed_repo_with_n_issues(3)
+    _seed_repo_with_n_issues(3)
+    with patch.object(ep, "enqueue_run", return_value=1) as m:
+        out = ep.kickoff_engagement_for_all_repos_sync()
+    # 3 repos × 2 (per-repo cap) = 6 queued, well under global cap of 12
+    assert out["queued"] == 6
+    assert out["checked"] == 3
+    assert m.call_count == 6
+
+
+def test_sweep_respects_global_cap(tmp_env, monkeypatch):
+    from app.config import settings as cfg
+    monkeypatch.setattr(cfg, "auto_engage_after_onboarding", True)
+    monkeypatch.setattr(cfg, "max_outstanding_comments_per_repo", 5)
+    monkeypatch.setattr(cfg, "max_outstanding_comments_global", 4)
+    _seed_repo_with_n_issues(5)
+    _seed_repo_with_n_issues(5)
+    _seed_repo_with_n_issues(5)
+    with patch.object(ep, "enqueue_run", return_value=1):
+        out = ep.kickoff_engagement_for_all_repos_sync()
+    # Global cap is 4 — even though each repo could take 5, total can't exceed 4
+    assert out["queued"] <= 4
+
+
+def test_sweep_skips_paused_repos(tmp_env, monkeypatch):
+    from app.config import settings as cfg
+    monkeypatch.setattr(cfg, "auto_engage_after_onboarding", True)
+    monkeypatch.setattr(cfg, "max_outstanding_comments_per_repo", 2)
+    monkeypatch.setattr(cfg, "max_outstanding_comments_global", 12)
+    repo_a = _seed_repo_with_n_issues(3)
+    repo_b = _seed_repo_with_n_issues(3)
+    # Pause repo_a
+    s = session_scope()
+    try:
+        s.query(Repository).filter(Repository.id == repo_a).update({"paused": True})
+        s.commit()
+    finally:
+        s.close()
+    with patch.object(ep, "enqueue_run", return_value=1) as m:
+        out = ep.kickoff_engagement_for_all_repos_sync()
+    # Only repo_b's 2 issues should be queued (per-repo cap)
+    assert out["queued"] == 2
+    # Confirm calls are for repo_b not repo_a
+    repo_ids_seen = {call.kwargs.get("repo_id") for call in m.call_args_list}
+    assert repo_a not in repo_ids_seen
+    assert repo_b in repo_ids_seen
+
+
+def test_sweep_no_op_when_global_cap_already_hit(tmp_env, monkeypatch):
+    """If existing commented issues already saturate the cap, sweep does nothing."""
+    from app.config import settings as cfg
+    from app.db.models import IssueComment
+    from datetime import UTC, datetime
+
+    monkeypatch.setattr(cfg, "auto_engage_after_onboarding", True)
+    monkeypatch.setattr(cfg, "max_outstanding_comments_per_repo", 5)
+    monkeypatch.setattr(cfg, "max_outstanding_comments_global", 2)
+
+    repo_id = _seed_repo_with_n_issues(5)
+    # Flip 2 issues to 'commented' to saturate the global cap
+    s = session_scope()
+    try:
+        issues = (
+            s.query(Issue)
+            .filter(Issue.repo_id == repo_id, Issue.status == "detected")
+            .limit(2)
+            .all()
+        )
+        for idx, i in enumerate(issues):
+            i.status = "commented"
+            s.add(IssueComment(
+                issue_id=i.id, kind="first_contact", status="posted",
+                posted_text="x", github_comment_id=9000 + idx,
+                posted_at=datetime.now(UTC),
+            ))
+        s.commit()
+    finally:
+        s.close()
+
+    with patch.object(ep, "enqueue_run", return_value=1) as m:
+        out = ep.kickoff_engagement_for_all_repos_sync()
+    assert out["queued"] == 0
+    assert m.call_count == 0

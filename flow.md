@@ -111,12 +111,31 @@ Voice spec: `build_docs/policies/engagement_voice.md`. State machine:
 Triggered by `POST /api/v1/issues/{id}/engage` (manual), or auto by the
 `kickoff_engagement` onboarding stage. Stages:
 
-1. `reproduce` - same repro engine; abandon silently if confidence < 0.7
+1. `reproduce` - **engageability judgment via LLM** (replaces the old regex
+   5-check). Asks the model whether a senior contributor can write a useful
+   first-contact comment on this issue without making things up — JSON reply
+   with `engage`, `confidence` (0-1), `reason`, `file_hint`. Confidence < 0.7
+   abandons silently (no comment, no PR). Regex fallback for offline/CI.
 2. `first_comment` - draft + post a grounded, deferential first-contact comment
    (root-cause hypothesis, 1-2 approaches, an offer to PR — no code, no
    greeting, never "can I work on this"); records an `issue_comments` row with
    `kind='first_contact'`
 3. `mark_commented` - issue → `commented`; the pipeline ends here
+
+### 6a-bis. Auto-engage sweep (ARQ cron, every 30 minutes + on worker boot)
+
+`app.services.engagement_poller.auto_kickoff_engagement` walks every alive,
+unpaused repo and, for each, queues engagement runs on the top-scored
+`detected` + `eligible` issues — bounded by `max_outstanding_comments_per_repo`
+(default 2) and `max_outstanding_comments_global` (default 12). This is what
+makes the bot *autonomously* comment without anyone clicking anything; the
+onboarding-only `kickoff_engagement` stage only fires once per onboarding, so
+repos that were onboarded before auto-engage was enabled would otherwise sit
+idle forever.
+
+No-op unless `settings.auto_engage_after_onboarding=True`. The LLM
+engageability gate inside each engagement run still applies — issues that
+the model judges as too vague to engage with skip silently.
 
 ### 6b. Engagement poller (ARQ cron, ~4×/day)
 

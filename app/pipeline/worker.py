@@ -27,12 +27,12 @@ try:
     from app.pipeline.queue import run_pipeline_arq
     from app.pipeline.traction_worker import poll_traction
     from app.services.discussion_engager import run_discussion_engager
-    from app.services.engagement_poller import poll_engagement
+    from app.services.engagement_poller import auto_kickoff_engagement, poll_engagement
 
     class WorkerSettings:
         functions = [
             run_pipeline_arq, poll_traction, discover_repos,
-            poll_engagement, run_discussion_engager,
+            poll_engagement, run_discussion_engager, auto_kickoff_engagement,
         ]
         on_startup = startup
         on_shutdown = shutdown
@@ -42,6 +42,10 @@ try:
             cron(discover_repos, hour={9}, minute={0}, run_at_startup=False),
             cron(poll_engagement, hour={1, 7, 13, 19}, minute={0}, run_at_startup=False),
             cron(run_discussion_engager, hour={3, 15}, minute={30}, run_at_startup=False),
+            # Periodic auto-engage sweep — every 30 min + once on worker boot
+            # so existing repos start commenting without a manual nudge. Caps
+            # in app/config.py keep it bounded.
+            cron(auto_kickoff_engagement, minute={0, 30}, run_at_startup=True),
         ]
 
 except Exception:  # pragma: no cover
