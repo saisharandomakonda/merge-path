@@ -55,8 +55,11 @@ class Settings(BaseSettings):
     # Comment-first engagement strategy
     engagement_response_days: int = 10
     engagement_nudge_days: int = 5
-    max_outstanding_comments_per_repo: int = 2
-    max_outstanding_comments_global: int = 12
+    # Outstanding-comment caps. "Outstanding" = posted but no maintainer
+    # response yet (status=commented). Bumped from 2/12 → 10/100 after first
+    # 5 real comments landed and read well — user wants volume.
+    max_outstanding_comments_per_repo: int = 10
+    max_outstanding_comments_global: int = 100
     # When True, both onboarding (kickoff_engagement stage) AND the periodic
     # auto_kickoff_engagement cron queue engagement (first-contact comment) runs
     # for eligible issues. Posts to real GitHub. Blast radius is bounded by the

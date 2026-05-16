@@ -42,10 +42,14 @@ try:
             cron(discover_repos, hour={9}, minute={0}, run_at_startup=False),
             cron(poll_engagement, hour={1, 7, 13, 19}, minute={0}, run_at_startup=False),
             cron(run_discussion_engager, hour={3, 15}, minute={30}, run_at_startup=False),
-            # Periodic auto-engage sweep — every 30 min + once on worker boot
-            # so existing repos start commenting without a manual nudge. Caps
-            # in app/config.py keep it bounded.
-            cron(auto_kickoff_engagement, minute={0, 30}, run_at_startup=True),
+            # Periodic auto-engage sweep — every 5 min + once on worker boot.
+            # Each sweep is cheap (DB query + enqueues); the expensive work
+            # happens in engagement runs, which respect the global cap.
+            cron(
+                auto_kickoff_engagement,
+                minute={0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55},
+                run_at_startup=True,
+            ),
         ]
 
 except Exception:  # pragma: no cover
