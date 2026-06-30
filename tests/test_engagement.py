@@ -9,6 +9,7 @@ from app.services.comment_planner import (
     _select_first_contact_style,
     validate_first_contact,
 )
+from app.services.issue_preflight import PreflightDecision
 
 _GOOD = (
     "Reproduced this on `main` with `pytest tests/test_parser.py::test_empty`. The "
@@ -236,7 +237,12 @@ def test_engagement_pipeline_end_to_end(tmp_env):
     finally:
         s.close()
 
-    with patch("app.services.repro_engine.run", return_value=True), patch(
+    with patch(
+        "app.services.issue_preflight.preflight_issue",
+        return_value=PreflightDecision(ok=True),
+    ), patch(
+        "app.services.issue_preflight.user_logins", return_value={"me"}
+    ), patch("app.services.repro_engine.run", return_value=True), patch(
         "app.services.issue_investigation.build", return_value=True
     ), patch(
         "app.services.openai_client.chat", _chat_returns_good
@@ -271,7 +277,12 @@ def test_engagement_pipeline_abandons_on_low_repro(tmp_env):
     finally:
         s.close()
 
-    with patch("app.services.repro_engine.run", return_value=False):
+    with patch(
+        "app.services.issue_preflight.preflight_issue",
+        return_value=PreflightDecision(ok=True),
+    ), patch(
+        "app.services.issue_preflight.user_logins", return_value={"me"}
+    ), patch("app.services.repro_engine.run", return_value=False):
         run_pipeline_sync(run_id)
 
     s = session_scope()

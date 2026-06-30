@@ -8,6 +8,7 @@ from unittest.mock import patch
 from app.db.models import Issue, IssueComment, PipelineRun, Repository, User
 from app.db.session import session_scope
 from app.services import engagement_poller as ep
+from app.services.issue_preflight import PreflightDecision
 
 
 def _now(days_ago: int = 0) -> str:
@@ -239,7 +240,9 @@ def test_kickoff_respects_per_repo_cap(tmp_env, monkeypatch):
     from app.config import settings as cfg
     monkeypatch.setattr(cfg, "auto_engage_after_onboarding", True)
     monkeypatch.setattr(cfg, "max_outstanding_comments_per_repo", 2)
-    with patch.object(ep, "enqueue_run", return_value=1) as m:
+    with patch.object(ep, "enqueue_run", return_value=1) as m, patch.object(
+        ep.issue_preflight, "user_logins", return_value={"me"}
+    ), patch.object(ep.issue_preflight, "preflight_issue", return_value=PreflightDecision(ok=True)):
         queued = ep.kickoff_for_repo(repo_id)
     assert queued == 2
     assert m.call_count == 2
@@ -294,7 +297,9 @@ def test_sweep_iterates_all_active_repos(tmp_env, monkeypatch):
     _seed_repo_with_n_issues(3)
     _seed_repo_with_n_issues(3)
     _seed_repo_with_n_issues(3)
-    with patch.object(ep, "enqueue_run", return_value=1) as m:
+    with patch.object(ep, "enqueue_run", return_value=1) as m, patch.object(
+        ep.issue_preflight, "user_logins", return_value={"me"}
+    ), patch.object(ep.issue_preflight, "preflight_issue", return_value=PreflightDecision(ok=True)):
         out = ep.kickoff_engagement_for_all_repos_sync()
     # 3 repos × 2 (per-repo cap) = 6 queued, well under global cap of 12
     assert out["queued"] == 6
@@ -310,7 +315,9 @@ def test_sweep_respects_global_cap(tmp_env, monkeypatch):
     _seed_repo_with_n_issues(5)
     _seed_repo_with_n_issues(5)
     _seed_repo_with_n_issues(5)
-    with patch.object(ep, "enqueue_run", return_value=1):
+    with patch.object(ep, "enqueue_run", return_value=1), patch.object(
+        ep.issue_preflight, "user_logins", return_value={"me"}
+    ), patch.object(ep.issue_preflight, "preflight_issue", return_value=PreflightDecision(ok=True)):
         out = ep.kickoff_engagement_for_all_repos_sync()
     # Global cap is 4 — even though each repo could take 5, total can't exceed 4
     assert out["queued"] <= 4
@@ -330,7 +337,9 @@ def test_sweep_skips_paused_repos(tmp_env, monkeypatch):
         s.commit()
     finally:
         s.close()
-    with patch.object(ep, "enqueue_run", return_value=1) as m:
+    with patch.object(ep, "enqueue_run", return_value=1) as m, patch.object(
+        ep.issue_preflight, "user_logins", return_value={"me"}
+    ), patch.object(ep.issue_preflight, "preflight_issue", return_value=PreflightDecision(ok=True)):
         out = ep.kickoff_engagement_for_all_repos_sync()
     # Only repo_b's 2 issues should be queued (per-repo cap)
     assert out["queued"] == 2
@@ -342,9 +351,10 @@ def test_sweep_skips_paused_repos(tmp_env, monkeypatch):
 
 def test_sweep_no_op_when_global_cap_already_hit(tmp_env, monkeypatch):
     """If existing commented issues already saturate the cap, sweep does nothing."""
+    from datetime import UTC, datetime
+
     from app.config import settings as cfg
     from app.db.models import IssueComment
-    from datetime import UTC, datetime
 
     monkeypatch.setattr(cfg, "auto_engage_after_onboarding", True)
     monkeypatch.setattr(cfg, "max_outstanding_comments_per_repo", 5)

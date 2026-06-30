@@ -7,14 +7,14 @@ emits log events. Cancellation is honored at the start of every stage.
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
-from typing import Callable
+from collections.abc import Callable
+from datetime import UTC, datetime
 
 from app.db.models import (
     Issue,
-    NoBrainerOpportunity,
     PipelineRun,
     Repository,
+    User,
 )
 from app.db.session import session_scope
 from app.log_bus import emit_log
@@ -24,6 +24,7 @@ from app.pipeline.stages import (
     NO_BRAINER_STAGES,
     ONBOARDING_STAGES,
 )
+from app.services.github_client import GitHubClient
 from app.utils.logging import get_logger
 
 _log = get_logger(__name__)
@@ -63,7 +64,7 @@ def run_pipeline_sync(run_id: int) -> None:
             return
 
         run.status = "running"
-        run.started_at = datetime.now(timezone.utc)
+        run.started_at = datetime.now(UTC)
         db.commit()
 
         emit_log(run.id, "info", f"start {run.kind} pipeline", stage=None, meta={"repo": repo.id})
@@ -145,7 +146,7 @@ def _terminal(run_id: int, status: str, *, error: str | None = None, abandon_rea
         if not r:
             return
         r.status = status
-        r.finished_at = datetime.now(timezone.utc)
+        r.finished_at = datetime.now(UTC)
         if error:
             r.error = error
         if abandon_reason:
@@ -153,6 +154,18 @@ def _terminal(run_id: int, status: str, *, error: str | None = None, abandon_rea
         db.commit()
         if message:
             emit_log(run_id, "info" if status == "succeeded" else "warn", message, stage=r.stage)
+    finally:
+        db.close()
+
+
+def _abandon_issue(issue_id: int, reason: str) -> None:
+    db = session_scope()
+    try:
+        issue = db.query(Issue).filter(Issue.id == issue_id).first()
+        if issue:
+            issue.status = "abandoned"
+            issue.abandon_reason = reason
+            db.commit()
     finally:
         db.close()
 
@@ -197,7 +210,7 @@ def _engagement_stage(run_id: int, repo_id: int, stage: str) -> None:
     """Comment-first contact pipeline: reproduce → post first-contact comment →
     move the issue to `commented`. No code is written here. See
     build_docs/policies/engagement_voice.md and specs/02."""
-    from app.services import comment_planner, issue_investigation, repro_engine
+    from app.services import comment_planner, issue_investigation, issue_preflight, repro_engine
 
     db = session_scope()
     try:
@@ -210,6 +223,26 @@ def _engagement_stage(run_id: int, repo_id: int, stage: str) -> None:
         raise _Abandon("no issue attached to engagement run")
 
     if stage == "reproduce":
+        db = session_scope()
+        try:
+            repo = db.query(Repository).filter(Repository.id == repo_id).first()
+            issue = db.query(Issue).filter(Issue.id == issue_id).first()
+            if not repo or not issue:
+                raise _Abandon("preflight_missing_repo_or_issue")
+            user = db.query(User).filter(User.id == repo.user_id).first()
+            gh = GitHubClient.for_user(user)
+            decision = issue_preflight.preflight_issue(
+                db,
+                repo=repo,
+                issue=issue,
+                gh=gh,
+                our_logins=issue_preflight.user_logins(db, gh),
+                run_id=run_id,
+            )
+            if not decision.ok:
+                raise _Abandon(decision.reason or "issue_preflight_failed")
+        finally:
+            db.close()
         ok = repro_engine.run(repo_id, issue_id, run_id)
         if not ok:
             raise _Abandon("repro_confidence_below_threshold")
@@ -221,7 +254,8 @@ def _engagement_stage(run_id: int, repo_id: int, stage: str) -> None:
         posted = comment_planner.run_first_contact(repo_id, issue_id, run_id)
         if not posted:
             # No comment went out (low confidence, validation failed, GH error).
-            # Per the safety rule: skip silently — don't mark the issue commented.
+            # Stop retrying this candidate until a rescan rediscovers it.
+            _abandon_issue(issue_id, "first_contact_comment_not_posted")
             raise _Abandon("first_contact_comment_not_posted")
     elif stage == "mark_commented":
         db = session_scope()
@@ -237,10 +271,10 @@ def _engagement_stage(run_id: int, repo_id: int, stage: str) -> None:
 
 def _issue_fix_stage(run_id: int, repo_id: int, stage: str) -> None:
     from app.services import (
-        comment_planner,
-        guardrails,
         codex_pipeline,
+        comment_planner,
         git_ops,
+        guardrails,
         pr_writer,
         repro_engine,
         traction_scorer,

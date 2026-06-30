@@ -21,6 +21,7 @@ from app.config import settings
 from app.db.models import Issue, IssueComment, PipelineRun, Repository, User
 from app.db.session import session_scope
 from app.pipeline.queue import enqueue_run
+from app.services import issue_preflight
 from app.services.github_client import GitHubClient, GitHubError
 from app.utils.logging import get_logger
 
@@ -268,6 +269,7 @@ def kickoff_for_repo(repo_id: int, run_id: int | None = None) -> int:
         budget = max(0, min(per_repo_budget, global_budget))
         if budget <= 0:
             return 0
+        fetch_limit = max(budget * 3, budget)
         candidates = (
             db.query(Issue)
             .filter(
@@ -276,11 +278,37 @@ def kickoff_for_repo(repo_id: int, run_id: int | None = None) -> int:
                 Issue.eligibility_verdict == "eligible",
             )
             .order_by(Issue.score.desc().nullslast())
-            .limit(budget)
+            .limit(fetch_limit)
             .all()
         )
+        user = db.query(User).filter(User.id == repo.user_id).first()
+        gh = GitHubClient.for_user(user)
+        our_logins = issue_preflight.user_logins(db, gh)
         queued = 0
         for issue in candidates:
+            if queued >= budget:
+                break
+            existing_run = (
+                db.query(PipelineRun)
+                .filter(
+                    PipelineRun.issue_id == issue.id,
+                    PipelineRun.kind == "engagement",
+                    PipelineRun.status.in_(("pending", "running", "paused")),
+                )
+                .first()
+            )
+            if existing_run is not None:
+                continue
+            decision = issue_preflight.preflight_issue(
+                db,
+                repo=repo,
+                issue=issue,
+                gh=gh,
+                our_logins=our_logins,
+                run_id=run_id,
+            )
+            if not decision.ok:
+                continue
             enqueue_run(db, repo_id=repo_id, kind="engagement", issue_id=issue.id)
             queued += 1
         db.commit()
