@@ -4,7 +4,11 @@ from __future__ import annotations
 
 from unittest.mock import patch
 
-from app.services.comment_planner import validate_first_contact
+from app.services.comment_planner import (
+    _build_first_contact_prompt,
+    _select_first_contact_style,
+    validate_first_contact,
+)
 
 _GOOD = (
     "Reproduced this on `main` with `pytest tests/test_parser.py::test_empty`. The "
@@ -27,13 +31,19 @@ def test_first_contact_rejects_claiming_the_issue():
     assert not ok and reason.startswith("banned")
 
 
-def test_first_contact_rejects_no_file_ref():
+def test_first_contact_allows_grounded_comment_without_file_ref():
     text = (
         "Reproduced this locally. The bug is somewhere in the parser. Two ways to fix it, "
         "happy to open a PR with either if that direction works for you."
     )
     ok, reason = validate_first_contact(text)
-    assert not ok and reason == "no_file_function_ref"
+    assert ok, reason
+
+
+def test_first_contact_rejects_generic_comment():
+    text = "I can help with this if needed. Let me know what you prefer."
+    ok, reason = validate_first_contact(text)
+    assert not ok and reason == "no_grounding"
 
 
 def test_first_contact_rejects_too_short():
@@ -45,6 +55,32 @@ def test_first_contact_rejects_hype():
     text = _GOOD + "\nThis is amazing, super excited to help, I'll have it by tomorrow!"
     ok, reason = validate_first_contact(text)
     assert not ok and reason.startswith("banned")
+
+
+def test_first_contact_prompt_selects_non_repro_style_for_weak_evidence():
+    from app.db.models import Issue, IssueInvestigation
+
+    issue = Issue(
+        id=501,
+        github_number=42,
+        title="parser loses blank input",
+        body="Blank input returns a confusing error instead of a useful message.",
+        reproduction_log="engageability: source=llm engage=True confidence=0.82",
+        repro_checks={"source": "llm", "file_hint": None},
+    )
+    investigation = IssueInvestigation(
+        issue_id=501,
+        structured={
+            "evidence": {"strength_score": 0.2, "candidate_files": [], "file_refs": []},
+            "comments": {"total_comments": 0},
+        },
+        markdown_summary="# Issue Investigation\n\nDecision: comment\n",
+    )
+
+    assert _select_first_contact_style(issue, investigation) == "one_gap_question"
+    prompt = _build_first_contact_prompt(issue, investigation)
+    assert "Comment style to use: one_gap_question" in prompt
+    assert "Do not add a second question." in prompt
 
 
 # --- run_first_contact -----------------------------------------------------
@@ -93,6 +129,28 @@ def _seed_repo_and_issue(confidence: float = 0.85, status: str = "detected"):
         s.close()
 
 
+def _seed_comment_decision(issue_id: int) -> None:
+    from app.db.models import IssueInvestigation
+    from app.db.session import session_scope
+
+    s = session_scope()
+    try:
+        s.add(
+            IssueInvestigation(
+                issue_id=issue_id,
+                run_id=None,
+                decision="comment",
+                decision_reason="enough_evidence_for_first_contact",
+                confidence=0.85,
+                structured={"decision": {"value": "comment"}},
+                markdown_summary="# Issue Investigation\n\nDecision: comment\n",
+            )
+        )
+        s.commit()
+    finally:
+        s.close()
+
+
 def _gh_comment(self, full, number, body):
     return {"id": 99001, "html_url": f"https://github.com/{full}/issues/{number}#issuecomment-99001"}
 
@@ -107,6 +165,7 @@ def test_run_first_contact_posts_comment(tmp_env):
     from app.services import comment_planner
 
     repo_id, issue_id = _seed_repo_and_issue()
+    _seed_comment_decision(issue_id)
     with patch("app.services.openai_client.chat", _chat_returns_good), patch(
         "app.services.github_client.GitHubClient.create_issue_comment", _gh_comment
     ):
@@ -146,6 +205,7 @@ def test_run_first_contact_idempotent(tmp_env):
     from app.services import comment_planner
 
     repo_id, issue_id = _seed_repo_and_issue()
+    _seed_comment_decision(issue_id)
     s = session_scope()
     try:
         s.add(IssueComment(issue_id=issue_id, kind="first_contact", status="posted", posted_text="x"))
@@ -165,6 +225,7 @@ def test_engagement_pipeline_end_to_end(tmp_env):
     from app.pipeline.orchestrator import run_pipeline_sync
 
     repo_id, issue_id = _seed_repo_and_issue()
+    _seed_comment_decision(issue_id)
     s = session_scope()
     try:
         run = PipelineRun(repo_id=repo_id, issue_id=issue_id, kind="engagement", status="pending")
@@ -176,6 +237,8 @@ def test_engagement_pipeline_end_to_end(tmp_env):
         s.close()
 
     with patch("app.services.repro_engine.run", return_value=True), patch(
+        "app.services.issue_investigation.build", return_value=True
+    ), patch(
         "app.services.openai_client.chat", _chat_returns_good
     ), patch("app.services.github_client.GitHubClient.create_issue_comment", _gh_comment):
         run_pipeline_sync(run_id)

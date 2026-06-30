@@ -43,6 +43,7 @@ class RepoDetail(RepoOut):
     profile: dict[str, Any] | None = None
     scan: dict[str, Any] | None = None
     pr_patterns: dict[str, Any] | None = None
+    understanding: dict[str, Any] | None = None
     strategy: dict[str, Any] | None = None
 
 

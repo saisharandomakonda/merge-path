@@ -213,6 +213,7 @@ def get_repo(repo_id: int, db: Session = Depends(get_db), user: User = Depends(c
     profile = repo.profile
     scan = repo.scan
     pat = repo.pr_patterns
+    understanding = repo.understanding
     strat = repo.strategy
     detail = RepoDetail(
         **base,
@@ -225,6 +226,8 @@ def get_repo(repo_id: int, db: Session = Depends(get_db), user: User = Depends(c
                                 "pct_with_tests", "pct_with_docs", "common_labels",
                                 "title_pattern", "median_review_hours", "test_required",
                                 "docs_required", "sample_pr_numbers", "analyzed_at"]),
+        understanding=_dump(understanding, ["structured", "markdown_summary", "source_manifest",
+                                            "confidence", "generated_at", "updated_at"]),
         strategy=_dump(strat, ["current_verdict", "reason", "next_action", "next_action_at", "history"]),
     )
     return detail.model_dump()
@@ -385,6 +388,22 @@ def repo_pr_patterns(repo_id: int, db: Session = Depends(get_db), user: User = D
         "test_required": p.test_required,
         "docs_required": p.docs_required,
         "sample_pr_numbers": p.sample_pr_numbers or [],
+    }
+
+
+@router.get("/repos/{repo_id}/understanding")
+def repo_understanding(repo_id: int, db: Session = Depends(get_db), user: User = Depends(current_user)) -> dict:
+    repo = db.query(Repository).filter(Repository.id == repo_id, Repository.user_id == user.id).first()
+    if not repo or not repo.understanding:
+        raise HTTPException(status_code=404, detail={"error": "understanding_not_found", "message": "no repo understanding yet"})
+    u = repo.understanding
+    return {
+        "structured": u.structured or {},
+        "markdown_summary": u.markdown_summary,
+        "source_manifest": u.source_manifest or {},
+        "confidence": float(u.confidence) if u.confidence is not None else None,
+        "generated_at": u.generated_at.isoformat() if u.generated_at else None,
+        "updated_at": u.updated_at.isoformat() if u.updated_at else None,
     }
 
 

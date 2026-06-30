@@ -8,9 +8,12 @@ A `PipelineRun` represents one execution of the **Onboarding**, **Engagement**, 
 
 Substantive issues are **not fixed directly**. The flow is two-phase:
 
-1. **Engagement pipeline** (`kind='engagement'`): reproduce the issue, then post one
-   thoughtful first-contact comment (see `build_docs/policies/engagement_voice.md`).
-   The issue moves to `status='commented'`. The pipeline ends here.
+1. **Engagement pipeline** (`kind='engagement'`): reproduce the issue, build an
+   `issue_investigations` decision row (`comment` or `skip`) with thread and
+   safe local code evidence, then post one thoughtful first-contact comment only
+   when the decision is `comment` (see
+   `build_docs/policies/engagement_voice.md`). The issue moves to
+   `status='commented'`. The pipeline ends here.
 2. **Wait for a signal.** A periodic poller (the engagement poller, alongside the
    traction poller) checks `commented` issues for a maintainer reply or an
    assignment. On a positive signal the issue moves to `engaged`; on a stop

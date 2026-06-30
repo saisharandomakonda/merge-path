@@ -10,6 +10,7 @@ from app.db.models import (
     FixPlan,
     Issue,
     IssueComment,
+    IssueInvestigation,
     Patch,
     PullRequest,
     Repository,
@@ -95,6 +96,12 @@ def issue_detail(issue_id: int, db: Session = Depends(get_db), user: User = Depe
     comment = (
         db.query(IssueComment).filter(IssueComment.issue_id == i.id).order_by(IssueComment.id.desc()).first()
     )
+    investigation = (
+        db.query(IssueInvestigation)
+        .filter(IssueInvestigation.issue_id == i.id)
+        .order_by(IssueInvestigation.created_at.desc())
+        .first()
+    )
     pr = db.query(PullRequest).filter(PullRequest.issue_id == i.id).order_by(PullRequest.id.desc()).first()
     detail = IssueDetail(
         **_row(i),
@@ -128,6 +135,18 @@ def issue_detail(issue_id: int, db: Session = Depends(get_db), user: User = Depe
             if comment
             else None
         ),
+        investigation=(
+            {
+                "id": investigation.id,
+                "decision": investigation.decision,
+                "decision_reason": investigation.decision_reason,
+                "confidence": float(investigation.confidence) if investigation.confidence is not None else None,
+                "markdown_summary": investigation.markdown_summary,
+                "created_at": investigation.created_at.isoformat() if investigation.created_at else None,
+            }
+            if investigation
+            else None
+        ),
         pr=(
             {
                 "id": pr.id,
@@ -140,6 +159,38 @@ def issue_detail(issue_id: int, db: Session = Depends(get_db), user: User = Depe
         ),
     )
     return detail.model_dump()
+
+
+@router.get("/issues/{issue_id}/investigations")
+def issue_investigations(
+    issue_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(current_user),
+) -> dict:
+    i, _repo = _issue_and_repo(db, issue_id, user)
+    rows = (
+        db.query(IssueInvestigation)
+        .filter(IssueInvestigation.issue_id == i.id)
+        .order_by(IssueInvestigation.created_at.desc())
+        .limit(20)
+        .all()
+    )
+    return {
+        "items": [
+            {
+                "id": row.id,
+                "decision": row.decision,
+                "decision_reason": row.decision_reason,
+                "confidence": float(row.confidence) if row.confidence is not None else None,
+                "markdown_summary": row.markdown_summary,
+                "structured": row.structured or {},
+                "source_manifest": row.source_manifest or {},
+                "created_at": row.created_at.isoformat() if row.created_at else None,
+            }
+            for row in rows
+        ],
+        "total": len(rows),
+    }
 
 
 @router.post("/issues/{issue_id}/skip")

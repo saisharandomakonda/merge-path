@@ -170,6 +170,7 @@ def _onboarding_stage(run_id: int, repo_id: int, stage: str) -> None:
         no_brainer_scanner,
         pr_pattern_analyzer,
         profiler,
+        repo_understanding,
     )
 
     if stage == "fetch_metadata":
@@ -186,6 +187,8 @@ def _onboarding_stage(run_id: int, repo_id: int, stage: str) -> None:
         no_brainer_scanner.scan(repo_id, run_id)
     elif stage == "detect_issues":
         issue_scorer.detect(repo_id, run_id)
+    elif stage == "build_repo_understanding":
+        repo_understanding.build(repo_id, run_id)
     elif stage == "kickoff_engagement":
         engagement_poller.kickoff_for_repo(repo_id, run_id)
 
@@ -194,7 +197,7 @@ def _engagement_stage(run_id: int, repo_id: int, stage: str) -> None:
     """Comment-first contact pipeline: reproduce → post first-contact comment →
     move the issue to `commented`. No code is written here. See
     build_docs/policies/engagement_voice.md and specs/02."""
-    from app.services import comment_planner, repro_engine
+    from app.services import comment_planner, issue_investigation, repro_engine
 
     db = session_scope()
     try:
@@ -210,6 +213,10 @@ def _engagement_stage(run_id: int, repo_id: int, stage: str) -> None:
         ok = repro_engine.run(repo_id, issue_id, run_id)
         if not ok:
             raise _Abandon("repro_confidence_below_threshold")
+    elif stage == "investigate_issue":
+        ok = issue_investigation.build(repo_id, issue_id, run_id)
+        if not ok:
+            raise _Abandon("issue_investigation_decision_skip")
     elif stage == "first_comment":
         posted = comment_planner.run_first_contact(repo_id, issue_id, run_id)
         if not posted:

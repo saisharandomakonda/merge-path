@@ -2,15 +2,18 @@
 
 from __future__ import annotations
 
+from contextlib import nullcontext
+
 from app.db.models import (
     Issue,
     NoBrainerOpportunity,
     PipelineRun,
     Repository,
     RepositoryHealthSignal,
-    RepositoryPRPatterns,
     RepositoryProfile,
+    RepositoryPRPatterns,
     RepositoryScan,
+    RepositoryUnderstanding,
 )
 from app.db.session import session_scope
 from app.pipeline.orchestrator import run_pipeline_sync
@@ -44,6 +47,8 @@ def _seed_repo() -> int:
 
 def test_full_onboarding(tmp_env, monkeypatch):
     patch_github(monkeypatch)
+    monkeypatch.setattr("app.services.code_mapper.repo_lock", lambda _repo_id: nullcontext())
+    monkeypatch.setattr("app.services.engagement_poller.kickoff_for_repo", lambda _repo_id, _run_id: None)
 
     run_id = _seed_repo()
     run_pipeline_sync(run_id)
@@ -81,5 +86,15 @@ def test_full_onboarding(tmp_env, monkeypatch):
         assert issues  # the mocked open issues should be detected
         eligible = [i for i in issues if i.eligibility_verdict == "eligible"]
         assert eligible  # the well-formed bug should pass scoring
+
+        understanding = (
+            s.query(RepositoryUnderstanding)
+            .filter(RepositoryUnderstanding.repo_id == repo.id)
+            .first()
+        )
+        assert understanding is not None
+        assert understanding.structured["identity"]["full_name"] == "demoorg/demo"
+        assert understanding.structured["issue_landscape"]["total_detected"] == len(issues)
+        assert "# Repo Understanding: demoorg/demo" in understanding.markdown_summary
     finally:
         s.close()

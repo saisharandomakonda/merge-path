@@ -11,6 +11,7 @@ ONBOARDING_STAGES = [
     "analyze_pr_patterns",
     "scan_no_brainers",
     "detect_issues",
+    "build_repo_understanding",
     "kickoff_engagement",
     "done",
 ]
@@ -18,6 +19,7 @@ ONBOARDING_STAGES = [
 # Engagement pipeline ordering (comment-first contact, no code yet)
 ENGAGEMENT_STAGES = [
     "reproduce",
+    "investigate_issue",
     "first_comment",
     "mark_commented",
     "done",
@@ -56,8 +58,10 @@ STAGE_TIMEOUTS_SECONDS: dict[str, int] = {
     "analyze_pr_patterns": 180,
     "scan_no_brainers": 120,
     "detect_issues": 180,
+    "build_repo_understanding": 60,
     "kickoff_engagement": 30,
     "reproduce": 600,
+    "investigate_issue": 90,
     "first_comment": 30,
     "mark_commented": 5,
     "plan_fix": 300,

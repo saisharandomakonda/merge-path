@@ -107,6 +107,11 @@ GET /repos?verdict=alive&phase=C_continue&paused=false&page=1&page_size=50&sort=
   "profile": { "summary": "...", "run_commands": [...], "tech_stack": [...] },
   "scan": { "total_files": 1234, "entrypoints": [...] },
   "pr_patterns": { "avg_files_changed": 3.2, "test_required": true, ... },
+  "understanding": {
+    "structured": { "schema_version": 1, "identity": {...}, "issue_landscape": {...} },
+    "markdown_summary": "# Repo Understanding: owner/repo\n...",
+    "confidence": 0.83
+  },
   "strategy": { "current_verdict": "green", "reason": "...", "next_action": "...", ... }
 }
 ```
@@ -212,6 +217,30 @@ GET /repos?verdict=alive&phase=C_continue&paused=false&page=1&page_size=50&sort=
   "test_required": true,
   "docs_required": false,
   "sample_pr_numbers": [12345, 12356, 12378]
+}
+```
+
+### `GET /repos/:id/understanding`
+
+```json
+{
+  "structured": {
+    "schema_version": 1,
+    "identity": { "full_name": "owner/repo", "summary": "...", "tech_stack": [...] },
+    "maintainers": { "known_owner": "owner", "known_reviewers": [] },
+    "health": { "score": 87, "verdict": "alive" },
+    "contribution_policy": { "files_present": ["CONTRIBUTING.md"], "file_excerpts": {...} },
+    "commands": { "install": [...], "test": [...], "lint": [...], "build": [...] },
+    "code_map": { "source_dirs": [...], "test_files": [...] },
+    "pr_culture": { "sample_size": 20, "title_pattern": "plain" },
+    "issue_landscape": { "total_detected": 12, "top_candidates": [...] },
+    "risk_flags": []
+  },
+  "markdown_summary": "# Repo Understanding: owner/repo\n...",
+  "source_manifest": { "sources": [...] },
+  "confidence": 0.83,
+  "generated_at": "...",
+  "updated_at": "..."
 }
 ```
 
@@ -333,7 +362,36 @@ GET /repos/:id/issues?status=detected&min_score=60&page=1
   "fix_plan": { "id": 5, "root_cause": "...", "target_files": [...] },
   "latest_patch": { "id": 12, "diff_text": "...", "loc_added": 34, "loc_removed": 4 },
   "comment": { "id": 33, "posted_url": "...", "status": "posted" },
+  "investigation": {
+    "id": 91,
+    "decision": "comment",
+    "decision_reason": "enough_evidence_for_first_contact",
+    "confidence": 0.86,
+    "markdown_summary": "# Issue Investigation: #4231 Empty input crashes parser\n..."
+  },
   "pr": { "id": 88, "upstream_pr_number": 4232, "status": "open" }
+}
+```
+
+### `GET /issues/:id/investigations`
+
+Returns the latest autonomous comment/skip decisions for this issue.
+
+```json
+{
+  "items": [
+    {
+      "id": 91,
+      "decision": "comment",
+      "decision_reason": "enough_evidence_for_first_contact",
+      "confidence": 0.86,
+      "markdown_summary": "# Issue Investigation: #4231 Empty input crashes parser\n...",
+      "structured": { "schema_version": 1, "issue": {...}, "comments": {...}, "evidence": {...} },
+      "source_manifest": { "sources": ["issues", "issue_comments_api", "github_issue_api", "repository_understanding"] },
+      "created_at": "..."
+    }
+  ],
+  "total": 1
 }
 ```
 

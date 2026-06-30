@@ -96,7 +96,10 @@ Onboarding and rescan stages:
 5. `analyze_pr_patterns` - sample merged PR conventions
 6. `scan_no_brainers` - detect small docs/setup opportunities
 7. `detect_issues` - fetch and score open issues
-8. `kickoff_engagement` - if `auto_engage_after_onboarding` is on, queue
+8. `build_repo_understanding` - synthesize profile, health, code map, PR
+   culture, issue landscape, and policy files into a structured repo dossier
+   plus Markdown summary
+9. `kickoff_engagement` - if `auto_engage_after_onboarding` is on, queue
    engagement runs for the top eligible issues (respecting comment caps)
 
 ## 6. Comment-First Strategy: Engagement → Signal → Fix
@@ -116,7 +119,12 @@ Triggered by `POST /api/v1/issues/{id}/engage` (manual), or auto by the
    first-contact comment on this issue without making things up — JSON reply
    with `engage`, `confidence` (0-1), `reason`, `file_hint`. Confidence < 0.7
    abandons silently (no comment, no PR). Regex fallback for offline/CI.
-2. `first_comment` - draft + post a grounded, deferential first-contact comment
+2. `investigate_issue` - gather issue API state, comments, maintainer stance,
+   assignee/locked/label signals, linked PR refs, repo understanding, and safe
+   local code evidence.
+   Persist an `issue_investigations` row with `decision=comment` or
+   `decision=skip`. A skip abandons silently.
+3. `first_comment` - draft + post a grounded, deferential first-contact comment
    (root-cause hypothesis, 1-2 approaches, an offer to PR — no code, no
    greeting, never "can I work on this"); records an `issue_comments` row with
    `kind='first_contact'`

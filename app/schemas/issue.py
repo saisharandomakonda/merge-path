@@ -32,6 +32,7 @@ class IssueDetail(IssueRow):
     fix_plan: dict[str, Any] | None = None
     latest_patch: dict[str, Any] | None = None
     comment: dict[str, Any] | None = None
+    investigation: dict[str, Any] | None = None
     pr: dict[str, Any] | None = None
 
 

@@ -1,0 +1,828 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mergepath Repo Understanding</title>
+  <style>
+    @import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Source+Serif+4:wght@600;700&family=JetBrains+Mono:wght@400;500;600&display=swap");
+
+    :root {
+      color-scheme: light;
+      --bg: #faf8f3;
+      --surface: #ffffff;
+      --surface-2: #f3efe6;
+      --ink: #1a1a1a;
+      --muted: #5d594f;
+      --border: #d4cfc0;
+      --green: #2d5016;
+      --oxblood: #7c2d12;
+      --navy: #1e3a8a;
+      --blue: #2563eb;
+      --shadow: 0 12px 28px rgba(26, 26, 26, 0.08);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html {
+      scroll-behavior: smooth;
+    }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: Inter, "IBM Plex Sans", system-ui, sans-serif;
+      font-size: 16px;
+      line-height: 1.6;
+      letter-spacing: 0;
+    }
+
+    a {
+      color: var(--navy);
+      text-decoration-thickness: 1px;
+      text-underline-offset: 3px;
+    }
+
+    .page {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 32px 20px 56px;
+    }
+
+    .hero {
+      display: grid;
+      grid-template-columns: 1.35fr 0.65fr;
+      gap: 24px;
+      align-items: stretch;
+      padding: 32px 0 20px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .eyebrow {
+      margin: 0 0 10px;
+      color: var(--muted);
+      font-family: "JetBrains Mono", ui-monospace, monospace;
+      font-size: 12px;
+      font-weight: 600;
+      text-transform: uppercase;
+    }
+
+    h1,
+    h2,
+    h3 {
+      margin: 0;
+      font-family: "Source Serif 4", Georgia, serif;
+      line-height: 1.12;
+      letter-spacing: 0;
+    }
+
+    h1 {
+      max-width: 850px;
+      font-size: clamp(36px, 6vw, 72px);
+    }
+
+    h2 {
+      font-size: clamp(24px, 3vw, 36px);
+    }
+
+    h3 {
+      font-size: 20px;
+    }
+
+    p {
+      margin: 0;
+    }
+
+    .hero-copy {
+      max-width: 820px;
+      margin-top: 18px;
+      color: #34312c;
+      font-size: 18px;
+    }
+
+    .meta-panel,
+    .card {
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      background: var(--surface);
+      box-shadow: var(--shadow);
+    }
+
+    .meta-panel {
+      display: grid;
+      gap: 14px;
+      align-content: start;
+      padding: 18px;
+    }
+
+    .meta-row {
+      display: grid;
+      gap: 2px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .meta-row:last-child {
+      padding-bottom: 0;
+      border-bottom: 0;
+    }
+
+    .label {
+      color: var(--muted);
+      font-family: "JetBrains Mono", ui-monospace, monospace;
+      font-size: 12px;
+      font-weight: 600;
+      text-transform: uppercase;
+    }
+
+    .value {
+      font-weight: 600;
+    }
+
+    .section {
+      margin-top: 36px;
+    }
+
+    .section-head {
+      display: grid;
+      gap: 8px;
+      max-width: 780px;
+      margin-bottom: 18px;
+    }
+
+    .section-head p {
+      color: var(--muted);
+    }
+
+    .grid-4,
+    .grid-3,
+    .grid-2 {
+      display: grid;
+      gap: 16px;
+    }
+
+    .grid-4 {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+
+    .grid-3 {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .grid-2 {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .card {
+      padding: 18px;
+    }
+
+    .card p,
+    .card li,
+    td {
+      color: #34312c;
+    }
+
+    .metric {
+      display: grid;
+      gap: 8px;
+      min-height: 148px;
+    }
+
+    .metric .number {
+      color: var(--green);
+      font-family: "JetBrains Mono", ui-monospace, monospace;
+      font-size: 22px;
+      font-weight: 700;
+    }
+
+    .pill-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 14px;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      min-height: 28px;
+      padding: 3px 9px;
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      background: #fff;
+      color: #34312c;
+      font-family: "JetBrains Mono", ui-monospace, monospace;
+      font-size: 12px;
+    }
+
+    .flow {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 10px;
+      margin-top: 18px;
+    }
+
+    .flow-step {
+      position: relative;
+      min-height: 170px;
+      padding: 16px;
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      background: var(--surface);
+    }
+
+    .flow-step::after {
+      content: ">";
+      position: absolute;
+      top: 18px;
+      right: -10px;
+      z-index: 2;
+      display: grid;
+      width: 18px;
+      height: 18px;
+      place-items: center;
+      border: 1px solid var(--border);
+      border-radius: 50%;
+      background: var(--bg);
+      color: var(--muted);
+      font-family: "JetBrains Mono", ui-monospace, monospace;
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    .flow-step:last-child::after {
+      display: none;
+    }
+
+    .flow-step .step-id {
+      color: var(--oxblood);
+      font-family: "JetBrains Mono", ui-monospace, monospace;
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    .flow-step h3 {
+      margin-top: 8px;
+      font-size: 18px;
+    }
+
+    .flow-step p {
+      margin-top: 8px;
+      font-size: 14px;
+    }
+
+    .diagram {
+      display: grid;
+      gap: 10px;
+      padding: 18px;
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      background: var(--surface);
+      box-shadow: var(--shadow);
+    }
+
+    .lane {
+      display: grid;
+      grid-template-columns: 190px 1fr;
+      gap: 12px;
+      align-items: center;
+      min-height: 54px;
+      padding: 12px;
+      border: 1px solid var(--border);
+      background: #fffdfa;
+    }
+
+    .lane strong {
+      font-family: "JetBrains Mono", ui-monospace, monospace;
+      font-size: 13px;
+    }
+
+    .lane span {
+      color: #34312c;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      border: 1px solid var(--border);
+      background: var(--surface);
+    }
+
+    th,
+    td {
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+      vertical-align: top;
+      font-size: 14px;
+    }
+
+    th {
+      background: var(--surface-2);
+      color: #34312c;
+      font-weight: 700;
+    }
+
+    tr:last-child td {
+      border-bottom: 0;
+    }
+
+    code,
+    .mono {
+      font-family: "JetBrains Mono", ui-monospace, monospace;
+      font-size: 0.92em;
+    }
+
+    code {
+      padding: 1px 4px;
+      border: 1px solid #e6dfcf;
+      border-radius: 3px;
+      background: #fffdfa;
+      color: #26231f;
+    }
+
+    pre {
+      overflow-x: auto;
+      margin: 0;
+      padding: 16px;
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      background: #191714;
+      color: #faf8f3;
+      font-family: "JetBrains Mono", ui-monospace, monospace;
+      font-size: 13px;
+      line-height: 1.55;
+    }
+
+    .callout {
+      display: grid;
+      gap: 8px;
+      padding: 16px;
+      border-left: 4px solid var(--oxblood);
+      background: #fffdfa;
+    }
+
+    .callout.info {
+      border-left-color: var(--navy);
+    }
+
+    ul {
+      margin: 10px 0 0;
+      padding-left: 20px;
+    }
+
+    li + li {
+      margin-top: 6px;
+    }
+
+    .source-list {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+      margin-top: 12px;
+    }
+
+    .source {
+      min-height: 44px;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      background: #fffdfa;
+      font-family: "JetBrains Mono", ui-monospace, monospace;
+      font-size: 12px;
+      word-break: break-word;
+    }
+
+    .footer {
+      margin-top: 40px;
+      padding-top: 18px;
+      border-top: 1px solid var(--border);
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    @media (max-width: 940px) {
+      .hero,
+      .grid-4,
+      .grid-3,
+      .grid-2,
+      .source-list {
+        grid-template-columns: 1fr;
+      }
+
+      .flow {
+        grid-template-columns: 1fr;
+      }
+
+      .flow-step {
+        min-height: auto;
+      }
+
+      .flow-step::after {
+        top: auto;
+        right: 18px;
+        bottom: -10px;
+        transform: rotate(90deg);
+      }
+    }
+
+    @media (max-width: 640px) {
+      .page {
+        padding: 20px 14px 40px;
+      }
+
+      .lane {
+        grid-template-columns: 1fr;
+      }
+
+      th,
+      td {
+        font-size: 13px;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      html {
+        scroll-behavior: auto;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <section class="hero" aria-labelledby="title">
+      <div>
+        <p class="eyebrow">Repo understanding snapshot - 2026-06-26</p>
+        <h1 id="title">Mergepath is a local autonomous OSS contribution workbench.</h1>
+        <p class="hero-copy">
+          It discovers or accepts GitHub repositories, scores whether maintainers are active,
+          finds small reproducible opportunities, uses Codex CLI to produce focused changes,
+          and tracks maintainer traction so the agent can continue, wait, cool down, or drop a repo.
+        </p>
+      </div>
+      <aside class="meta-panel" aria-label="Quick facts">
+        <div class="meta-row">
+          <span class="label">Product shape</span>
+          <span class="value">Single-user, self-hosted OSS contribution agent</span>
+        </div>
+        <div class="meta-row">
+          <span class="label">Current posture</span>
+          <span class="value">Local-first, no auth layer, default comment-first mode</span>
+        </div>
+        <div class="meta-row">
+          <span class="label">Main risk control</span>
+          <span class="value">Never comment or PR unless reproduction confidence is >= 0.7</span>
+        </div>
+        <div class="meta-row">
+          <span class="label">Primary runtime</span>
+          <span class="value">FastAPI + SQLite + ARQ/Redis + Next.js + Codex CLI</span>
+        </div>
+      </aside>
+    </section>
+
+    <section class="section" aria-labelledby="short-version">
+      <div class="section-head">
+        <h2 id="short-version">Short Version</h2>
+        <p>The repo is not just a patch generator. It is a contribution strategy system with safety gates.</p>
+      </div>
+      <div class="grid-4">
+        <article class="card metric">
+          <span class="number">01</span>
+          <h3>Find good targets</h3>
+          <p>Repositories are manually added with upstream and fork URLs, or fetched into a discovery pool from GitHub Search.</p>
+        </article>
+        <article class="card metric">
+          <span class="number">02</span>
+          <h3>Prove fit first</h3>
+          <p>The app profiles stack, commands, repo health, PR patterns, no-brainers, and issue candidates before doing work.</p>
+        </article>
+        <article class="card metric">
+          <span class="number">03</span>
+          <h3>Comment before code</h3>
+          <p>For substantive issues, it posts a grounded first-contact comment only after reproduction, then waits for maintainer signal.</p>
+        </article>
+        <article class="card metric">
+          <span class="number">04</span>
+          <h3>Open small PRs</h3>
+          <p>When allowed, Codex plans and patches, validation runs, guardrails shrink blast radius, and PRs open from user fork to upstream.</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="section" aria-labelledby="flow">
+      <div class="section-head">
+        <h2 id="flow">Core Product Loop</h2>
+        <p>This is the intended path from repo selection to traction-based strategy.</p>
+      </div>
+      <div class="flow" aria-label="Core product loop">
+        <article class="flow-step">
+          <span class="step-id">STEP 1</span>
+          <h3>Add or promote repo</h3>
+          <p>Save both <code>upstream_url</code> and <code>fork_url</code>. The fork must map back to the upstream repo.</p>
+        </article>
+        <article class="flow-step">
+          <span class="step-id">STEP 2</span>
+          <h3>Onboard</h3>
+          <p>Fetch metadata, score health, profile commands, map code, learn merged-PR patterns, scan no-brainers, detect issues.</p>
+        </article>
+        <article class="flow-step">
+          <span class="step-id">STEP 3</span>
+          <h3>Engage safely</h3>
+          <p>For issues, reproduce first. If confidence is too low, skip silently. If high enough, post one specific comment.</p>
+        </article>
+        <article class="flow-step">
+          <span class="step-id">STEP 4</span>
+          <h3>Fix after signal</h3>
+          <p>Maintainer reply or assignment promotes the issue to <code>engaged</code>, allowing Codex patch generation and PR creation.</p>
+        </article>
+        <article class="flow-step">
+          <span class="step-id">STEP 5</span>
+          <h3>Score traction</h3>
+          <p>PR response and review behavior updates repo strategy: green, yellow, red, or blacklist.</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="section" aria-labelledby="architecture">
+      <div class="section-head">
+        <h2 id="architecture">Architecture</h2>
+        <p>The current code matches the local-first architecture in the README and architecture spec.</p>
+      </div>
+      <div class="diagram" role="img" aria-label="Architecture map">
+        <div class="lane">
+          <strong>Next.js UI</strong>
+          <span>Dashboard, repos, discovery, issues, PRs, strategy, activity, live logs, runs, settings.</span>
+        </div>
+        <div class="lane">
+          <strong>FastAPI</strong>
+          <span>Sync request handlers for CRUD and enqueue actions; async SSE endpoints for run and global live streams.</span>
+        </div>
+        <div class="lane">
+          <strong>Pipeline</strong>
+          <span>ARQ worker when Redis is available; inline background-thread fallback for local development and tests.</span>
+        </div>
+        <div class="lane">
+          <strong>Services</strong>
+          <span>GitHub client, health scorer, profiler, code mapper, issue scorer, repro engine, Codex runner, guardrails, PR writer, traction scorer.</span>
+        </div>
+        <div class="lane">
+          <strong>State</strong>
+          <span>SQLite database with Alembic migrations, Redis pubsub for live logs, local workspace clones under <code>workspace/repos</code>.</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" aria-labelledby="stack">
+      <div class="section-head">
+        <h2 id="stack">Current Stack</h2>
+        <p>Use this table when orienting implementation work.</p>
+      </div>
+      <table>
+        <thead>
+          <tr>
+            <th>Layer</th>
+            <th>Current implementation</th>
+            <th>Main files</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Backend</td>
+            <td>Python 3.11, FastAPI, sync SQLAlchemy sessions, Alembic startup migrations.</td>
+            <td><code>app/main.py</code>, <code>app/db/session.py</code>, <code>alembic/</code></td>
+          </tr>
+          <tr>
+            <td>Queue</td>
+            <td>ARQ over Redis/Memurai, with inline threaded fallback.</td>
+            <td><code>app/pipeline/queue.py</code>, <code>app/pipeline/worker.py</code></td>
+          </tr>
+          <tr>
+            <td>Database</td>
+            <td>SQLite in WAL mode. Models adapt the Postgres-style data model to SQLite JSON and integer IDs.</td>
+            <td><code>app/db/models.py</code>, <code>data/mergepath.db</code></td>
+          </tr>
+          <tr>
+            <td>Frontend</td>
+            <td>Next.js 14, React 18, TypeScript, Tailwind, React Query, Recharts.</td>
+            <td><code>web/app/</code>, <code>web/components/</code>, <code>web/lib/api.ts</code></td>
+          </tr>
+          <tr>
+            <td>GitHub</td>
+            <td>Synchronous REST wrapper. All GitHub calls should route through the client service.</td>
+            <td><code>app/services/github_client.py</code></td>
+          </tr>
+          <tr>
+            <td>Code agent</td>
+            <td>Codex CLI subprocess wrapper for plan and patch stages. OpenAI API is used for text/comment generation.</td>
+            <td><code>app/services/codex_runner.py</code>, <code>app/services/codex_pipeline.py</code>, <code>app/services/openai_client.py</code></td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section class="section" aria-labelledby="pipelines">
+      <div class="section-head">
+        <h2 id="pipelines">Pipeline Types</h2>
+        <p>Everything long-running becomes a <code>pipeline_runs</code> row with persisted logs.</p>
+      </div>
+      <div class="grid-2">
+        <article class="card">
+          <h3>Onboarding</h3>
+          <p><code>fetch_metadata -> score_health -> fetch_profile -> build_code_map -> analyze_pr_patterns -> scan_no_brainers -> detect_issues -> kickoff_engagement</code></p>
+        </article>
+        <article class="card">
+          <h3>Engagement</h3>
+          <p><code>reproduce -> first_comment -> mark_commented</code>. This is the default safer path for issues.</p>
+        </article>
+        <article class="card">
+          <h3>Issue fix</h3>
+          <p><code>reproduce -> plan_fix -> generate_patch -> validate -> guardrail -> push_branch -> post_comment -> open_pr -> schedule_traction</code></p>
+        </article>
+        <article class="card">
+          <h3>No-brainer fix</h3>
+          <p><code>prepare -> generate_patch -> guardrail -> push_branch -> open_pr -> schedule_traction</code>. Intended for tiny docs/setup fixes.</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="section" aria-labelledby="rules">
+      <div class="section-head">
+        <h2 id="rules">Load-Bearing Rules</h2>
+        <p>These rules keep the tool from becoming a spammy PR bot.</p>
+      </div>
+      <div class="grid-3">
+        <article class="card">
+          <h3>Two URL repo model</h3>
+          <p>Every tracked repo needs an upstream URL for issues and PR targets, plus a fork URL where branches are pushed.</p>
+        </article>
+        <article class="card">
+          <h3>Comment-first mode</h3>
+          <p>The default <code>commenting</code> mode blocks <code>issue_fix</code> and <code>no_brainer_fix</code> run kinds. <code>dev</code> mode unlocks full PR behavior.</p>
+        </article>
+        <article class="card">
+          <h3>Reproduction gate</h3>
+          <p>Confidence below <code>0.7</code> means no comment and no PR. The app abandons or skips instead of forcing engagement.</p>
+        </article>
+        <article class="card">
+          <h3>One PR, one problem</h3>
+          <p>Branches and PRs are scoped per issue or no-brainer. No formatting churn and no unrelated cleanup.</p>
+        </article>
+        <article class="card">
+          <h3>SSE for live logs</h3>
+          <p>Run detail and live activity use Server-Sent Events. Lists and dashboards use REST polling. No WebSockets.</p>
+        </article>
+        <article class="card">
+          <h3>Traction controls strategy</h3>
+          <p>Buffer windows use review-time math, then PR response signals update green, yellow, red, or blacklist strategy.</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="section" aria-labelledby="important-note">
+      <div class="section-head">
+        <h2 id="important-note">Important Spec Note</h2>
+        <p>There is a visible stack mismatch across repo guidance files.</p>
+      </div>
+      <div class="callout">
+        <strong>Build against the current implementation unless a task explicitly asks to migrate the stack.</strong>
+        <p>
+          The generic agent instructions mention async FastAPI, Celery, and Postgres.
+          The current README, architecture spec, dependencies, and code instead use sync FastAPI,
+          ARQ, Redis/Memurai, and SQLite. The codebase is internally aligned around the latter.
+          If future work touches queue, DB, or request-handler architecture, surface this conflict before coding.
+        </p>
+      </div>
+    </section>
+
+    <section class="section" aria-labelledby="data">
+      <div class="section-head">
+        <h2 id="data">Data Model In Plain English</h2>
+        <p>The schema tracks the full journey from repo candidate to merged PR.</p>
+      </div>
+      <table>
+        <thead>
+          <tr>
+            <th>Area</th>
+            <th>Tables</th>
+            <th>What they store</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Identity and repos</td>
+            <td><code>users</code>, <code>repositories</code>, <code>discovered_repositories</code></td>
+            <td>Local user, upstream/fork pairs, and GitHub Search candidates before promotion.</td>
+          </tr>
+          <tr>
+            <td>Repo intelligence</td>
+            <td><code>repository_health_signals</code>, <code>repository_profile</code>, <code>repository_scan</code>, <code>repository_pr_patterns</code></td>
+            <td>Health score, command profile, file map, and observed merged-PR culture.</td>
+          </tr>
+          <tr>
+            <td>Work candidates</td>
+            <td><code>issues</code>, <code>no_brainer_opportunities</code>, <code>contribution_rules</code></td>
+            <td>Scored issue candidates, tiny docs/setup opportunities, and local contribution constraints.</td>
+          </tr>
+          <tr>
+            <td>Generated work</td>
+            <td><code>fix_plans</code>, <code>patches</code>, <code>validation_results</code>, <code>issue_comments</code></td>
+            <td>Codex plans, diffs, test/lint/build outputs, and GitHub comments.</td>
+          </tr>
+          <tr>
+            <td>PR and strategy</td>
+            <td><code>pull_requests</code>, <code>pr_traction</code>, <code>repo_strategy</code></td>
+            <td>Opened upstream PRs, maintainer response history, and next-action strategy.</td>
+          </tr>
+          <tr>
+            <td>Runtime</td>
+            <td><code>pipeline_runs</code>, <code>log_events</code>, <code>settings_kv</code></td>
+            <td>State machine status, persisted logs, and local settings such as operating mode.</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section class="section" aria-labelledby="run">
+      <div class="section-head">
+        <h2 id="run">How To Run It Locally</h2>
+        <p>This is the normal Windows local flow from the README.</p>
+      </div>
+      <div class="grid-2">
+        <div class="card">
+          <h3>Prerequisites</h3>
+          <ul>
+            <li>Python 3.11+</li>
+            <li>Node 18+</li>
+            <li>Git</li>
+            <li>Memurai service on <code>127.0.0.1:6379</code></li>
+            <li>Codex CLI installed and logged in</li>
+            <li>GitHub PAT for real GitHub operations</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>Runtime data</h3>
+          <ul>
+            <li>SQLite DB: <code>data/mergepath.db</code></li>
+            <li>Repo clones: <code>workspace/repos/{repo_id}/</code></li>
+            <li>Logs: <code>log_events</code> plus Redis pubsub for live SSE</li>
+            <li>Env: <code>.env</code> from <code>.env.example</code></li>
+          </ul>
+        </div>
+      </div>
+      <div class="section" style="margin-top: 16px;">
+        <pre><code>python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+copy .env.example .env
+npm install
+npm --prefix web install
+npm run dev</code></pre>
+      </div>
+      <div class="pill-row" aria-label="Local URLs">
+        <span class="pill">API: http://localhost:8000</span>
+        <span class="pill">Docs: http://localhost:8000/docs</span>
+        <span class="pill">UI: http://localhost:3000</span>
+      </div>
+    </section>
+
+    <section class="section" aria-labelledby="reading">
+      <div class="section-head">
+        <h2 id="reading">Where To Read First</h2>
+        <p>Start here when changing behavior.</p>
+      </div>
+      <div class="source-list">
+        <a class="source" href="README.md">README.md</a>
+        <a class="source" href="build_docs/prd/PRD.md">build_docs/prd/PRD.md</a>
+        <a class="source" href="build_docs/specs/01_architecture.md">build_docs/specs/01_architecture.md</a>
+        <a class="source" href="build_docs/specs/02_pipeline_state_machine.md">build_docs/specs/02_pipeline_state_machine.md</a>
+        <a class="source" href="build_docs/specs/04_fork_pr_strategy.md">build_docs/specs/04_fork_pr_strategy.md</a>
+        <a class="source" href="build_docs/specs/05_log_streaming.md">build_docs/specs/05_log_streaming.md</a>
+        <a class="source" href="build_docs/policies/engagement_voice.md">build_docs/policies/engagement_voice.md</a>
+        <a class="source" href="app/pipeline/orchestrator.py">app/pipeline/orchestrator.py</a>
+      </div>
+    </section>
+
+    <section class="section" aria-labelledby="next">
+      <div class="section-head">
+        <h2 id="next">Practical Mental Model</h2>
+      </div>
+      <div class="callout info">
+        <strong>Think of Mergepath as an operator console, not a public SaaS.</strong>
+        <p>
+          The strongest MVP path is local and conservative: add/promote repos, let onboarding build intelligence,
+          use comment-first engagement to earn maintainer signal, then allow dev mode to produce narrow PRs from a verified fork.
+        </p>
+      </div>
+    </section>
+
+    <footer class="footer">
+      Designed as a concise repo understanding document using a minimal documentation layout:
+      readable type, high contrast, responsive sections, small-radius cards, source links, and no decorative noise.
+    </footer>
+  </main>
+</body>
+</html>

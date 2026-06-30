@@ -48,9 +48,9 @@ def _truncate_all() -> None:
 
     table_order = [
         "log_events", "pr_traction", "pull_requests", "validation_results",
-        "patches", "issue_comments", "fix_plans", "no_brainer_opportunities",
+        "patches", "issue_comments", "issue_investigations", "fix_plans", "no_brainer_opportunities",
         "issues", "pipeline_runs", "repository_pr_patterns", "repository_scan",
-        "repository_profile", "repository_health_signals", "contribution_rules",
+        "repository_understanding", "repository_profile", "repository_health_signals", "contribution_rules",
         "repo_strategy", "discovered_repositories", "settings_kv",
         "repositories", "users",
     ]

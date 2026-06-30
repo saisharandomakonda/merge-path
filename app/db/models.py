@@ -98,6 +98,9 @@ class Repository(Base, TimestampMixin):
     pr_patterns = relationship(
         "RepositoryPRPatterns", uselist=False, cascade="all, delete-orphan", back_populates="repo"
     )
+    understanding = relationship(
+        "RepositoryUnderstanding", uselist=False, cascade="all, delete-orphan", back_populates="repo"
+    )
     strategy = relationship("RepoStrategy", uselist=False, cascade="all, delete-orphan", back_populates="repo")
 
 
@@ -185,6 +188,22 @@ class RepositoryPRPatterns(Base):
     analyzed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
 
     repo = relationship("Repository", back_populates="pr_patterns")
+
+
+class RepositoryUnderstanding(Base):
+    __tablename__ = "repository_understanding"
+
+    repo_id: Mapped[int] = mapped_column(
+        ForeignKey("repositories.id", ondelete="CASCADE"), primary_key=True
+    )
+    structured: Mapped[dict | None] = mapped_column(JSON)
+    markdown_summary: Mapped[str | None] = mapped_column(Text)
+    source_manifest: Mapped[dict | None] = mapped_column(JSON)
+    confidence: Mapped[float | None] = mapped_column(Numeric(3, 2))
+    generated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, onupdate=_utcnow)
+
+    repo = relationship("Repository", back_populates="understanding")
 
 
 class ContributionRule(Base):
@@ -323,6 +342,22 @@ class IssueComment(Base):
     confidence: Mapped[float | None] = mapped_column(Numeric(3, 2))
     status: Mapped[str | None] = mapped_column(String(20))
     posted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+
+
+class IssueInvestigation(Base):
+    __tablename__ = "issue_investigations"
+    __table_args__ = (Index("ix_issue_investigations_issue_time", "issue_id", "created_at"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    issue_id: Mapped[int] = mapped_column(ForeignKey("issues.id", ondelete="CASCADE"))
+    run_id: Mapped[int | None] = mapped_column(ForeignKey("pipeline_runs.id", ondelete="SET NULL"))
+    structured: Mapped[dict | None] = mapped_column(JSON)
+    markdown_summary: Mapped[str | None] = mapped_column(Text)
+    decision: Mapped[str] = mapped_column(String(16), nullable=False)
+    decision_reason: Mapped[str | None] = mapped_column(Text)
+    confidence: Mapped[float | None] = mapped_column(Numeric(3, 2))
+    source_manifest: Mapped[dict | None] = mapped_column(JSON)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
 
 

@@ -16,6 +16,7 @@ from app.db.models import (
     FixPlan,
     Issue,
     IssueComment,
+    IssueInvestigation,
     PullRequest,
     Repository,
     User,
@@ -31,10 +32,52 @@ _BANNED_PHRASES = ("Can I", "may I", "Hi ", "Thanks ", "TODO", "TBD")
 _FIRST_CONTACT_BANNED = (
     "Can I work", "may I take", "assign", "assigning", "Hi!", "Hello",
     "Thanks for filing", "amazing", "super excited", "love this", "by tomorrow",
-    "by friday", "ETA",
+    "by friday", "ETA", "likely fix direction", "likely next step",
+    "possible next step", "potential implications", "significant complexity",
+    "would it be feasible", "it may be useful to consider", "the issue indicates",
+    "the issue seems", "what specific", "are there any specific",
 )
 
 _FILE_REF_RE = re.compile(r"`[^`]+\.[a-z0-9_]+(?::[A-Za-z0-9_]+)?`")
+_TECH_REF_RE = re.compile(r"`[^`]{2,120}`")
+_GROUNDING_RE = re.compile(
+    r"\b(reproduced|tried|checked|looked|looks like|seems|fails|error|traceback|suspect|points to|narrow)\b",
+    re.IGNORECASE,
+)
+_CLEAR_REPRO_SIGNAL_RE = re.compile(
+    r"\b(steps to reproduce|expected|actual|stack trace|traceback|minimal repro|reproduction steps|"
+    r"reproduced locally|observed locally|ran .+ ->|command_attempt)\b",
+    re.IGNORECASE,
+)
+
+_FIRST_CONTACT_STYLE_GUIDES = {
+    "code_path": (
+        "Style: code-path note. Start with what the issue appears to hit, name "
+        "the most relevant file/function only if present in the evidence, then "
+        "give one small fix direction. Do not claim local reproduction."
+    ),
+    "repro_detail": (
+        "Style: repro-detail note. Use this only if the evidence says we "
+        "actually observed a failure or the issue has very explicit repro "
+        "details. If there is no local run, say 'the repro details point to' "
+        "instead of 'I reproduced'."
+    ),
+    "thread_context": (
+        "Style: thread-context note. Refer to one useful detail from the issue "
+        "or prior comments, then state the likely interpretation and one next "
+        "step. Keep it conversational and short."
+    ),
+    "one_gap_question": (
+        "Style: one-gap question. State the current read of the issue, then ask "
+        "exactly one missing question that would change the fix path. Do not add "
+        "a second question."
+    ),
+    "fix_direction": (
+        "Style: fix-direction note. Give one concrete implementation direction "
+        "and the regression test shape. Mention a PR only conditionally, without "
+        "claiming the issue."
+    ),
+}
 
 
 def validate_comment(text: str) -> tuple[bool, str | None]:
@@ -48,8 +91,8 @@ def validate_comment(text: str) -> tuple[bool, str | None]:
             return False, f"banned:{ph.strip()}"
     if text.count("?") > 2:
         return False, "too_many_questions"
-    if not _FILE_REF_RE.search(text):
-        return False, "no_file_function_ref"
+    if not _FILE_REF_RE.search(text) and not _TECH_REF_RE.search(text) and not _GROUNDING_RE.search(text):
+        return False, "no_grounding"
     return True, None
 
 
@@ -72,8 +115,8 @@ def validate_first_contact(text: str) -> tuple[bool, str | None]:
             return False, f"banned:{ph.strip()}"
     if text.count("?") > 2:
         return False, "too_many_questions"
-    if not _FILE_REF_RE.search(text):
-        return False, "no_file_function_ref"
+    if not _FILE_REF_RE.search(text) and not _TECH_REF_RE.search(text) and not _GROUNDING_RE.search(text):
+        return False, "no_grounding"
     return True, None
 
 
@@ -116,7 +159,7 @@ _FIRST_CONTACT_SYSTEM_PROMPT = (
     "an open GitHub issue, before writing any code. Voice spec: "
     "build_docs/policies/engagement_voice.md. The comment must (1) state whether "
     "you reproduced the issue and how, (2) give a one-sentence root-cause "
-    "hypothesis pointing at a specific `file.py:function` in backticks, (3) "
+    "hypothesis pointing at a specific file/function only if the evidence supports it, (3) "
     "sketch one or two concrete fix approaches in a short list, (4) offer to open "
     "a focused PR deferentially ('happy to ... if that's the direction — or if "
     "there's a reason it's been left like this, good to know'), (5) optionally ask "
@@ -124,6 +167,8 @@ _FIRST_CONTACT_SYSTEM_PROMPT = (
     "thanks, no sign-off; never say 'Can I work on this' / 'assign'; no timeline "
     "or ETA; no emoji; no hype words; no code blocks (you are proposing, not "
     "delivering); 3-7 short lines of body text; at most two question marks total. "
+    "Use only facts from the issue body and issue investigation summary; do not "
+    "invent file names, commands, reproduction status, or test results. "
     "Output the comment markdown only — no preamble."
 )
 
@@ -140,7 +185,76 @@ _FIRST_CONTACT_STUB = (
 )
 
 
-def _build_first_contact_prompt(issue: Issue) -> str:
+_FIRST_CONTACT_SYSTEM_PROMPT = (
+    "You are a senior open-source contributor leaving a FIRST-CONTACT comment on "
+    "an open GitHub issue, before writing any code. Voice spec: "
+    "build_docs/policies/engagement_voice.md. Follow the requested comment style. "
+    "The comment must include one concrete observation from the issue or "
+    "investigation, one likely next step or fix direction, and at most one useful "
+    "question. Ask no question if the only available question is broad product "
+    "impact or prioritization. Prefer 45-90 words. Use direct contributor wording "
+    "like '`X` is the part I would inspect first' or 'For a PR, I would start by ...'. "
+    "Avoid generic phrases like 'the issue indicates', 'likely next step', "
+    "'potential implications', 'significant complexity', 'what specific', or "
+    "'would it be feasible'. It may mention a focused PR only conditionally. Hard rules: no "
+    "greeting, no thanks, no sign-off; never say 'Can I work on this' / 'assign'; "
+    "no timeline or ETA; no emoji; no hype words; no code blocks; 2-5 short "
+    "sentences or 3-6 short lines; at most two question marks total. Do not say "
+    "'I reproduced', 'confirmed', or name a command unless the investigation "
+    "explicitly says we observed that result locally. Use only facts from the "
+    "issue body and issue investigation summary; do not invent file names, "
+    "commands, reproduction status, or test results. Output the comment markdown "
+    "only - no preamble."
+)
+
+_FIRST_CONTACT_STUB = (
+    "The report points at the empty-input path in `parser.py:tokenize`, where "
+    "`tokens[0]` is read before the list is known to be non-empty.\n\n"
+    "A focused fix would keep the guard inside `tokenize` so callers share one "
+    "contract, plus a regression test for an empty input string.\n\n"
+    "Happy to open that PR if this is the direction maintainers want; if empty "
+    "input is meant to stay strict, the missing piece is the expected error shape.\n"
+)
+
+
+def _actual_repro_evidence(issue: Issue, investigation: IssueInvestigation | None) -> bool:
+    text = f"{issue.reproduction_log or ''}\n"
+    if investigation and isinstance(investigation.structured, dict):
+        evidence = investigation.structured.get("evidence") or {}
+        for attempt in evidence.get("command_attempts") or []:
+            command = str(attempt.get("command") or "")
+            stdout = str(attempt.get("stdout") or "")
+            stderr = str(attempt.get("stderr") or "")
+            if command and command != "git rev-parse --short HEAD" and (stdout or stderr):
+                text += f"\ncommand_attempt {command} {stdout} {stderr}"
+    return bool(_CLEAR_REPRO_SIGNAL_RE.search(text))
+
+
+def _select_first_contact_style(issue: Issue, investigation: IssueInvestigation | None = None) -> str:
+    """Pick a small style variant so comments stay natural across batches."""
+    payload = investigation.structured if investigation and isinstance(investigation.structured, dict) else {}
+    evidence = payload.get("evidence") or {}
+    comments = payload.get("comments") or {}
+    candidate_files = evidence.get("candidate_files") or []
+    file_refs = evidence.get("file_refs") or []
+
+    styles: list[str] = []
+    if _actual_repro_evidence(issue, investigation):
+        styles.append("repro_detail")
+    if candidate_files or file_refs or (issue.repro_checks or {}).get("file_hint"):
+        styles.append("code_path")
+        styles.append("fix_direction")
+    if comments.get("total_comments", 0):
+        styles.append("thread_context")
+    if not candidate_files or float(evidence.get("strength_score") or 0) < 0.45:
+        styles.append("one_gap_question")
+    if not styles:
+        styles = ["code_path", "one_gap_question", "fix_direction"]
+
+    return styles[int(issue.github_number or issue.id or 0) % len(styles)]
+
+
+def _build_first_contact_prompt(issue: Issue, investigation: IssueInvestigation | None = None) -> str:
     body = (issue.body or "").strip()
     if len(body) > 1600:
         body = body[:1600] + " […truncated]"
@@ -157,7 +271,21 @@ def _build_first_contact_prompt(issue: Issue) -> str:
         parts += ["", "Reproduction log (what we observed locally):", repro]
     if issue.reproducibility_confidence is not None:
         parts += ["", f"Reproduction confidence: {float(issue.reproducibility_confidence):.2f}"]
-    parts += ["", "Write the first-contact comment per the system rules. Plain markdown. End your response."]
+    if investigation and investigation.markdown_summary:
+        summary = investigation.markdown_summary[:2500]
+        parts += [
+            "",
+            "Issue investigation summary. Use this as evidence context; do not contradict it:",
+            summary,
+        ]
+    style_name = _select_first_contact_style(issue, investigation)
+    parts += [
+        "",
+        f"Comment style to use: {style_name}",
+        _FIRST_CONTACT_STYLE_GUIDES[style_name],
+        "",
+        "Write the first-contact comment per the system rules. Plain markdown. End your response.",
+    ]
     return "\n".join(parts)
 
 
@@ -186,7 +314,17 @@ def run_first_contact(repo_id: int, issue_id: int, run_id: int) -> bool:
         if not repo:
             return False
 
-        user_prompt = _build_first_contact_prompt(issue)
+        investigation = (
+            db.query(IssueInvestigation)
+            .filter(IssueInvestigation.issue_id == issue.id)
+            .order_by(IssueInvestigation.created_at.desc())
+            .first()
+        )
+        if not investigation or investigation.decision != "comment":
+            emit_log(run_id, "warn", "skipping first-contact comment: no comment decision", stage="first_comment")
+            return False
+
+        user_prompt = _build_first_contact_prompt(issue, investigation)
         text: str | None = None
         for attempt in range(2):
             candidate = openai_client.chat(
