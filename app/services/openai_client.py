@@ -1,8 +1,8 @@
-"""Direct OpenAI Chat API wrapper.
+"""Switchable text-generation wrapper.
 
-Used for the text-generation tasks where invoking the Codex CLI subprocess is
-overkill: no-brainer LLM judgment, issue-comment drafting, PR title/body
-drafting. Code-edit tasks (plan + patch) keep going through ``CodexRunner``.
+Used for no-brainer LLM judgment, issue-comment drafting, PR title/body
+drafting, and discussion replies. ``AI_TEXT_PROVIDER=codex`` uses the
+authenticated Codex CLI; ``AI_TEXT_PROVIDER=openai`` uses the OpenAI API.
 
 The wrapper is deliberately small: one method, ``chat(...)``, returns the raw
 assistant text or ``None`` on failure. Callers do their own validation and
@@ -11,9 +11,13 @@ fall back to deterministic templates / heuristics when ``None`` is returned.
 
 from __future__ import annotations
 
+import subprocess
+import tempfile
+from pathlib import Path
 from typing import Any
 
 from app.config import settings
+from app.services.codex_runner import CodexInvocation, CodexRunner
 from app.utils.logging import get_logger
 
 _log = get_logger(__name__)
@@ -57,6 +61,16 @@ def chat(
     Returns ``None`` if the call failed for any reason — callers should fall
     back to a deterministic path.
     """
+    provider = (settings.ai_text_provider or "openai").strip().lower()
+    if provider == "codex":
+        return _chat_with_codex(
+            system=system,
+            user=user,
+            max_tokens=max_tokens,
+            temperature=temperature,
+            stub=stub,
+        )
+
     client = _get_client()
     if client is None:
         _log.warning("openai client unavailable (no key or sdk import failed)")
@@ -81,9 +95,72 @@ def chat(
         return None
 
 
+def _chat_with_codex(
+    *,
+    system: str,
+    user: str,
+    max_tokens: int,
+    temperature: float,
+    stub: str | None,
+) -> str | None:
+    """Generate a single text response through the authenticated Codex CLI."""
+    _ = (max_tokens, temperature, stub)
+    with tempfile.TemporaryDirectory(prefix="mergepath-codex-text-") as tmp:
+        cwd = Path(tmp)
+        try:
+            subprocess.run(["git", "init", "-q"], cwd=cwd, check=True, capture_output=True)
+            subprocess.run(
+                ["git", "config", "user.email", "mergepath@local"],
+                cwd=cwd,
+                check=True,
+                capture_output=True,
+            )
+            subprocess.run(
+                ["git", "config", "user.name", "Mergepath"],
+                cwd=cwd,
+                check=True,
+                capture_output=True,
+            )
+            (cwd / "README.md").write_text("# text generation task\n", encoding="utf-8")
+            subprocess.run(["git", "add", "-A"], cwd=cwd, check=True, capture_output=True)
+            subprocess.run(["git", "commit", "-q", "-m", "init"], cwd=cwd, check=True, capture_output=True)
+        except Exception as exc:
+            _log.warning("codex text temp repo init failed: %s", exc)
+            return None
+
+        prompt = (
+            "You are completing a single text-generation task for Mergepath.\n"
+            "Follow the system instructions exactly and write only the final answer "
+            "to `response.txt`.\n\n"
+            "## System instructions\n"
+            f"{system}\n\n"
+            "## User prompt\n"
+            f"{user}\n\n"
+            "Do not include a preamble, explanation, code fence, or sign-off in `response.txt`."
+        )
+        res = CodexRunner().invoke(
+            CodexInvocation(
+                cwd=str(cwd),
+                prompt=prompt,
+                files_in_scope=["response.txt"],
+                max_loc=0,
+                timeout_seconds=settings.codex_text_timeout,
+                output_target="response.txt",
+            )
+        )
+        if not res.success:
+            _log.warning("codex text generation failed: %s", res.error)
+            return None
+        if not res.output_text:
+            _log.warning("codex text generation produced no response.txt")
+            return None
+        return res.output_text.strip()
+
+
 def health_check() -> dict[str, Any]:
     """Lightweight reporting helper used by /settings."""
     return {
+        "ai_text_provider": settings.ai_text_provider,
         "openai_key_set": bool(settings.openai_api_key),
         "codex_key_set": bool(settings.codex_api_key),
         "openai_model": settings.openai_model,

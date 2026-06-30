@@ -40,8 +40,10 @@ class Settings(BaseSettings):
     # OpenAI / Codex.
     openai_api_key: str | None = Field(default=None, repr=False)
     codex_api_key: str | None = Field(default=None, repr=False)
+    ai_text_provider: str = "codex"  # codex | openai
     openai_model: str = "gpt-4o-mini"
     codex_binary: str = "codex"
+    codex_text_timeout: int = 240
     codex_default_timeout: int = 600
     codex_max_loc_default: int = 200
 

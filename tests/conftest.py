@@ -11,8 +11,8 @@ from __future__ import annotations
 import os
 import shutil
 import tempfile
+from collections.abc import Iterator
 from pathlib import Path
-from typing import Iterator
 
 import pytest
 
@@ -28,6 +28,7 @@ def pytest_configure(config) -> None:
     os.environ["WORKDIR"] = str(_TMP_ROOT / "workspace")
     os.environ["OPENAI_API_KEY"] = ""
     os.environ["CODEX_API_KEY"] = ""
+    os.environ["AI_TEXT_PROVIDER"] = "openai"
     os.environ["GITHUB_TOKEN"] = ""
     os.environ["ENCRYPTION_KEY"] = ""
 
@@ -92,5 +93,6 @@ def db(tmp_env):
 @pytest.fixture()
 def client(tmp_env):
     from fastapi.testclient import TestClient
+
     from app.main import app
     return TestClient(app)
