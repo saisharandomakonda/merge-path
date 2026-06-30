@@ -10,15 +10,16 @@
 Orchestrator builds prompt by injecting the fix plan from the previous stage. Invokes:
 
 ```
-codex exec \
-  --cwd <repo_clone_dir> \
-  --prompt-file <prompt.md> \
-  --non-interactive \
-  --max-loc <MAX_LOC> \
-  --scope <file1> --scope <file2> ...
+codex \
+  -a never \
+  -s workspace-write \
+  exec \
+  --cd <repo_clone_dir>
 ```
 
-Diff is captured by the wrapper via `git diff` after Codex returns.
+The filled prompt is passed on stdin. Scope and LOC budget are injected into
+the prompt and verified after Codex returns; diff is captured by the wrapper
+via `git diff`.
 
 ## Prompt template
 

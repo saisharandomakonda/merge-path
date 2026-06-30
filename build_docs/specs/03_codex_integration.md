@@ -54,35 +54,32 @@ class CodexRunner:
 
 ### Invocation pattern
 
-The runner does NOT invoke `codex` interactively. It uses non-interactive mode:
+The runner does NOT invoke `codex` interactively. It uses `codex exec` with
+approval disabled and the prompt passed on stdin:
 
 ```python
-import subprocess, tempfile, os
+import subprocess, os
 
 def invoke(self, inv: CodexInvocation) -> CodexResult:
-    # 1. write prompt to temp file
-    with tempfile.NamedTemporaryFile(mode="w", suffix=".md", delete=False) as f:
-        f.write(inv.prompt)
-        prompt_path = f.name
-
-    # 2. snapshot git state before
+    # 1. snapshot git state before
     pre_sha = self._git_rev(inv.cwd)
 
-    # 3. run codex CLI
+    # 2. run codex CLI
     cmd = [
-        self.binary, "exec",
-        "--cwd", inv.cwd,
-        "--prompt-file", prompt_path,
-        "--non-interactive",
-        "--max-loc", str(inv.max_loc),
-        # whitelist files codex may modify
-        *[arg for f in inv.files_in_scope for arg in ("--scope", f)],
+        self.binary,
+        "-a", "never",
+        "-s", "workspace-write",
+        "exec",
+        "--cd", inv.cwd,
+        "--color", "never",
+        "--ephemeral",
     ]
 
     try:
         proc = subprocess.run(
             cmd,
             cwd=inv.cwd,
+            input=prompt_with_runner_constraints(inv),
             capture_output=True,
             text=True,
             timeout=inv.timeout_seconds,
@@ -91,7 +88,7 @@ def invoke(self, inv: CodexInvocation) -> CodexResult:
     except subprocess.TimeoutExpired:
         return CodexResult(success=False, error="codex_timeout", ...)
 
-    # 4. capture diff via git
+    # 3. capture diff via git
     diff_text = self._git_diff(inv.cwd, pre_sha)
     files = self._parse_modified_files(diff_text)
 
@@ -109,7 +106,13 @@ def invoke(self, inv: CodexInvocation) -> CodexResult:
     )
 ```
 
-> **Note:** The actual flag set depends on the Codex CLI version installed. The runner abstracts it. If specific flags differ, only `_build_command()` changes — the rest is stable.
+> **Note:** The actual flag set depends on the Codex CLI version installed.
+> The runner abstracts that command shape so pipeline stages do not need to
+> know individual CLI flags.
+
+> Current CLI builds do not expose the old `--prompt-file`, `--scope`, or
+> `--max-loc` flags, so file scope and LOC budget are injected as hard prompt
+> constraints and verified after the run.
 
 ## Two Codex tasks
 

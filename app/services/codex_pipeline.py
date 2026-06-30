@@ -20,8 +20,8 @@ from app.db.models import (
     NoBrainerOpportunity,
     Patch,
     Repository,
-    RepositoryPRPatterns,
     RepositoryProfile,
+    RepositoryPRPatterns,
     RepositoryScan,
 )
 from app.db.session import session_scope
@@ -33,6 +33,12 @@ def _ensure_workdir(repo_id: int) -> Path:
     p = settings.repos_dir / str(repo_id)
     p.mkdir(parents=True, exist_ok=True)
     return p
+
+
+def _ensure_repo_workdir(repo: Repository) -> Path:
+    from app.services.git_ops import ensure_clone
+
+    return ensure_clone(repo)
 
 
 def _fill(template: str, mapping: dict[str, Any]) -> str:
@@ -95,7 +101,7 @@ def plan(repo_id: int, issue_id: int, run_id: int) -> None:
             },
         )
 
-        cwd = _ensure_workdir(repo_id)
+        cwd = _ensure_repo_workdir(repo)
         runner = CodexRunner()
         res = runner.invoke(
             CodexInvocation(
@@ -176,7 +182,7 @@ def patch(repo_id: int, issue_id: int, run_id: int) -> None:
             },
         )
 
-        cwd = _ensure_workdir(repo_id)
+        cwd = _ensure_repo_workdir(repo)
         runner = CodexRunner()
         attempt = 1
         last_res = None
@@ -232,7 +238,15 @@ def patch(repo_id: int, issue_id: int, run_id: int) -> None:
 def prepare_no_brainer(repo_id: int, nb_id: int, run_id: int) -> None:
     """Stage that does any pre-codex setup. For v1 we just log."""
     emit_log(run_id, "info", "preparing no-brainer fix workdir", stage="prepare")
-    _ensure_workdir(repo_id)
+    db = session_scope()
+    try:
+        repo = db.query(Repository).filter(Repository.id == repo_id).first()
+        if repo:
+            _ensure_repo_workdir(repo)
+        else:
+            _ensure_workdir(repo_id)
+    finally:
+        db.close()
 
 
 def patch_no_brainer(repo_id: int, nb_id: int, run_id: int) -> None:
@@ -241,7 +255,10 @@ def patch_no_brainer(repo_id: int, nb_id: int, run_id: int) -> None:
         nb = db.query(NoBrainerOpportunity).filter(NoBrainerOpportunity.id == nb_id).first()
         if not nb:
             return
-        cwd = _ensure_workdir(repo_id)
+        repo = db.query(Repository).filter(Repository.id == repo_id).first()
+        if not repo:
+            return
+        cwd = _ensure_repo_workdir(repo)
         runner = CodexRunner()
         prompt = (
             "Apply the following documentation improvement to README.md.\n"

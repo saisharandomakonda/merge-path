@@ -38,9 +38,13 @@ def test_invoke_runs_codex_subprocess_and_captures_diff(tmp_env, tmp_path, monke
     cwd = tmp_path / "repo"
     _init_repo(cwd)
     real_run = codex_runner.subprocess.run
+    seen: dict[str, object] = {}
 
     def run(args, **kwargs):
         if args and args[0] == "codex":
+            seen["args"] = args
+            seen["input"] = kwargs.get("input")
+            seen["env"] = kwargs.get("env")
             (cwd / "README.md").write_text("# demo\n\nchanged by codex\n", encoding="utf-8")
             (cwd / "fix_plan.json").write_text(
                 '{"root_cause":"missing guard","target_files":["README.md"]}',
@@ -65,4 +69,12 @@ def test_invoke_runs_codex_subprocess_and_captures_diff(tmp_env, tmp_path, monke
     assert res.success
     assert res.diff is not None
     assert res.files_modified == ["README.md"]
+    assert res.files_added == ["fix_plan.json"]
     assert res.output_text and "missing guard" in res.output_text
+    args = seen["args"]
+    assert args[1:5] == ["-a", "never", "-s", "workspace-write"]
+    assert "--cd" in args
+    assert "--prompt-file" not in args
+    assert "--non-interactive" not in args
+    assert "--scope" not in args
+    assert "Write the requested structured output to `fix_plan.json`." in seen["input"]

@@ -10,10 +10,11 @@
 The orchestrator writes this prompt (with placeholders filled) to a temp file and invokes:
 
 ```
-codex exec --cwd <repo_clone_dir> --prompt-file <prompt.md> --non-interactive
+codex -a never -s workspace-write exec --cd <repo_clone_dir>
 ```
 
-After Codex finishes, the orchestrator reads `fix_plan.json` and parses it into the `fix_plans` table.
+The filled prompt is passed on stdin. After Codex finishes, the orchestrator
+reads `fix_plan.json` and parses it into the `fix_plans` table.
 
 ## Prompt template
 

@@ -12,7 +12,6 @@ from __future__ import annotations
 import os
 import shutil
 import subprocess
-import tempfile
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -56,6 +55,9 @@ def _git(cwd: str, *args: str) -> tuple[int, str, str]:
 
 
 def _safe_diff(cwd: str) -> str:
+    # Include new files in the diff without staging their contents. This lets
+    # downstream guardrails see tests/files Codex created from scratch.
+    _git(cwd, "add", "-N", ".")
     rc, out, _ = _git(cwd, "diff", "HEAD")
     return out if rc == 0 else ""
 
@@ -86,17 +88,36 @@ def _parse_diff_files(diff: str) -> tuple[list[str], list[str], list[str]]:
     return modified, added, deleted
 
 
+def _prompt_with_runner_constraints(inv: CodexInvocation) -> str:
+    constraints = [
+        "## Mergepath runner constraints",
+        "You are running through `codex exec` in non-interactive automation.",
+    ]
+    if inv.output_target:
+        constraints.append(f"Write the requested structured output to `{inv.output_target}`.")
+    if inv.files_in_scope:
+        allowed = "\n".join(f"- `{path}`" for path in inv.files_in_scope)
+        constraints.append(f"Modify only these files unless a test file is explicitly required:\n{allowed}")
+    elif inv.output_target:
+        constraints.append(f"Do not modify source files; only write `{inv.output_target}`.")
+    if inv.max_loc:
+        constraints.append(f"Keep the diff under {inv.max_loc} added+removed lines.")
+    constraints.append("Do not ask for approval. Finish by saving files and ending the turn.")
+    return f"{inv.prompt.rstrip()}\n\n" + "\n".join(constraints) + "\n"
+
+
 class CodexRunner:
     def __init__(self, *, binary: str | None = None, default_timeout: int | None = None) -> None:
         self.binary = binary or settings.codex_binary
         self.default_timeout = default_timeout or settings.codex_default_timeout
 
     def health_check(self) -> bool:
-        if shutil.which(self.binary) is None:
+        binary = shutil.which(self.binary)
+        if binary is None:
             return False
         try:
             proc = subprocess.run(
-                [self.binary, "--version"], capture_output=True, text=True, timeout=5
+                [binary, "--version"], capture_output=True, text=True, timeout=5
             )
             return proc.returncode == 0
         except Exception:
@@ -106,7 +127,8 @@ class CodexRunner:
         return self._invoke_real(inv)
 
     def _invoke_real(self, inv: CodexInvocation) -> CodexResult:
-        if shutil.which(self.binary) is None:
+        binary = shutil.which(self.binary)
+        if binary is None:
             return CodexResult(
                 success=False,
                 error="codex_not_installed",
@@ -114,40 +136,36 @@ class CodexRunner:
                 raw_stderr=f"{self.binary} not found on PATH",
             )
 
-        with tempfile.NamedTemporaryFile("w", suffix=".md", delete=False) as f:
-            f.write(inv.prompt)
-            prompt_path = f.name
-
         cmd = [
-            self.binary,
+            binary,
+            "-a",
+            "never",
+            "-s",
+            "workspace-write",
             "exec",
-            "--cwd",
+            "--cd",
             inv.cwd,
-            "--prompt-file",
-            prompt_path,
-            "--non-interactive",
+            "--color",
+            "never",
+            "--ephemeral",
         ]
-        for fp in inv.files_in_scope:
-            cmd.extend(["--scope", fp])
-        if inv.max_loc:
-            cmd.extend(["--max-loc", str(inv.max_loc)])
 
-        # Build a clean env that always carries the API keys + PATH for the
-        # subprocess. We start from os.environ (so PATH, HOME, etc. survive)
-        # and then explicitly set the OpenAI/Codex keys from settings. This
-        # way the user only needs to populate `.env`; nothing has to be
-        # exported in their shell.
+        # Start from os.environ so PATH, HOME, and CODEX_HOME survive. When no
+        # explicit Codex API key is configured, remove API-key env vars for the
+        # subprocess so the CLI can use its stored ChatGPT/Codex login instead
+        # of accidentally billing the OpenAI API key from `.env`.
         env = {**os.environ, "CODEX_NONINTERACTIVE": "1"}
-        if settings.openai_api_key:
-            env["OPENAI_API_KEY"] = settings.openai_api_key
-        codex_key = settings.effective_codex_api_key
-        if codex_key:
-            env["CODEX_API_KEY"] = codex_key
+        if settings.codex_api_key:
+            env["CODEX_API_KEY"] = settings.codex_api_key
+        else:
+            env.pop("CODEX_API_KEY", None)
+            env.pop("OPENAI_API_KEY", None)
         start = time.time()
         try:
             proc = subprocess.run(
                 cmd,
                 cwd=inv.cwd,
+                input=_prompt_with_runner_constraints(inv),
                 capture_output=True,
                 text=True,
                 timeout=inv.timeout_seconds or self.default_timeout,
@@ -162,11 +180,6 @@ class CodexRunner:
             )
         except Exception as exc:  # pragma: no cover
             return CodexResult(success=False, error=f"codex_exception:{exc}", exit_code=1)
-        finally:
-            try:
-                os.unlink(prompt_path)
-            except Exception:
-                pass
 
         diff = _safe_diff(inv.cwd)
         modified, added, deleted = _parse_diff_files(diff)
