@@ -32,6 +32,12 @@ def pytest_configure(config) -> None:
     os.environ["AI_TEXT_PROVIDER"] = "openai"
     os.environ["GITHUB_TOKEN"] = ""
     os.environ["ENCRYPTION_KEY"] = ""
+    os.environ["ENGAGEMENT_RESPONSE_DAYS"] = "10"
+    os.environ["ENGAGEMENT_NUDGE_DAYS"] = "5"
+    os.environ["AUTO_ENGAGE_AFTER_ONBOARDING"] = "true"
+    os.environ["MAX_OUTSTANDING_COMMENTS_PER_REPO"] = "2"
+    os.environ["MAX_OUTSTANDING_COMMENTS_GLOBAL"] = "100"
+    os.environ["COMMENT_GLOBAL_MIN_INTERVAL_MINUTES"] = "15"
 
     # Run migrations once at session setup
     from app.seed import ensure_migrations
