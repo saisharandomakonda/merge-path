@@ -26,7 +26,7 @@ def test_get_filters_returns_defaults(client):
     assert body["languages"] == ["python"]
     assert body["min_stars"] == 100
     assert body["max_stars"] == 5000
-    assert body["active_cap"] == 15
+    assert body["active_cap"] == 50
 
 
 def test_put_filters_updates_partial(client):
@@ -58,7 +58,7 @@ def test_refresh_writes_to_pool(client):
         "app.services.repo_discovery.GitHubClient.search_repositories",
         return_value={"total_count": 2, "items": items},
     ):
-        r = client.post("/api/v1/discovery/refresh")
+        r = client.post("/api/v1/discovery/refresh?promote=false")
     assert r.status_code == 200, r.text
     body = r.json()
     assert body["fetched"] == 2
@@ -72,7 +72,7 @@ def test_pool_lists_and_sorts(client):
         "app.services.repo_discovery.GitHubClient.search_repositories",
         return_value={"total_count": 2, "items": items},
     ):
-        client.post("/api/v1/discovery/refresh")
+        client.post("/api/v1/discovery/refresh?promote=false")
 
     r = client.get("/api/v1/discovery/pool?sort=stars&direction=desc")
     assert r.status_code == 200
@@ -88,7 +88,7 @@ def test_skip_pool_entry(client):
         "app.services.repo_discovery.GitHubClient.search_repositories",
         return_value={"total_count": 1, "items": items},
     ):
-        client.post("/api/v1/discovery/refresh")
+        client.post("/api/v1/discovery/refresh?promote=false")
 
     pool = client.get("/api/v1/discovery/pool").json()["items"]
     assert pool, "expected at least one pool entry"

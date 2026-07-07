@@ -137,6 +137,24 @@ export type DiscoveryRefreshResult = {
   active_count?: number;
 };
 
+export type SettingsOut = {
+  github_pat_set: boolean;
+  github_username?: string | null;
+  git_commit_email?: string | null;
+  git_commit_name?: string | null;
+  buffer_multiplier: number;
+  max_concurrent_runs: number;
+  min_health_score: number;
+  pause_all: boolean;
+  codex_binary: string;
+  codex_healthy: boolean;
+  operating_mode: string;
+  auto_engage_after_onboarding: boolean;
+  max_outstanding_comments_per_repo: number;
+  max_outstanding_comments_global: number;
+  comment_global_min_interval_minutes: number;
+};
+
 export type CommentRow = {
   id: number;
   issue_id: number;

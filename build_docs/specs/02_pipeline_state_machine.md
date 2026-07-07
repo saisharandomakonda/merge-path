@@ -28,6 +28,11 @@ No-brainers (typo/doc fixes) **skip this dance** — a 2-line doc PR is welcome
 anywhere; making someone respond to "can I fix this typo?" is worse. They keep
 their existing direct pipeline.
 
+Engagement kickoff is intentionally round-robin across active repositories. The
+periodic sweep orders repos by oldest/no recent engagement first, queues at most
+one first-contact engagement at a time, and respects the global comment cadence
+interval plus per-repo/global outstanding-comment caps.
+
 ### Issue lifecycle
 
 ```

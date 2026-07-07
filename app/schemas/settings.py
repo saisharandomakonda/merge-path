@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class SettingsOut(BaseModel):
@@ -17,6 +17,10 @@ class SettingsOut(BaseModel):
     codex_binary: str
     codex_healthy: bool
     operating_mode: str = "commenting"
+    auto_engage_after_onboarding: bool
+    max_outstanding_comments_per_repo: int
+    max_outstanding_comments_global: int
+    comment_global_min_interval_minutes: int
 
 
 class SettingsUpdate(BaseModel):
@@ -27,6 +31,10 @@ class SettingsUpdate(BaseModel):
     min_health_score: int | None = None
     pause_all: bool | None = None
     operating_mode: str | None = None
+    auto_engage_after_onboarding: bool | None = None
+    max_outstanding_comments_per_repo: int | None = Field(default=None, ge=1, le=20)
+    max_outstanding_comments_global: int | None = Field(default=None, ge=1, le=500)
+    comment_global_min_interval_minutes: int | None = Field(default=None, ge=1, le=240)
 
 
 class PATSet(BaseModel):

@@ -10,13 +10,31 @@ def test_get_settings_default(client, monkeypatch):
     assert j["github_pat_set"] is False
     assert j["pause_all"] is False
     assert j["codex_healthy"] is True
+    assert j["auto_engage_after_onboarding"] is True
+    assert j["max_outstanding_comments_per_repo"] == 2
+    assert j["max_outstanding_comments_global"] == 100
+    assert j["comment_global_min_interval_minutes"] == 15
 
 
 def test_update_settings(client):
-    r = client.put("/api/v1/settings", json={"buffer_multiplier": 3.0, "pause_all": True})
+    r = client.put(
+        "/api/v1/settings",
+        json={
+            "buffer_multiplier": 3.0,
+            "pause_all": True,
+            "auto_engage_after_onboarding": False,
+            "max_outstanding_comments_per_repo": 3,
+            "max_outstanding_comments_global": 120,
+            "comment_global_min_interval_minutes": 20,
+        },
+    )
     j = r.json()
     assert j["buffer_multiplier"] == 3.0
     assert j["pause_all"] is True
+    assert j["auto_engage_after_onboarding"] is False
+    assert j["max_outstanding_comments_per_repo"] == 3
+    assert j["max_outstanding_comments_global"] == 120
+    assert j["comment_global_min_interval_minutes"] == 20
 
 
 def test_save_pat_ok(client, monkeypatch):

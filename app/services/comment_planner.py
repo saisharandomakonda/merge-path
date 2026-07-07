@@ -91,7 +91,9 @@ def validate_comment(text: str) -> tuple[bool, str | None]:
             return False, f"banned:{ph.strip()}"
     if text.count("?") > 2:
         return False, "too_many_questions"
-    if not _FILE_REF_RE.search(text) and not _TECH_REF_RE.search(text) and not _GROUNDING_RE.search(text):
+    if not _FILE_REF_RE.search(text):
+        return False, "no_file_function_ref"
+    if not _TECH_REF_RE.search(text) and not _GROUNDING_RE.search(text):
         return False, "no_grounding"
     return True, None
 

@@ -3,16 +3,20 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, putJson } from "@/lib/api";
-import type { DiscoveryFilters } from "@/lib/types";
+import type { DiscoveryFilters, SettingsOut } from "@/lib/types";
 
 const ALL_LANGS = ["python", "javascript", "typescript", "go", "rust"] as const;
 
 export default function SettingsPage() {
   const qc = useQueryClient();
-  const q = useQuery({ queryKey: ["settings"], queryFn: () => api<any>("/settings") });
+  const q = useQuery({ queryKey: ["settings"], queryFn: () => api<SettingsOut>("/settings") });
   const [pat, setPat] = useState("");
   const [bm, setBm] = useState("");
   const [pauseAll, setPauseAll] = useState<boolean | null>(null);
+  const [autoEngage, setAutoEngage] = useState<boolean | null>(null);
+  const [perRepoCap, setPerRepoCap] = useState("");
+  const [globalCap, setGlobalCap] = useState("");
+  const [commentInterval, setCommentInterval] = useState("");
 
   const savePat = useMutation({
     mutationFn: () => putJson("/settings/pat", { github_pat: pat }),
@@ -26,12 +30,17 @@ export default function SettingsPage() {
       const body: any = {};
       if (bm) body.buffer_multiplier = Number(bm);
       if (pauseAll !== null) body.pause_all = pauseAll;
+      if (autoEngage !== null) body.auto_engage_after_onboarding = autoEngage;
+      if (perRepoCap) body.max_outstanding_comments_per_repo = Number(perRepoCap);
+      if (globalCap) body.max_outstanding_comments_global = Number(globalCap);
+      if (commentInterval) body.comment_global_min_interval_minutes = Number(commentInterval);
       return putJson("/settings", body);
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ["settings"] }),
   });
 
   if (q.isLoading) return <p>Loading…</p>;
+  if (!q.data) return <p>Failed to load settings.</p>;
   const s = q.data;
 
   return (
@@ -65,6 +74,58 @@ export default function SettingsPage() {
           Pause all
         </label>
         <button className="btn mt-3" onClick={() => saveSettings.mutate()}>Save</button>
+      </div>
+
+      <div className="card">
+        <h3 className="font-serif text-lg mb-3">Comment cadence</h3>
+        <label className="text-sm flex items-center gap-2 mb-3">
+          <input
+            type="checkbox"
+            checked={autoEngage ?? s.auto_engage_after_onboarding}
+            onChange={(e) => setAutoEngage(e.target.checked)}
+          />
+          Auto-engage after onboarding
+        </label>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <label className="text-xs uppercase tracking-wide text-gray-600">Per repo outstanding</label>
+            <input
+              type="number"
+              className="input"
+              placeholder={String(s.max_outstanding_comments_per_repo)}
+              value={perRepoCap}
+              onChange={(e) => setPerRepoCap(e.target.value)}
+            />
+          </div>
+          <div>
+            <label className="text-xs uppercase tracking-wide text-gray-600">Global outstanding</label>
+            <input
+              type="number"
+              className="input"
+              placeholder={String(s.max_outstanding_comments_global)}
+              value={globalCap}
+              onChange={(e) => setGlobalCap(e.target.value)}
+            />
+          </div>
+          <div>
+            <label className="text-xs uppercase tracking-wide text-gray-600">Global interval min</label>
+            <input
+              type="number"
+              className="input"
+              placeholder={String(s.comment_global_min_interval_minutes)}
+              value={commentInterval}
+              onChange={(e) => setCommentInterval(e.target.value)}
+            />
+          </div>
+        </div>
+        <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm mt-3">
+          <span>Per repo: <strong>{s.max_outstanding_comments_per_repo}</strong></span>
+          <span>Global: <strong>{s.max_outstanding_comments_global}</strong></span>
+          <span>Interval: <strong>{s.comment_global_min_interval_minutes}m</strong></span>
+        </div>
+        <button className="btn mt-3" onClick={() => saveSettings.mutate()} disabled={saveSettings.isPending}>
+          {saveSettings.isPending ? "Saving..." : "Save cadence"}
+        </button>
       </div>
 
       <div className="card">

@@ -23,6 +23,7 @@ from app.db.session import session_scope
 from app.pipeline.queue import enqueue_run
 from app.services import issue_preflight
 from app.services.github_client import GitHubClient, GitHubError
+from app.services.runtime_settings import get_runtime_setting
 from app.utils.logging import get_logger
 
 _log = get_logger(__name__)
@@ -253,23 +254,115 @@ def _outstanding_count(db, *, repo_id: int | None = None) -> int:
     return commented + in_flight
 
 
-def kickoff_for_repo(repo_id: int, run_id: int | None = None) -> int:
-    """Queue engagement (first-contact) runs for eligible `detected` issues,
-    respecting per-repo and global outstanding-comment caps. Returns how many
-    were queued. No-op unless `settings.auto_engage_after_onboarding`."""
-    if not settings.auto_engage_after_onboarding:
+def _runtime_bool(db, key: str, default: bool) -> bool:
+    return bool(get_runtime_setting(db, key, default))
+
+
+def _runtime_int(db, key: str, default: int) -> int:
+    try:
+        return max(0, int(get_runtime_setting(db, key, default)))
+    except (TypeError, ValueError):
+        return default
+
+
+def _last_engagement_action_at(db, *, repo_id: int | None = None) -> datetime | None:
+    """Most recent first-contact post or queued/running engagement run."""
+    comment_q = (
+        db.query(IssueComment)
+        .join(Issue, Issue.id == IssueComment.issue_id)
+        .filter(IssueComment.kind == "first_contact", IssueComment.status == "posted")
+    )
+    if repo_id is not None:
+        comment_q = comment_q.filter(Issue.repo_id == repo_id)
+    comment_moments = [
+        dt
+        for comment in comment_q.all()
+        for dt in (_aware(comment.posted_at) or _aware(comment.created_at),)
+        if dt is not None
+    ]
+
+    run_q = db.query(PipelineRun).filter(
+        PipelineRun.kind == "engagement",
+        PipelineRun.status.in_(("pending", "running", "paused")),
+    )
+    if repo_id is not None:
+        run_q = run_q.filter(PipelineRun.repo_id == repo_id)
+    run_moments = [
+        dt
+        for run in run_q.all()
+        for dt in (_aware(run.created_at) or _aware(run.started_at),)
+        if dt is not None
+    ]
+
+    candidates = comment_moments + run_moments
+    return max(candidates) if candidates else None
+
+
+def _global_cadence_wait_seconds(db) -> int:
+    interval_minutes = _runtime_int(
+        db,
+        "comment_global_min_interval_minutes",
+        settings.comment_global_min_interval_minutes,
+    )
+    if interval_minutes <= 0:
         return 0
+    last = _last_engagement_action_at(db)
+    if last is None:
+        return 0
+    remaining = timedelta(minutes=interval_minutes) - (_utcnow() - last)
+    return max(0, int(remaining.total_seconds()))
+
+
+def _round_robin_repo_ids(db) -> list[int]:
+    repos = db.query(Repository).filter(Repository.paused.is_(False)).all()
+    ranked = [
+        (
+            _last_engagement_action_at(db, repo_id=repo.id) or datetime.min.replace(tzinfo=UTC),
+            repo.id,
+        )
+        for repo in repos
+    ]
+    ranked.sort(key=lambda item: (item[0], item[1]))
+    return [repo_id for _, repo_id in ranked]
+
+
+def kickoff_for_repo(repo_id: int, run_id: int | None = None, *, max_to_queue: int = 1) -> int:
+    """Queue engagement (first-contact) runs for eligible `detected` issues,
+    respecting round-robin cadence plus per-repo/global outstanding caps.
+    Returns how many were queued."""
     db = session_scope()
     try:
+        if max_to_queue <= 0:
+            return 0
+        if not _runtime_bool(db, "auto_engage_after_onboarding", settings.auto_engage_after_onboarding):
+            return 0
+        wait_seconds = _global_cadence_wait_seconds(db)
+        if wait_seconds > 0:
+            if run_id is not None:
+                from app.log_bus import emit_log
+
+                emit_log(
+                    run_id,
+                    "info",
+                    f"engagement cadence active; next queue in ~{wait_seconds}s",
+                    stage="kickoff_engagement",
+                )
+            return 0
         repo = db.query(Repository).filter(Repository.id == repo_id).first()
         if not repo or repo.paused:
             return 0
-        per_repo_budget = settings.max_outstanding_comments_per_repo - _outstanding_count(db, repo_id=repo_id)
-        global_budget = settings.max_outstanding_comments_global - _outstanding_count(db)
-        budget = max(0, min(per_repo_budget, global_budget))
+        per_repo_cap = _runtime_int(
+            db, "max_outstanding_comments_per_repo", settings.max_outstanding_comments_per_repo
+        )
+        global_cap = _runtime_int(
+            db, "max_outstanding_comments_global", settings.max_outstanding_comments_global
+        )
+        per_repo_budget = per_repo_cap - _outstanding_count(db, repo_id=repo_id)
+        global_budget = global_cap - _outstanding_count(db)
+        budget = max(0, min(per_repo_budget, global_budget, max_to_queue))
         if budget <= 0:
             return 0
-        fetch_limit = max(budget * 3, budget)
+        fetch_limit = max(budget * 10, 10)
         candidates = (
             db.query(Issue)
             .filter(
@@ -324,31 +417,41 @@ def kickoff_for_repo(repo_id: int, run_id: int | None = None) -> int:
 
 def kickoff_engagement_for_all_repos_sync() -> dict[str, int]:
     """Periodic auto-engage: scan every alive, unpaused repo and queue
-    engagement runs for the top eligible `detected` issues. Caps + the
-    LLM engageability gate are the only brakes.
+    at most one engagement run, choosing the repo with the oldest/no recent
+    engagement first. Caps, cadence, preflight, and the LLM engageability gate
+    are the brakes.
 
     No-op unless `settings.auto_engage_after_onboarding`. Designed to run as
     an ARQ cron so already-onboarded repos pick up new issues over time —
     `kickoff_engagement` (the onboarding stage) only fires once per onboarding.
     """
-    if not settings.auto_engage_after_onboarding:
-        return {"checked": 0, "queued": 0, "skipped_repos": 0}
-
     db = session_scope()
     try:
-        repos = (
-            db.query(Repository)
-            .filter(Repository.paused.is_(False))
-            .all()
-        )
-        if not repos:
+        if not _runtime_bool(db, "auto_engage_after_onboarding", settings.auto_engage_after_onboarding):
             return {"checked": 0, "queued": 0, "skipped_repos": 0}
 
+        repo_ids = _round_robin_repo_ids(db)
+        if not repo_ids:
+            return {"checked": 0, "queued": 0, "skipped_repos": 0}
+
+        wait_seconds = _global_cadence_wait_seconds(db)
+        if wait_seconds > 0:
+            _log.info("auto_kickoff_engagement: cadence wait %ss", wait_seconds)
+            return {
+                "checked": 0,
+                "queued": 0,
+                "skipped_repos": len(repo_ids),
+                "cadence_wait_seconds": wait_seconds,
+            }
+
         # Global budget cuts the loop short.
-        global_budget = settings.max_outstanding_comments_global - _outstanding_count(db)
+        global_cap = _runtime_int(
+            db, "max_outstanding_comments_global", settings.max_outstanding_comments_global
+        )
+        global_budget = global_cap - _outstanding_count(db)
         if global_budget <= 0:
             _log.info("auto_kickoff_engagement: global cap hit; skipping all")
-            return {"checked": 0, "queued": 0, "skipped_repos": len(repos), "global_cap_hit": True}
+            return {"checked": 0, "queued": 0, "skipped_repos": len(repo_ids), "global_cap_hit": True}
 
         counts = {"checked": 0, "queued": 0, "skipped_repos": 0}
     finally:
@@ -357,18 +460,21 @@ def kickoff_engagement_for_all_repos_sync() -> dict[str, int]:
     # Iterate outside the session — kickoff_for_repo opens its own session
     # and we want each repo's budget recomputed freshly (in case earlier repos
     # in the loop pushed us toward the global cap).
-    for repo in repos:
-        if counts["queued"] >= global_budget:
-            counts["skipped_repos"] += 1
+    for idx, repo_id in enumerate(repo_ids):
+        if counts["queued"] >= min(global_budget, 1):
+            counts["skipped_repos"] += len(repo_ids) - idx
             continue
         counts["checked"] += 1
         try:
-            queued = kickoff_for_repo(repo.id)
+            queued = kickoff_for_repo(repo_id, max_to_queue=1)
         except Exception as exc:  # pragma: no cover -- defensive
-            _log.warning("auto_kickoff_engagement: repo %s failed: %s", repo.id, exc)
+            _log.warning("auto_kickoff_engagement: repo %s failed: %s", repo_id, exc)
             counts["skipped_repos"] += 1
             continue
         counts["queued"] += queued
+        if queued:
+            counts["skipped_repos"] += len(repo_ids) - idx - 1
+            break
     _log.info("auto_kickoff_engagement: %s", counts)
     return counts
 

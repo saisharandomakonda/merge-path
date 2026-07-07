@@ -44,11 +44,11 @@ def test_promote_fills_empty_active_slots(db, tmp_env):
     user = db.query(User).first()
     _seed_pool(db, user.id, count=5)
 
-    # default active_cap = 15; nothing active yet so all 5 should promote
+    # default active_cap = 50; nothing active yet so all 5 should promote
     with patch(
         "app.services.promote_pool.GitHubClient.fork_repo",
         side_effect=lambda full, **_: _fork_response(full),
-    ):
+    ), patch("app.services.promote_pool.enqueue_run", return_value=1):
         result = promote_pool_for_user(db, user)
 
     assert result["promoted"] == 5
@@ -80,7 +80,7 @@ def test_promote_respects_cap(db, tmp_env):
     with patch(
         "app.services.promote_pool.GitHubClient.fork_repo",
         side_effect=lambda full, **_: _fork_response(full),
-    ):
+    ), patch("app.services.promote_pool.enqueue_run", return_value=1):
         result = promote_pool_for_user(db, user)
 
     assert result["promoted"] == 3
@@ -131,7 +131,9 @@ def test_promote_continues_on_fork_failure(db, tmp_env):
             raise GitHubError("forbidden", "rate limited", status=403)
         return _fork_response(full)
 
-    with patch("app.services.promote_pool.GitHubClient.fork_repo", side_effect=_fork):
+    with patch("app.services.promote_pool.GitHubClient.fork_repo", side_effect=_fork), patch(
+        "app.services.promote_pool.enqueue_run", return_value=1
+    ):
         result = promote_pool_for_user(db, user)
 
     assert result["promoted"] == 2
@@ -175,7 +177,7 @@ def test_promote_one_entry_endpoint_path(client):
     with patch(
         "app.services.promote_pool.GitHubClient.fork_repo",
         side_effect=lambda full, **_: _fork_response(full),
-    ):
+    ), patch("app.services.promote_pool.enqueue_run", return_value=1):
         r = client.post(f"/api/v1/discovery/pool/{entry_id}/promote")
     assert r.status_code == 200, r.text
     body = r.json()
@@ -204,7 +206,7 @@ def test_refresh_with_promote_combined(client):
     ), patch(
         "app.services.promote_pool.GitHubClient.fork_repo",
         side_effect=lambda full, **_: _fork_response(full),
-    ):
+    ), patch("app.services.promote_pool.enqueue_run", return_value=1):
         r = client.post("/api/v1/discovery/refresh")
     assert r.status_code == 200, r.text
     body = r.json()

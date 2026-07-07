@@ -235,7 +235,7 @@ def test_kickoff_noop_when_disabled(tmp_env, monkeypatch):
         s.close()
 
 
-def test_kickoff_respects_per_repo_cap(tmp_env, monkeypatch):
+def test_kickoff_defaults_to_one_round_robin_slot(tmp_env, monkeypatch):
     repo_id = _seed_repo_with_detected_issues(n=5)
     from app.config import settings as cfg
     monkeypatch.setattr(cfg, "auto_engage_after_onboarding", True)
@@ -244,6 +244,20 @@ def test_kickoff_respects_per_repo_cap(tmp_env, monkeypatch):
         ep.issue_preflight, "user_logins", return_value={"me"}
     ), patch.object(ep.issue_preflight, "preflight_issue", return_value=PreflightDecision(ok=True)):
         queued = ep.kickoff_for_repo(repo_id)
+    assert queued == 1
+    assert m.call_count == 1
+
+
+def test_kickoff_respects_per_repo_cap_when_batch_requested(tmp_env, monkeypatch):
+    repo_id = _seed_repo_with_detected_issues(n=5)
+    from app.config import settings as cfg
+    monkeypatch.setattr(cfg, "auto_engage_after_onboarding", True)
+    monkeypatch.setattr(cfg, "max_outstanding_comments_per_repo", 2)
+    monkeypatch.setattr(cfg, "comment_global_min_interval_minutes", 0)
+    with patch.object(ep, "enqueue_run", return_value=1) as m, patch.object(
+        ep.issue_preflight, "user_logins", return_value={"me"}
+    ), patch.object(ep.issue_preflight, "preflight_issue", return_value=PreflightDecision(ok=True)):
+        queued = ep.kickoff_for_repo(repo_id, max_to_queue=10)
     assert queued == 2
     assert m.call_count == 2
 
@@ -289,7 +303,7 @@ def test_sweep_noop_when_disabled(tmp_env, monkeypatch):
     assert out["checked"] == 0
 
 
-def test_sweep_iterates_all_active_repos(tmp_env, monkeypatch):
+def test_sweep_queues_one_repo_per_cadence_window(tmp_env, monkeypatch):
     from app.config import settings as cfg
     monkeypatch.setattr(cfg, "auto_engage_after_onboarding", True)
     monkeypatch.setattr(cfg, "max_outstanding_comments_per_repo", 2)
@@ -301,13 +315,14 @@ def test_sweep_iterates_all_active_repos(tmp_env, monkeypatch):
         ep.issue_preflight, "user_logins", return_value={"me"}
     ), patch.object(ep.issue_preflight, "preflight_issue", return_value=PreflightDecision(ok=True)):
         out = ep.kickoff_engagement_for_all_repos_sync()
-    # 3 repos × 2 (per-repo cap) = 6 queued, well under global cap of 12
-    assert out["queued"] == 6
-    assert out["checked"] == 3
-    assert m.call_count == 6
+    # One global queue slot is allowed per cadence window.
+    assert out["queued"] == 1
+    assert out["checked"] == 1
+    assert out["skipped_repos"] == 2
+    assert m.call_count == 1
 
 
-def test_sweep_respects_global_cap(tmp_env, monkeypatch):
+def test_sweep_respects_global_cap_even_with_round_robin(tmp_env, monkeypatch):
     from app.config import settings as cfg
     monkeypatch.setattr(cfg, "auto_engage_after_onboarding", True)
     monkeypatch.setattr(cfg, "max_outstanding_comments_per_repo", 5)
@@ -319,8 +334,8 @@ def test_sweep_respects_global_cap(tmp_env, monkeypatch):
         ep.issue_preflight, "user_logins", return_value={"me"}
     ), patch.object(ep.issue_preflight, "preflight_issue", return_value=PreflightDecision(ok=True)):
         out = ep.kickoff_engagement_for_all_repos_sync()
-    # Global cap is 4 — even though each repo could take 5, total can't exceed 4
-    assert out["queued"] <= 4
+    # Global cap still applies, but round-robin only fills one slot per sweep.
+    assert out["queued"] == 1
 
 
 def test_sweep_skips_paused_repos(tmp_env, monkeypatch):
@@ -341,12 +356,84 @@ def test_sweep_skips_paused_repos(tmp_env, monkeypatch):
         ep.issue_preflight, "user_logins", return_value={"me"}
     ), patch.object(ep.issue_preflight, "preflight_issue", return_value=PreflightDecision(ok=True)):
         out = ep.kickoff_engagement_for_all_repos_sync()
-    # Only repo_b's 2 issues should be queued (per-repo cap)
-    assert out["queued"] == 2
+    # Only the unpaused repo should receive the single queue slot.
+    assert out["queued"] == 1
     # Confirm calls are for repo_b not repo_a
     repo_ids_seen = {call.kwargs.get("repo_id") for call in m.call_args_list}
     assert repo_a not in repo_ids_seen
     assert repo_b in repo_ids_seen
+
+
+def test_sweep_round_robin_prefers_repo_without_recent_engagement(tmp_env, monkeypatch):
+    from app.config import settings as cfg
+
+    monkeypatch.setattr(cfg, "auto_engage_after_onboarding", True)
+    monkeypatch.setattr(cfg, "max_outstanding_comments_per_repo", 2)
+    monkeypatch.setattr(cfg, "max_outstanding_comments_global", 12)
+
+    recent_repo = _seed_repo_with_n_issues(3)
+    quiet_repo = _seed_repo_with_n_issues(3)
+
+    s = session_scope()
+    try:
+        issue = (
+            s.query(Issue)
+            .filter(Issue.repo_id == recent_repo, Issue.status == "detected")
+            .first()
+        )
+        s.add(IssueComment(
+            issue_id=issue.id,
+            kind="first_contact",
+            status="posted",
+            posted_text="recent",
+            github_comment_id=9100,
+            posted_at=datetime.now(UTC) - timedelta(minutes=20),
+        ))
+        s.commit()
+    finally:
+        s.close()
+
+    with patch.object(ep, "enqueue_run", return_value=1) as m, patch.object(
+        ep.issue_preflight, "user_logins", return_value={"me"}
+    ), patch.object(ep.issue_preflight, "preflight_issue", return_value=PreflightDecision(ok=True)):
+        out = ep.kickoff_engagement_for_all_repos_sync()
+
+    assert out["queued"] == 1
+    assert m.call_args.kwargs["repo_id"] == quiet_repo
+
+
+def test_sweep_waits_when_global_cadence_active(tmp_env, monkeypatch):
+    from app.config import settings as cfg
+
+    monkeypatch.setattr(cfg, "auto_engage_after_onboarding", True)
+    monkeypatch.setattr(cfg, "comment_global_min_interval_minutes", 15)
+    repo_id = _seed_repo_with_n_issues(3)
+
+    s = session_scope()
+    try:
+        issue = (
+            s.query(Issue)
+            .filter(Issue.repo_id == repo_id, Issue.status == "detected")
+            .first()
+        )
+        s.add(IssueComment(
+            issue_id=issue.id,
+            kind="first_contact",
+            status="posted",
+            posted_text="recent",
+            github_comment_id=9200,
+            posted_at=datetime.now(UTC) - timedelta(minutes=3),
+        ))
+        s.commit()
+    finally:
+        s.close()
+
+    with patch.object(ep, "enqueue_run", return_value=1) as m:
+        out = ep.kickoff_engagement_for_all_repos_sync()
+
+    assert out["queued"] == 0
+    assert out["cadence_wait_seconds"] > 0
+    assert m.call_count == 0
 
 
 def test_sweep_no_op_when_global_cap_already_hit(tmp_env, monkeypatch):

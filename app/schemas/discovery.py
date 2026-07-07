@@ -23,7 +23,7 @@ class DiscoveryFilters(BaseModel):
     )
     pushed_within_days: int = Field(default=30, ge=1, le=365)
     per_run_limit: int = Field(default=50, ge=1, le=100)
-    active_cap: int = Field(default=15, ge=1, le=100)
+    active_cap: int = Field(default=50, ge=1, le=100)
 
     @field_validator("languages")
     @classmethod
