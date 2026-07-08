@@ -78,3 +78,38 @@ def test_invoke_runs_codex_subprocess_and_captures_diff(tmp_env, tmp_path, monke
     assert "--non-interactive" not in args
     assert "--scope" not in args
     assert "Write the requested structured output to `fix_plan.json`." in seen["input"]
+
+
+def test_invoke_can_capture_last_message(tmp_env, tmp_path, monkeypatch):
+    cwd = tmp_path / "repo"
+    _init_repo(cwd)
+    real_run = codex_runner.subprocess.run
+    seen: dict[str, object] = {}
+
+    def run(args, **kwargs):
+        if args and args[0] == "codex":
+            seen["args"] = args
+            seen["input"] = kwargs.get("input")
+            (cwd / "response.txt").write_text("final answer", encoding="utf-8")
+            return SimpleNamespace(returncode=0, stdout="ok", stderr="")
+        return real_run(args, **kwargs)
+
+    monkeypatch.setattr(codex_runner.shutil, "which", lambda _binary: "codex")
+    monkeypatch.setattr(codex_runner.subprocess, "run", run)
+
+    res = CodexRunner(binary="codex").invoke(
+        CodexInvocation(
+            cwd=str(cwd),
+            prompt="answer",
+            output_target="response.txt",
+            capture_last_message=True,
+        )
+    )
+
+    assert res.success
+    assert res.output_text == "final answer"
+    args = seen["args"]
+    assert "--output-last-message" in args
+    assert "response.txt" in args
+    assert "Return the requested output as your final response." in seen["input"]
+    assert "Do not edit files." in seen["input"]

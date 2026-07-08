@@ -30,6 +30,7 @@ class CodexInvocation:
     max_loc: int = 200
     timeout_seconds: int = 600
     output_target: str | None = None  # e.g. "fix_plan.json", "comment.md", "pr.json"
+    capture_last_message: bool = False
 
 
 @dataclass
@@ -93,9 +94,16 @@ def _prompt_with_runner_constraints(inv: CodexInvocation) -> str:
         "## Mergepath runner constraints",
         "You are running through `codex exec` in non-interactive automation.",
     ]
-    if inv.output_target:
+    if inv.capture_last_message and inv.output_target:
+        constraints.append(
+            f"Return the requested output as your final response. The CLI will save it to `{inv.output_target}`."
+        )
+        constraints.append("Do not edit files.")
+    elif inv.output_target:
         constraints.append(f"Write the requested structured output to `{inv.output_target}`.")
-    if inv.files_in_scope:
+    if inv.capture_last_message:
+        pass
+    elif inv.files_in_scope:
         allowed = "\n".join(f"- `{path}`" for path in inv.files_in_scope)
         constraints.append(f"Modify only these files unless a test file is explicitly required:\n{allowed}")
     elif inv.output_target:
@@ -149,6 +157,8 @@ class CodexRunner:
             "never",
             "--ephemeral",
         ]
+        if inv.capture_last_message and inv.output_target:
+            cmd.extend(["--output-last-message", inv.output_target])
 
         # Start from os.environ so PATH, HOME, and CODEX_HOME survive. When no
         # explicit Codex API key is configured, remove API-key env vars for the

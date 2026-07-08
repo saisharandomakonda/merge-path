@@ -13,6 +13,7 @@ def test_chat_uses_codex_provider(tmp_env, monkeypatch):
         seen["prompt"] = inv.prompt
         seen["files_in_scope"] = inv.files_in_scope
         seen["output_target"] = inv.output_target
+        seen["capture_last_message"] = inv.capture_last_message
         return CodexResult(success=True, output_text="short grounded comment")
 
     monkeypatch.setattr(cfg, "ai_text_provider", "codex")
@@ -21,8 +22,9 @@ def test_chat_uses_codex_provider(tmp_env, monkeypatch):
     out = openai_client.chat(system="system rules", user="issue context")
 
     assert out == "short grounded comment"
-    assert seen["files_in_scope"] == ["response.txt"]
+    assert seen["files_in_scope"] == []
     assert seen["output_target"] == "response.txt"
+    assert seen["capture_last_message"] is True
     assert "system rules" in seen["prompt"]
     assert "issue context" in seen["prompt"]
 

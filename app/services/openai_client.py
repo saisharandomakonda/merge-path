@@ -130,13 +130,12 @@ def _chat_with_codex(
 
         prompt = (
             "You are completing a single text-generation task for Mergepath.\n"
-            "Follow the system instructions exactly and write only the final answer "
-            "to `response.txt`.\n\n"
+            "Follow the system instructions exactly and return only the final answer.\n\n"
             "## System instructions\n"
             f"{system}\n\n"
             "## User prompt\n"
             f"{user}\n\n"
-            "Do not include a preamble, explanation, code fence, or sign-off in `response.txt`."
+            "Do not include a preamble, explanation, code fence, or sign-off."
         )
         runner = CodexRunner()
         last_error: str | None = None
@@ -145,10 +144,11 @@ def _chat_with_codex(
                 CodexInvocation(
                     cwd=str(cwd),
                     prompt=prompt,
-                    files_in_scope=["response.txt"],
+                    files_in_scope=[],
                     max_loc=0,
                     timeout_seconds=settings.codex_text_timeout,
                     output_target="response.txt",
+                    capture_last_message=True,
                 )
             )
             if not res.success:
