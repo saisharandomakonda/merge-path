@@ -314,6 +314,32 @@ def _release_stale_engagement_runs(db) -> int:
     return released
 
 
+def release_orphaned_engagement_runs_sync() -> int:
+    """Release engagement runs left running by a previous worker process.
+
+    ARQ jobs do not keep executing after a systemd restart, but the DB row can
+    remain `running`. Those rows must not block cadence or per-repo budgets.
+    """
+    db = session_scope()
+    try:
+        now = _utcnow()
+        runs = (
+            db.query(PipelineRun)
+            .filter(PipelineRun.kind == "engagement", PipelineRun.status == "running")
+            .all()
+        )
+        for run in runs:
+            run.status = "failed"
+            run.error = "worker_restart_released"
+            run.finished_at = now
+        if runs:
+            db.commit()
+            _log.warning("released %s orphaned engagement run(s)", len(runs))
+        return len(runs)
+    finally:
+        db.close()
+
+
 def _runtime_bool(db, key: str, default: bool) -> bool:
     return bool(get_runtime_setting(db, key, default))
 

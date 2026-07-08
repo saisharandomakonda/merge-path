@@ -12,7 +12,9 @@ from app.config import settings
 
 
 async def startup(ctx: dict) -> None:
-    pass
+    from app.services.engagement_poller import release_orphaned_engagement_runs_sync
+
+    release_orphaned_engagement_runs_sync()
 
 
 async def shutdown(ctx: dict) -> None:

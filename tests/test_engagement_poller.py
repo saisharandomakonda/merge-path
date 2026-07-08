@@ -350,6 +350,37 @@ def test_kickoff_releases_stale_running_engagement_run(tmp_env, monkeypatch):
         s.close()
 
 
+def test_release_orphaned_engagement_runs(tmp_env):
+    repo_id = _seed_repo_with_detected_issues(n=1)
+    s = session_scope()
+    try:
+        issue = s.query(Issue).filter(Issue.repo_id == repo_id).first()
+        run = PipelineRun(
+            repo_id=repo_id,
+            issue_id=issue.id,
+            kind="engagement",
+            status="running",
+            started_at=datetime.now(UTC),
+            created_at=datetime.now(UTC),
+        )
+        s.add(run)
+        s.commit()
+        run_id = run.id
+    finally:
+        s.close()
+
+    assert ep.release_orphaned_engagement_runs_sync() == 1
+
+    s = session_scope()
+    try:
+        old_run = s.query(PipelineRun).filter(PipelineRun.id == run_id).first()
+        assert old_run.status == "failed"
+        assert old_run.error == "worker_restart_released"
+        assert old_run.finished_at is not None
+    finally:
+        s.close()
+
+
 # --- auto_kickoff_engagement sweep ---------------------------------------
 
 
