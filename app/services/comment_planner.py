@@ -220,6 +220,17 @@ _FIRST_CONTACT_STUB = (
 )
 
 
+_COMMENT_FORBIDDEN_PAUSE_REASON = "github_comment_forbidden"
+
+
+def _pause_repo_on_comment_forbidden(repo: Repository, exc: GitHubError) -> bool:
+    if exc.code != "forbidden":
+        return False
+    repo.paused = True
+    repo.pause_reason = _COMMENT_FORBIDDEN_PAUSE_REASON
+    return True
+
+
 def _actual_repro_evidence(issue: Issue, investigation: IssueInvestigation | None) -> bool:
     text = f"{issue.reproduction_log or ''}\n"
     if investigation and isinstance(investigation.structured, dict):
@@ -367,6 +378,13 @@ def run_first_contact(repo_id: int, issue_id: int, run_id: int) -> bool:
                 posted = True
             except GitHubError as exc:
                 emit_log(run_id, "warn", f"first-contact post failed: {exc.code}", stage="first_comment")
+                if _pause_repo_on_comment_forbidden(repo, exc):
+                    emit_log(
+                        run_id,
+                        "warn",
+                        "repo paused: github_comment_forbidden",
+                        stage="first_comment",
+                    )
                 c.status = "skipped"
         else:
             c.status = "skipped"
@@ -443,6 +461,8 @@ def run(repo_id: int, issue_id: int, run_id: int) -> None:
                 c.posted_at = datetime.now(UTC)
             except GitHubError as exc:
                 emit_log(run_id, "warn", f"comment post failed: {exc.code}", stage="post_comment")
+                if _pause_repo_on_comment_forbidden(repo, exc):
+                    emit_log(run_id, "warn", "repo paused: github_comment_forbidden", stage="post_comment")
                 c.status = "skipped"
         else:
             c.status = "skipped"

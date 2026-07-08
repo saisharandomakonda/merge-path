@@ -9,6 +9,7 @@ What goes wrong, what the agent does about it.
 | 401 (PAT invalid/revoked) | response code | Mark all repos `paused`, surface in `/settings`, alert UI | Halt all runs |
 | 403 (rate limit, primary) | `X-RateLimit-Remaining: 0` | Wait until `X-RateLimit-Reset`, then resume | Run paused |
 | 403 (abuse / secondary rate limit) | `Retry-After` header | Wait that duration + 30s jitter | Run paused |
+| 403 posting issue comment | no rate-limit headers, `create_issue_comment` forbidden | Mark comment skipped and pause repo with `github_comment_forbidden` | Repo paused |
 | 404 (repo gone) | response code | Mark repo `red`, log, surface | Repo halted |
 | 422 (validation, e.g. bad PR head) | response code | Log, fail run, do NOT retry | Run failed |
 | 5xx | response code | Exponential backoff: 2s, 8s, 30s; 3 retries | Retry |

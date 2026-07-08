@@ -156,6 +156,12 @@ def _gh_comment(self, full, number, body):
     return {"id": 99001, "html_url": f"https://github.com/{full}/issues/{number}#issuecomment-99001"}
 
 
+def _gh_forbidden(self, full, number, body):
+    from app.services.github_client import GitHubError
+
+    raise GitHubError("forbidden", "GitHub forbidden", status=403)
+
+
 def _chat_returns_good(**kwargs):
     return _GOOD
 
@@ -216,6 +222,32 @@ def test_run_first_contact_idempotent(tmp_env):
         s.close()
     posted = comment_planner.run_first_contact(repo_id, issue_id, run_id=1)
     assert posted is False
+
+
+def test_run_first_contact_pauses_repo_when_github_forbids_comment(tmp_env):
+    from app.db.models import IssueComment, Repository
+    from app.db.session import session_scope
+    from app.services import comment_planner
+
+    repo_id, issue_id = _seed_repo_and_issue()
+    _seed_comment_decision(issue_id)
+    with patch("app.services.openai_client.chat", _chat_returns_good), patch(
+        "app.services.github_client.GitHubClient.create_issue_comment", _gh_forbidden
+    ):
+        posted = comment_planner.run_first_contact(repo_id, issue_id, run_id=1)
+
+    assert posted is False
+    s = session_scope()
+    try:
+        repo = s.query(Repository).filter(Repository.id == repo_id).first()
+        assert repo.paused is True
+        assert repo.pause_reason == "github_comment_forbidden"
+        c = s.query(IssueComment).filter(IssueComment.issue_id == issue_id).first()
+        assert c is not None
+        assert c.status == "skipped"
+        assert c.posted_url is None
+    finally:
+        s.close()
 
 
 # --- full engagement pipeline ---------------------------------------------
