@@ -138,23 +138,29 @@ def _chat_with_codex(
             f"{user}\n\n"
             "Do not include a preamble, explanation, code fence, or sign-off in `response.txt`."
         )
-        res = CodexRunner().invoke(
-            CodexInvocation(
-                cwd=str(cwd),
-                prompt=prompt,
-                files_in_scope=["response.txt"],
-                max_loc=0,
-                timeout_seconds=settings.codex_text_timeout,
-                output_target="response.txt",
+        runner = CodexRunner()
+        last_error: str | None = None
+        for attempt in range(3):
+            res = runner.invoke(
+                CodexInvocation(
+                    cwd=str(cwd),
+                    prompt=prompt,
+                    files_in_scope=["response.txt"],
+                    max_loc=0,
+                    timeout_seconds=settings.codex_text_timeout,
+                    output_target="response.txt",
+                )
             )
-        )
-        if not res.success:
-            _log.warning("codex text generation failed: %s", res.error)
-            return None
-        if not res.output_text:
-            _log.warning("codex text generation produced no response.txt")
-            return None
-        return res.output_text.strip()
+            if not res.success:
+                last_error = res.error or f"codex_exit_{res.exit_code}"
+                _log.warning("codex text generation failed attempt=%s: %s", attempt + 1, last_error)
+                continue
+            if res.output_text:
+                return res.output_text.strip()
+            last_error = "missing_response_txt"
+            _log.warning("codex text generation produced no response.txt attempt=%s", attempt + 1)
+        _log.warning("codex text generation exhausted retries: %s", last_error)
+        return None
 
 
 def health_check() -> dict[str, Any]:

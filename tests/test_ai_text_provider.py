@@ -37,3 +37,21 @@ def test_chat_returns_none_when_codex_generation_fails(tmp_env, monkeypatch):
     )
 
     assert openai_client.chat(system="system", user="user") is None
+
+
+def test_chat_retries_when_codex_omits_response_file(tmp_env, monkeypatch):
+    from app.config import settings as cfg
+
+    calls = {"n": 0}
+
+    def invoke(self, inv):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            return CodexResult(success=True, output_text=None)
+        return CodexResult(success=True, output_text="retry worked")
+
+    monkeypatch.setattr(cfg, "ai_text_provider", "codex")
+    monkeypatch.setattr("app.services.openai_client.CodexRunner.invoke", invoke)
+
+    assert openai_client.chat(system="system", user="user") == "retry worked"
+    assert calls["n"] == 2
