@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterable
 from dataclasses import dataclass
 
@@ -30,6 +31,47 @@ _BLOCKING_LABELS = {
     "won't fix",
 }
 
+_NON_BUG_INTENT_LABELS = {
+    "discussion",
+    "enhancement",
+    "feature",
+    "feature request",
+    "idea",
+    "proposal",
+    "question",
+    "support",
+    "usage",
+}
+
+_BUG_INTENT_LABELS = {
+    "bug",
+    "bugfix",
+    "crash",
+    "defect",
+    "regression",
+    "type: bug",
+}
+
+_FEATURE_TITLE_RE = re.compile(
+    r"^\s*(?:\[?\s*feat(?:ure)?\s*\]?|feature request|enhancement|proposal|idea)\b",
+    re.IGNORECASE,
+)
+_SUPPORT_TITLE_RE = re.compile(
+    r"\b(?:how do i|how to|is it possible|can we|could we|would it be possible|"
+    r"add support for|support for)\b",
+    re.IGNORECASE,
+)
+_BUG_EVIDENCE_RE = re.compile(
+    r"\b(?:traceback|stack ?trace|exception|error|valueerror|typeerror|"
+    r"fail(?:s|ed|ing)?|crash(?:es|ed|ing)?|hang(?:s|ing)?|throw(?:s|ing)?)\b",
+    re.IGNORECASE,
+)
+_REPRO_EVIDENCE_RE = re.compile(
+    r"\b(?:steps to reproduce|to reproduce|reproduction|minimal repro|reproducer|"
+    r"expected|actual|when i|after i|logs?:|command)\b",
+    re.IGNORECASE,
+)
+
 _MAX_PRECONTACT_COMMENTS = 15
 
 
@@ -54,6 +96,58 @@ def user_logins(db: Session, gh: GitHubClient | None = None) -> set[str]:
     except GitHubError:
         login = ""
     return {login} if login else set()
+
+
+def prefilter_engagement_candidate(
+    db: Session,
+    issue: Issue,
+    *,
+    run_id: int | None = None,
+) -> PreflightDecision:
+    """Cheap local gate before spending GitHub/Codex work on a candidate.
+
+    The live scheduler is round-robin, so repeatedly queuing feature/support
+    issues can starve stronger bug reports in later repos. Terminal local skips
+    are persisted here so a weak candidate does not consume every future sweep.
+    """
+    labels = _label_names(issue.labels or [])
+    has_bug_label = _has_bug_intent_label(labels)
+    non_bug_labels = labels & _NON_BUG_INTENT_LABELS
+    title = issue.title or ""
+
+    if non_bug_labels and not has_bug_label:
+        return _skip(
+            db,
+            issue,
+            "prefilter_feature_or_support",
+            terminal=True,
+            run_id=run_id,
+        )
+    if _FEATURE_TITLE_RE.search(title) and not has_bug_label:
+        return _skip(
+            db,
+            issue,
+            "prefilter_feature_or_support",
+            terminal=True,
+            run_id=run_id,
+        )
+    if _SUPPORT_TITLE_RE.search(title) and not has_bug_label:
+        return _skip(
+            db,
+            issue,
+            "prefilter_feature_or_support",
+            terminal=True,
+            run_id=run_id,
+        )
+    if not has_bug_label and _candidate_evidence_hits(issue) < 2:
+        return _skip(
+            db,
+            issue,
+            "prefilter_low_bug_evidence",
+            terminal=True,
+            run_id=run_id,
+        )
+    return PreflightDecision(ok=True)
 
 
 def preflight_issue(
@@ -162,6 +256,34 @@ def _label_names(labels: list | tuple) -> set[str]:
         if name:
             out.add(str(name).strip().lower())
     return out
+
+
+def _has_bug_intent_label(labels: set[str]) -> bool:
+    for label in labels:
+        if label in _BUG_INTENT_LABELS:
+            return True
+        if label.endswith(": bug") or label.endswith("/bug") or label.endswith("-bug"):
+            return True
+    return False
+
+
+def _candidate_evidence_hits(issue: Issue) -> int:
+    title = issue.title or ""
+    body = issue.body or ""
+    text = f"{title}\n{body}"
+    lowered = text.lower()
+    hits = 0
+    if _BUG_EVIDENCE_RE.search(text):
+        hits += 1
+    if _REPRO_EVIDENCE_RE.search(text):
+        hits += 1
+    if "expected" in lowered and "actual" in lowered:
+        hits += 1
+    if "```" in text or re.search(r"`[^`]+`", text):
+        hits += 1
+    if len(body.split()) >= 50:
+        hits += 1
+    return hits
 
 
 def _skip(

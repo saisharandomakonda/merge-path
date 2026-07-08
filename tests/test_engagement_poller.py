@@ -350,6 +350,65 @@ def test_kickoff_releases_stale_running_engagement_run(tmp_env, monkeypatch):
         s.close()
 
 
+def test_kickoff_skips_feature_candidate_and_queues_next_bug(tmp_env, monkeypatch):
+    repo_id = _seed_repo_with_detected_issues(n=0)
+    s = session_scope()
+    try:
+        feature = Issue(
+            repo_id=repo_id,
+            github_number=201,
+            title="Feature request: open file manager shortcut",
+            body="Please add a keyboard shortcut for opening the file manager.",
+            labels=["enhancement"],
+            github_state="open",
+            github_url="https://github.com/o/r/issues/201",
+            score=99,
+            eligibility_verdict="eligible",
+            status="detected",
+        )
+        bug = Issue(
+            repo_id=repo_id,
+            github_number=202,
+            title="CLI crashes when config is missing",
+            body=(
+                "Steps to reproduce: run `demo --config missing.yml`.\n"
+                "Expected: a clear validation error.\n"
+                "Actual: ValueError is raised before the message is printed."
+            ),
+            labels=[],
+            github_state="open",
+            github_url="https://github.com/o/r/issues/202",
+            score=80,
+            eligibility_verdict="eligible",
+            status="detected",
+        )
+        s.add_all([feature, bug])
+        s.commit()
+        feature_id = feature.id
+        bug_id = bug.id
+    finally:
+        s.close()
+
+    from app.config import settings as cfg
+
+    monkeypatch.setattr(cfg, "auto_engage_after_onboarding", True)
+    monkeypatch.setattr(cfg, "comment_global_min_interval_minutes", 0)
+    with patch.object(ep, "enqueue_run", return_value=1) as m, patch.object(
+        ep.issue_preflight, "user_logins", return_value={"me"}
+    ), patch.object(ep.issue_preflight, "preflight_issue", return_value=PreflightDecision(ok=True)):
+        queued = ep.kickoff_for_repo(repo_id)
+
+    assert queued == 1
+    assert m.call_args.kwargs["issue_id"] == bug_id
+    s = session_scope()
+    try:
+        skipped = s.query(Issue).filter(Issue.id == feature_id).first()
+        assert skipped.status == "abandoned"
+        assert skipped.abandon_reason == "prefilter_feature_or_support"
+    finally:
+        s.close()
+
+
 def test_release_orphaned_engagement_runs(tmp_env):
     repo_id = _seed_repo_with_detected_issues(n=1)
     s = session_scope()
@@ -591,3 +650,61 @@ def test_sweep_no_op_when_global_cap_already_hit(tmp_env, monkeypatch):
         out = ep.kickoff_engagement_for_all_repos_sync()
     assert out["queued"] == 0
     assert m.call_count == 0
+
+
+def test_sweep_moves_past_weak_repo_to_strong_candidate(tmp_env, monkeypatch):
+    from app.config import settings as cfg
+
+    monkeypatch.setattr(cfg, "auto_engage_after_onboarding", True)
+    monkeypatch.setattr(cfg, "comment_global_min_interval_minutes", 0)
+    monkeypatch.setattr(cfg, "max_outstanding_comments_per_repo", 5)
+    monkeypatch.setattr(cfg, "max_outstanding_comments_global", 12)
+
+    weak_repo = _seed_repo_with_n_issues(0)
+    strong_repo = _seed_repo_with_n_issues(0)
+
+    s = session_scope()
+    try:
+        s.add(Issue(
+            repo_id=weak_repo,
+            github_number=301,
+            title="Open file manager keyboard shortcut",
+            body="It would be useful to have a shortcut for opening the file manager.",
+            labels=["enhancement"],
+            github_state="open",
+            github_url="https://github.com/o0/r/issues/301",
+            score=99,
+            eligibility_verdict="eligible",
+            status="detected",
+        ))
+        strong = Issue(
+            repo_id=strong_repo,
+            github_number=302,
+            title="Upgrade fails with ValueError",
+            body=(
+                "Steps to reproduce: run `demo upgrade` on version 1.2.3.\n"
+                "Expected: upgrade completes.\n"
+                "Actual: stack trace ends with ValueError: missing migration."
+            ),
+            labels=[],
+            github_state="open",
+            github_url="https://github.com/o1/r/issues/302",
+            score=80,
+            eligibility_verdict="eligible",
+            status="detected",
+        )
+        s.add(strong)
+        s.commit()
+        strong_issue_id = strong.id
+    finally:
+        s.close()
+
+    with patch.object(ep, "enqueue_run", return_value=1) as m, patch.object(
+        ep.issue_preflight, "user_logins", return_value={"me"}
+    ), patch.object(ep.issue_preflight, "preflight_issue", return_value=PreflightDecision(ok=True)):
+        out = ep.kickoff_engagement_for_all_repos_sync()
+
+    assert out["queued"] == 1
+    assert out["checked"] == 2
+    assert m.call_args.kwargs["repo_id"] == strong_repo
+    assert m.call_args.kwargs["issue_id"] == strong_issue_id

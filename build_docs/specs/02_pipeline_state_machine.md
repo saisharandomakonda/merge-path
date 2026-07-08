@@ -36,7 +36,10 @@ recent unanswered first-contact comment inside the configured outstanding window
 plus active engagement runs; old unanswered comments are still monitored, but
 they do not freeze new round-robin comments forever. Stale active engagement
 runs are failed before budget checks so abandoned worker state does not consume
-capacity.
+capacity. Before a run is queued, the scheduler applies a cheap local candidate
+prefilter: obvious feature/support/question issues and low-evidence non-bug
+issues are abandoned locally so weak candidates do not repeatedly consume the
+round-robin slot.
 
 ### Issue lifecycle
 

@@ -108,6 +108,8 @@ The orchestrator skips the comment entirely (silently — no comment, no PR) if:
 - the issue already has an assignee
 - the issue already has an open linked PR
 - the repo's CONTRIBUTING says "don't comment on issues" / "no me-too comments"
+- the candidate is clearly feature/support/question shaped, or has too little
+  bug/reproduction evidence to write a grounded first-contact comment
 - we already have an outstanding (un-answered) first-contact comment on this repo
   inside the configured outstanding window at the per-repo cap, or globally at
   the global cap

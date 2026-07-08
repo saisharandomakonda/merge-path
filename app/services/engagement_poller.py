@@ -479,6 +479,13 @@ def kickoff_for_repo(repo_id: int, run_id: int | None = None, *, max_to_queue: i
             )
             if existing_run is not None:
                 continue
+            local_decision = issue_preflight.prefilter_engagement_candidate(
+                db,
+                issue,
+                run_id=run_id,
+            )
+            if not local_decision.ok:
+                continue
             decision = issue_preflight.preflight_issue(
                 db,
                 repo=repo,
