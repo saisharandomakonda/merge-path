@@ -252,6 +252,7 @@ def reply_for_issue(
         rec.status = "posted"
         rec.posted_url = resp.get("html_url")
         rec.github_comment_id = resp.get("id")
+        rec.posted_at = datetime.now(UTC)
     except GitHubError as exc:
         rec.status = "skipped"
         _log.warning("discussion reply post failed for issue %s: %s", issue.id, exc.message)

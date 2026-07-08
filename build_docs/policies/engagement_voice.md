@@ -109,7 +109,8 @@ The orchestrator skips the comment entirely (silently — no comment, no PR) if:
 - the issue already has an open linked PR
 - the repo's CONTRIBUTING says "don't comment on issues" / "no me-too comments"
 - we already have an outstanding (un-answered) first-contact comment on this repo
-  at the per-repo cap, or globally at the global cap
+  inside the configured outstanding window at the per-repo cap, or globally at
+  the global cap
 - the global comment cadence window has not elapsed since the last queued or
   posted first-contact comment
 
@@ -121,6 +122,7 @@ The default production posture is aggressive but bounded:
 - global first-contact queue interval: 15 minutes
 - max outstanding first-contact comments per repo: 2
 - max outstanding first-contact comments globally: 100
+- outstanding first-contact window: 6 hours
 - periodic sweeps use round-robin ordering by oldest/no recent engagement first
 
 This keeps throughput high while avoiding a burst of comments on one repository.

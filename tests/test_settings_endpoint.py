@@ -14,6 +14,7 @@ def test_get_settings_default(client, monkeypatch):
     assert j["max_outstanding_comments_per_repo"] == 2
     assert j["max_outstanding_comments_global"] == 100
     assert j["comment_global_min_interval_minutes"] == 15
+    assert j["outstanding_comment_window_hours"] == 6
 
 
 def test_update_settings(client):
@@ -26,6 +27,7 @@ def test_update_settings(client):
             "max_outstanding_comments_per_repo": 3,
             "max_outstanding_comments_global": 120,
             "comment_global_min_interval_minutes": 20,
+            "outstanding_comment_window_hours": 4,
         },
     )
     j = r.json()
@@ -35,6 +37,7 @@ def test_update_settings(client):
     assert j["max_outstanding_comments_per_repo"] == 3
     assert j["max_outstanding_comments_global"] == 120
     assert j["comment_global_min_interval_minutes"] == 20
+    assert j["outstanding_comment_window_hours"] == 4
 
 
 def test_save_pat_ok(client, monkeypatch):

@@ -21,6 +21,7 @@ class SettingsOut(BaseModel):
     max_outstanding_comments_per_repo: int
     max_outstanding_comments_global: int
     comment_global_min_interval_minutes: int
+    outstanding_comment_window_hours: int
 
 
 class SettingsUpdate(BaseModel):
@@ -35,6 +36,7 @@ class SettingsUpdate(BaseModel):
     max_outstanding_comments_per_repo: int | None = Field(default=None, ge=1, le=20)
     max_outstanding_comments_global: int | None = Field(default=None, ge=1, le=500)
     comment_global_min_interval_minutes: int | None = Field(default=None, ge=1, le=240)
+    outstanding_comment_window_hours: int | None = Field(default=None, ge=1, le=168)
 
 
 class PATSet(BaseModel):

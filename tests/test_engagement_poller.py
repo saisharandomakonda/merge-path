@@ -161,6 +161,7 @@ def test_silence_past_window_posts_nudge(tmp_env):
             IssueComment.issue_id == issue_id, IssueComment.kind == "engagement_nudge"
         ).first()
         assert n is not None and n.status == "posted"
+        assert n.posted_at is not None
     finally:
         s.close()
 
@@ -260,6 +261,93 @@ def test_kickoff_respects_per_repo_cap_when_batch_requested(tmp_env, monkeypatch
         queued = ep.kickoff_for_repo(repo_id, max_to_queue=10)
     assert queued == 2
     assert m.call_count == 2
+
+
+def test_kickoff_ignores_old_comments_for_outstanding_cap(tmp_env, monkeypatch):
+    repo_id = _seed_repo_with_detected_issues(n=2)
+    s = session_scope()
+    try:
+        old_issue = Issue(
+            repo_id=repo_id,
+            github_number=900,
+            title="old commented",
+            body="x",
+            labels=["bug"],
+            github_state="open",
+            github_url="https://github.com/o/r/issues/900",
+            score=90,
+            eligibility_verdict="eligible",
+            status="commented",
+        )
+        s.add(old_issue)
+        s.commit()
+        s.refresh(old_issue)
+        s.add(IssueComment(
+            issue_id=old_issue.id,
+            kind="first_contact",
+            status="posted",
+            posted_text="old",
+            github_comment_id=9100,
+            posted_at=datetime.now(UTC) - timedelta(hours=48),
+        ))
+        s.commit()
+    finally:
+        s.close()
+
+    from app.config import settings as cfg
+
+    monkeypatch.setattr(cfg, "auto_engage_after_onboarding", True)
+    monkeypatch.setattr(cfg, "max_outstanding_comments_per_repo", 1)
+    monkeypatch.setattr(cfg, "outstanding_comment_window_hours", 6)
+    monkeypatch.setattr(cfg, "comment_global_min_interval_minutes", 0)
+    with patch.object(ep, "enqueue_run", return_value=1) as m, patch.object(
+        ep.issue_preflight, "user_logins", return_value={"me"}
+    ), patch.object(ep.issue_preflight, "preflight_issue", return_value=PreflightDecision(ok=True)):
+        queued = ep.kickoff_for_repo(repo_id)
+    assert queued == 1
+    assert m.call_count == 1
+
+
+def test_kickoff_releases_stale_running_engagement_run(tmp_env, monkeypatch):
+    repo_id = _seed_repo_with_detected_issues(n=1)
+    s = session_scope()
+    try:
+        issue = s.query(Issue).filter(Issue.repo_id == repo_id).first()
+        run = PipelineRun(
+            repo_id=repo_id,
+            issue_id=issue.id,
+            kind="engagement",
+            status="running",
+            started_at=datetime.now(UTC) - timedelta(hours=12),
+            created_at=datetime.now(UTC) - timedelta(hours=12),
+        )
+        s.add(run)
+        s.commit()
+        run_id = run.id
+    finally:
+        s.close()
+
+    from app.config import settings as cfg
+
+    monkeypatch.setattr(cfg, "auto_engage_after_onboarding", True)
+    monkeypatch.setattr(cfg, "max_outstanding_comments_per_repo", 1)
+    monkeypatch.setattr(cfg, "stale_engagement_run_hours", 6)
+    monkeypatch.setattr(cfg, "comment_global_min_interval_minutes", 0)
+    with patch.object(ep, "enqueue_run", return_value=1) as m, patch.object(
+        ep.issue_preflight, "user_logins", return_value={"me"}
+    ), patch.object(ep.issue_preflight, "preflight_issue", return_value=PreflightDecision(ok=True)):
+        queued = ep.kickoff_for_repo(repo_id)
+
+    assert queued == 1
+    assert m.call_count == 1
+    s = session_scope()
+    try:
+        old_run = s.query(PipelineRun).filter(PipelineRun.id == run_id).first()
+        assert old_run.status == "failed"
+        assert old_run.error == "stale_engagement_run_released"
+        assert old_run.finished_at is not None
+    finally:
+        s.close()
 
 
 # --- auto_kickoff_engagement sweep ---------------------------------------

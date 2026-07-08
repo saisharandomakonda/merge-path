@@ -17,6 +17,8 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from sqlalchemy import or_, select
+
 from app.config import settings
 from app.db.models import Issue, IssueComment, PipelineRun, Repository, User
 from app.db.session import session_scope
@@ -232,17 +234,46 @@ def _post_nudge(db, repo: Repository, issue: Issue, gh: GitHubClient) -> None:
         c.status = "posted"
         c.posted_url = resp.get("html_url")
         c.github_comment_id = resp.get("id")
+        c.posted_at = _utcnow()
     except GitHubError:
         c.status = "skipped"
     db.commit()
 
 
+def _outstanding_comment_cutoff(db) -> datetime | None:
+    hours = _runtime_int(
+        db,
+        "outstanding_comment_window_hours",
+        settings.outstanding_comment_window_hours,
+    )
+    if hours <= 0:
+        return None
+    return _utcnow() - timedelta(hours=hours)
+
+
 def _outstanding_count(db, *, repo_id: int | None = None) -> int:
-    """Issues we've commented on and are still waiting on, plus engagement runs
-    in flight. The cap is on un-answered first-contact comments."""
+    """Recent unanswered first-contact comments plus engagement runs in flight.
+
+    Old unanswered comments are still monitored by poll_engagement, but they no
+    longer freeze the new-comment budget forever.
+    """
     iq = db.query(Issue).filter(Issue.status == "commented")
     if repo_id is not None:
         iq = iq.filter(Issue.repo_id == repo_id)
+    cutoff = _outstanding_comment_cutoff(db)
+    if cutoff is not None:
+        recent_comments = (
+            select(IssueComment.issue_id)
+            .filter(
+                IssueComment.kind == "first_contact",
+                IssueComment.status == "posted",
+                or_(
+                    IssueComment.posted_at >= cutoff,
+                    IssueComment.posted_at.is_(None) & (IssueComment.created_at >= cutoff),
+                ),
+            )
+        )
+        iq = iq.filter(Issue.id.in_(recent_comments))
     commented = iq.count()
     rq = db.query(PipelineRun).filter(
         PipelineRun.kind == "engagement",
@@ -252,6 +283,35 @@ def _outstanding_count(db, *, repo_id: int | None = None) -> int:
         rq = rq.filter(PipelineRun.repo_id == repo_id)
     in_flight = rq.count()
     return commented + in_flight
+
+
+def _release_stale_engagement_runs(db) -> int:
+    hours = _runtime_int(db, "stale_engagement_run_hours", settings.stale_engagement_run_hours)
+    if hours <= 0:
+        return 0
+    cutoff = _utcnow() - timedelta(hours=hours)
+    now = _utcnow()
+    released = 0
+    runs = (
+        db.query(PipelineRun)
+        .filter(
+            PipelineRun.kind == "engagement",
+            PipelineRun.status.in_(("pending", "running", "paused")),
+        )
+        .all()
+    )
+    for run in runs:
+        active_at = _aware(run.started_at) or _aware(run.created_at)
+        if active_at is None or active_at >= cutoff:
+            continue
+        run.status = "failed"
+        run.error = "stale_engagement_run_released"
+        run.finished_at = now
+        released += 1
+    if released:
+        db.commit()
+        _log.warning("released %s stale engagement run(s)", released)
+    return released
 
 
 def _runtime_bool(db, key: str, default: bool) -> bool:
@@ -334,6 +394,7 @@ def kickoff_for_repo(repo_id: int, run_id: int | None = None, *, max_to_queue: i
     try:
         if max_to_queue <= 0:
             return 0
+        _release_stale_engagement_runs(db)
         if not _runtime_bool(db, "auto_engage_after_onboarding", settings.auto_engage_after_onboarding):
             return 0
         wait_seconds = _global_cadence_wait_seconds(db)
@@ -427,12 +488,13 @@ def kickoff_engagement_for_all_repos_sync() -> dict[str, int]:
     """
     db = session_scope()
     try:
+        released = _release_stale_engagement_runs(db)
         if not _runtime_bool(db, "auto_engage_after_onboarding", settings.auto_engage_after_onboarding):
-            return {"checked": 0, "queued": 0, "skipped_repos": 0}
+            return {"checked": 0, "queued": 0, "skipped_repos": 0, "stale_runs_released": released}
 
         repo_ids = _round_robin_repo_ids(db)
         if not repo_ids:
-            return {"checked": 0, "queued": 0, "skipped_repos": 0}
+            return {"checked": 0, "queued": 0, "skipped_repos": 0, "stale_runs_released": released}
 
         wait_seconds = _global_cadence_wait_seconds(db)
         if wait_seconds > 0:
@@ -442,6 +504,7 @@ def kickoff_engagement_for_all_repos_sync() -> dict[str, int]:
                 "queued": 0,
                 "skipped_repos": len(repo_ids),
                 "cadence_wait_seconds": wait_seconds,
+                "stale_runs_released": released,
             }
 
         # Global budget cuts the loop short.
@@ -451,9 +514,15 @@ def kickoff_engagement_for_all_repos_sync() -> dict[str, int]:
         global_budget = global_cap - _outstanding_count(db)
         if global_budget <= 0:
             _log.info("auto_kickoff_engagement: global cap hit; skipping all")
-            return {"checked": 0, "queued": 0, "skipped_repos": len(repo_ids), "global_cap_hit": True}
+            return {
+                "checked": 0,
+                "queued": 0,
+                "skipped_repos": len(repo_ids),
+                "global_cap_hit": True,
+                "stale_runs_released": released,
+            }
 
-        counts = {"checked": 0, "queued": 0, "skipped_repos": 0}
+        counts = {"checked": 0, "queued": 0, "skipped_repos": 0, "stale_runs_released": released}
     finally:
         db.close()
 

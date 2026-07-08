@@ -653,7 +653,8 @@ Metrics supported: `prs_opened`, `prs_merged`, `prs_closed`, `issues_detected`, 
   "auto_engage_after_onboarding": true,
   "max_outstanding_comments_per_repo": 2,
   "max_outstanding_comments_global": 100,
-  "comment_global_min_interval_minutes": 15
+  "comment_global_min_interval_minutes": 15,
+  "outstanding_comment_window_hours": 6
 }
 ```
 
@@ -661,7 +662,7 @@ Metrics supported: `prs_opened`, `prs_merged`, `prs_closed`, `issues_detected`, 
 
 ```json
 // req (any subset)
-{ "buffer_multiplier": 2.5, "pause_all": true, "comment_global_min_interval_minutes": 20 }
+{ "buffer_multiplier": 2.5, "pause_all": true, "comment_global_min_interval_minutes": 20, "outstanding_comment_window_hours": 6 }
 // res 200
 { ... updated ... }
 ```

@@ -153,6 +153,7 @@ export type SettingsOut = {
   max_outstanding_comments_per_repo: number;
   max_outstanding_comments_global: number;
   comment_global_min_interval_minutes: number;
+  outstanding_comment_window_hours: number;
 };
 
 export type CommentRow = {

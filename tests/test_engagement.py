@@ -181,6 +181,7 @@ def test_run_first_contact_posts_comment(tmp_env):
         assert c.status == "posted"
         assert c.posted_text
         assert "`parser.py:tokenize`" in c.posted_text
+        assert c.posted_at is not None
     finally:
         s.close()
 

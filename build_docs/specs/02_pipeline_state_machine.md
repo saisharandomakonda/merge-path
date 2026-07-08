@@ -31,7 +31,12 @@ their existing direct pipeline.
 Engagement kickoff is intentionally round-robin across active repositories. The
 periodic sweep orders repos by oldest/no recent engagement first, queues at most
 one first-contact engagement at a time, and respects the global comment cadence
-interval plus per-repo/global outstanding-comment caps.
+interval plus per-repo/global outstanding-comment caps. "Outstanding" means a
+recent unanswered first-contact comment inside the configured outstanding window,
+plus active engagement runs; old unanswered comments are still monitored, but
+they do not freeze new round-robin comments forever. Stale active engagement
+runs are failed before budget checks so abandoned worker state does not consume
+capacity.
 
 ### Issue lifecycle
 

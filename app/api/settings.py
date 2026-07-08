@@ -46,6 +46,9 @@ def get_settings(db: Session = Depends(get_db), user: User = Depends(current_use
         comment_global_min_interval_minutes=get_runtime_setting(
             db, "comment_global_min_interval_minutes", app_settings.comment_global_min_interval_minutes
         ),
+        outstanding_comment_window_hours=get_runtime_setting(
+            db, "outstanding_comment_window_hours", app_settings.outstanding_comment_window_hours
+        ),
     ).model_dump()
 
 
@@ -78,6 +81,7 @@ def update_settings(
         "max_outstanding_comments_per_repo",
         "max_outstanding_comments_global",
         "comment_global_min_interval_minutes",
+        "outstanding_comment_window_hours",
     ):
         v = getattr(body, k)
         if v is not None:

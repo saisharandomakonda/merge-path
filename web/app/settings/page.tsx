@@ -17,6 +17,7 @@ export default function SettingsPage() {
   const [perRepoCap, setPerRepoCap] = useState("");
   const [globalCap, setGlobalCap] = useState("");
   const [commentInterval, setCommentInterval] = useState("");
+  const [outstandingWindow, setOutstandingWindow] = useState("");
 
   const savePat = useMutation({
     mutationFn: () => putJson("/settings/pat", { github_pat: pat }),
@@ -34,6 +35,7 @@ export default function SettingsPage() {
       if (perRepoCap) body.max_outstanding_comments_per_repo = Number(perRepoCap);
       if (globalCap) body.max_outstanding_comments_global = Number(globalCap);
       if (commentInterval) body.comment_global_min_interval_minutes = Number(commentInterval);
+      if (outstandingWindow) body.outstanding_comment_window_hours = Number(outstandingWindow);
       return putJson("/settings", body);
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ["settings"] }),
@@ -86,7 +88,7 @@ export default function SettingsPage() {
           />
           Auto-engage after onboarding
         </label>
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
           <div>
             <label className="text-xs uppercase tracking-wide text-gray-600">Per repo outstanding</label>
             <input
@@ -117,11 +119,22 @@ export default function SettingsPage() {
               onChange={(e) => setCommentInterval(e.target.value)}
             />
           </div>
+          <div>
+            <label className="text-xs uppercase tracking-wide text-gray-600">Outstanding window hr</label>
+            <input
+              type="number"
+              className="input"
+              placeholder={String(s.outstanding_comment_window_hours)}
+              value={outstandingWindow}
+              onChange={(e) => setOutstandingWindow(e.target.value)}
+            />
+          </div>
         </div>
         <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm mt-3">
           <span>Per repo: <strong>{s.max_outstanding_comments_per_repo}</strong></span>
           <span>Global: <strong>{s.max_outstanding_comments_global}</strong></span>
           <span>Interval: <strong>{s.comment_global_min_interval_minutes}m</strong></span>
+          <span>Window: <strong>{s.outstanding_comment_window_hours}h</strong></span>
         </div>
         <button className="btn mt-3" onClick={() => saveSettings.mutate()} disabled={saveSettings.isPending}>
           {saveSettings.isPending ? "Saving..." : "Save cadence"}

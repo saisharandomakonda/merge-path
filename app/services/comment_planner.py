@@ -11,6 +11,7 @@ comment.
 from __future__ import annotations
 
 import re
+from datetime import UTC, datetime
 
 from app.db.models import (
     FixPlan,
@@ -362,6 +363,7 @@ def run_first_contact(repo_id: int, issue_id: int, run_id: int) -> bool:
                 c.status = "posted"
                 c.posted_url = resp.get("html_url")
                 c.github_comment_id = resp.get("id")
+                c.posted_at = datetime.now(UTC)
                 posted = True
             except GitHubError as exc:
                 emit_log(run_id, "warn", f"first-contact post failed: {exc.code}", stage="first_comment")
@@ -438,6 +440,7 @@ def run(repo_id: int, issue_id: int, run_id: int) -> None:
                 c.status = "posted"
                 c.posted_url = resp.get("html_url")
                 c.github_comment_id = resp.get("id")
+                c.posted_at = datetime.now(UTC)
             except GitHubError as exc:
                 emit_log(run_id, "warn", f"comment post failed: {exc.code}", stage="post_comment")
                 c.status = "skipped"
