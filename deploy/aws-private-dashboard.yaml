@@ -1,0 +1,137 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: Private HTTPS access to the Mergepath dashboard through CloudFront.
+
+Parameters:
+  InstancePublicDns:
+    Type: String
+    Description: Public DNS name of the Mergepath EC2 instance.
+  SecurityGroupId:
+    Type: AWS::EC2::SecurityGroup::Id
+    Description: Security group attached to the Mergepath EC2 instance.
+  CloudFrontPrefixListId:
+    Type: String
+    Description: AWS-managed CloudFront origin-facing prefix list ID.
+  BasicAuthToken:
+    Type: String
+    NoEcho: true
+    Description: Base64 value of username:password.
+  OriginSecret:
+    Type: String
+    NoEcho: true
+    MinLength: 32
+    Description: Secret header value shared by CloudFront and nginx.
+
+Resources:
+  CloudFrontToOriginIngress:
+    Type: AWS::EC2::SecurityGroupIngress
+    Properties:
+      GroupId: !Ref SecurityGroupId
+      IpProtocol: tcp
+      FromPort: 80
+      ToPort: 80
+      SourcePrefixListId: !Ref CloudFrontPrefixListId
+      Description: HTTPS dashboard traffic forwarded by CloudFront only
+
+  DashboardAuthFunction:
+    Type: AWS::CloudFront::Function
+    Properties:
+      Name: !Sub mergepath-dashboard-auth-${AWS::AccountId}
+      AutoPublish: true
+      FunctionConfig:
+        Comment: Require Basic Auth before forwarding dashboard requests.
+        Runtime: cloudfront-js-2.0
+      FunctionCode: !Sub |
+        function handler(event) {
+          var request = event.request;
+          var authorization = request.headers.authorization;
+          var expected = "Basic ${BasicAuthToken}";
+
+          if (!authorization || authorization.value !== expected) {
+            return {
+              statusCode: 401,
+              statusDescription: "Unauthorized",
+              headers: {
+                "www-authenticate": { value: "Basic realm=\"Mergepath\"" },
+                "cache-control": { value: "no-store" }
+              }
+            };
+          }
+
+          return request;
+        }
+
+  DashboardResponseHeaders:
+    Type: AWS::CloudFront::ResponseHeadersPolicy
+    Properties:
+      ResponseHeadersPolicyConfig:
+        Name: !Sub mergepath-dashboard-security-${AWS::AccountId}
+        Comment: Security headers for the private Mergepath dashboard.
+        SecurityHeadersConfig:
+          ContentTypeOptions:
+            Override: true
+          FrameOptions:
+            FrameOption: SAMEORIGIN
+            Override: true
+          ReferrerPolicy:
+            ReferrerPolicy: same-origin
+            Override: true
+          StrictTransportSecurity:
+            AccessControlMaxAgeSec: 31536000
+            IncludeSubdomains: true
+            Override: true
+
+  DashboardDistribution:
+    Type: AWS::CloudFront::Distribution
+    DependsOn: CloudFrontToOriginIngress
+    Properties:
+      DistributionConfig:
+        Comment: Mergepath private dashboard
+        Enabled: true
+        HttpVersion: http2and3
+        IPV6Enabled: true
+        PriceClass: PriceClass_100
+        Origins:
+          - Id: MergepathEc2Origin
+            DomainName: !Ref InstancePublicDns
+            OriginCustomHeaders:
+              - HeaderName: X-Mergepath-Origin
+                HeaderValue: !Ref OriginSecret
+            CustomOriginConfig:
+              HTTPPort: 80
+              OriginProtocolPolicy: http-only
+              OriginKeepaliveTimeout: 5
+              OriginReadTimeout: 60
+        DefaultCacheBehavior:
+          TargetOriginId: MergepathEc2Origin
+          ViewerProtocolPolicy: redirect-to-https
+          AllowedMethods:
+            - GET
+            - HEAD
+            - OPTIONS
+            - PUT
+            - PATCH
+            - POST
+            - DELETE
+          CachedMethods:
+            - GET
+            - HEAD
+            - OPTIONS
+          Compress: true
+          CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad
+          OriginRequestPolicyId: b689b0a8-53d0-40ab-baf2-68738e2966ac
+          ResponseHeadersPolicyId: !Ref DashboardResponseHeaders
+          FunctionAssociations:
+            - EventType: viewer-request
+              FunctionARN: !GetAtt DashboardAuthFunction.FunctionARN
+        Restrictions:
+          GeoRestriction:
+            RestrictionType: none
+        ViewerCertificate:
+          CloudFrontDefaultCertificate: true
+
+Outputs:
+  DashboardUrl:
+    Description: HTTPS URL for the private Mergepath dashboard.
+    Value: !Sub https://${DashboardDistribution.DomainName}
+  DistributionId:
+    Value: !Ref DashboardDistribution

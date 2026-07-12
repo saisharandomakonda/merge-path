@@ -47,10 +47,8 @@ export default function LivePage() {
   pausedRef.current = paused;
 
   useEffect(() => {
-    // Bypass the Next.js dev proxy for SSE (it buffers `text/event-stream`).
-    // Backend already has CORS for localhost:3000, so direct connect is fine.
-    const apiBase = process.env.NEXT_PUBLIC_API_BASE || "http://localhost:8000";
-    const es = new EventSource(`${apiBase}/api/v1/live`);
+    // Keep the live stream behind the same private origin as the dashboard.
+    const es = new EventSource("/api/v1/live");
     es.addEventListener("narration", (e) => {
       if (pausedRef.current) return;
       try {
