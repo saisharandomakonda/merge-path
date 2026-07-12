@@ -180,3 +180,47 @@ export type CommentsPage = {
   page_size: number;
   counts_by_kind: Record<string, number>;
 };
+
+export type OperationsHealth = {
+  status: "healthy" | "degraded" | "critical";
+  summary: string;
+  checked_at: string;
+  reasons: string[];
+  worker: {
+    healthy: boolean;
+    last_seen_at?: string | null;
+    age_seconds?: number | null;
+  };
+  repositories: {
+    total: number;
+    unpaused: number;
+    paused: number;
+    ready: number;
+    discovery_pool: number;
+    target: number;
+  };
+  pipeline: {
+    active: number;
+    active_by_kind: Record<string, number>;
+    stale_active: number;
+  };
+  engagement: {
+    usable_candidates: number;
+    paused_candidates: number;
+    comments_last_24h: number;
+    latest_comment?: {
+      id: number;
+      status: string;
+      posted_url?: string | null;
+      posted_at?: string | null;
+    } | null;
+    last_sweep?: {
+      at?: string;
+      result?: {
+        checked?: number;
+        queued?: number;
+        blocked_reasons?: Record<string, number>;
+      };
+    } | null;
+  };
+};

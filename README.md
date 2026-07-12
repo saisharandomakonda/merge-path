@@ -121,10 +121,12 @@ The frontend proxies `/api/v1/*` to the backend through `web/next.config.mjs`.
    runs guardrails, pushes, opens a PR, and schedules traction.
 6. The worker polls open PRs for comments, reviews, approval, merge/close state,
    updates traction, and adapts repo strategy.
+7. Working-pool maintenance recovers stale jobs, promotes repositories in
+   bounded batches, resumes incomplete onboarding, and rescans exhausted repos.
 
 ## UI Pages
 
-- `/` - dashboard metrics, funnel, recent activity
+- `/` - system health, worker/scheduler blockers, dashboard metrics, funnel, recent activity
 - `/repos` - add repos, auto-fetch candidates, list active repositories
 - `/repos/{id}` - profile, scan, PR patterns, issues, no-brainers, PRs, runs
 - `/discovery` - GitHub Search pool, filters, promote/skip candidates
@@ -151,6 +153,8 @@ Main route groups:
 - Runs: `/runs`, `/runs/{id}`, logs, stop, SSE stream
 - Metrics: overview, timeseries, by-repo, funnel
 - Settings: `/settings`, `/settings/pat`
+- Operations: `/operations/health` for worker heartbeat, queue health, pool
+  progress, candidate availability, and latest comment evidence
 
 ## Runtime Data
 

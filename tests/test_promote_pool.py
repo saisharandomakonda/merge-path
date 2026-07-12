@@ -88,6 +88,24 @@ def test_promote_respects_cap(db, tmp_env):
     assert db.query(Repository).filter(Repository.user_id == user.id).count() == 3
 
 
+def test_promote_limits_each_batch(db, tmp_env):
+    from app.db.models import Repository, User
+    from app.services.promote_pool import promote_pool_for_user
+
+    user = db.query(User).first()
+    _seed_pool(db, user.id, count=6)
+
+    with patch(
+        "app.services.promote_pool.GitHubClient.fork_repo",
+        side_effect=lambda full, **_: _fork_response(full),
+    ), patch("app.services.promote_pool.enqueue_run", return_value=1):
+        result = promote_pool_for_user(db, user, cap_override=20, batch_size=2)
+
+    assert result["promoted"] == 2
+    assert result["active"] == 2
+    assert db.query(Repository).filter(Repository.user_id == user.id).count() == 2
+
+
 def test_promote_skips_when_cap_full(db, tmp_env):
     from app.db.models import Repository, User
     from app.schemas.discovery import DiscoveryFilters

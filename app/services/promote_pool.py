@@ -9,6 +9,7 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
+from app.config import settings
 from app.db.models import DiscoveredRepository, Repository, User
 from app.pipeline.queue import enqueue_run
 from app.services.github_client import GitHubClient, GitHubError
@@ -75,6 +76,7 @@ def promote_pool_for_user(
     *,
     gh: GitHubClient | None = None,
     cap_override: int | None = None,
+    batch_size: int | None = None,
 ) -> dict[str, Any]:
     """Fill empty active slots from pool. Idempotent — safe to re-run."""
     filters = get_filters(db)
@@ -85,6 +87,7 @@ def promote_pool_for_user(
         return {"promoted": 0, "skipped": 0, "active": active, "cap": cap}
 
     slots = cap - active
+    limit = min(slots, max(1, batch_size or settings.promotion_batch_size))
     pool = (
         db.query(DiscoveredRepository)
         .filter(
@@ -92,7 +95,7 @@ def promote_pool_for_user(
             DiscoveredRepository.status == "pool",
         )
         .order_by(DiscoveredRepository.stars.desc().nullslast())
-        .limit(slots)
+        .limit(limit)
         .all()
     )
     if not pool:

@@ -64,6 +64,13 @@ class Settings(BaseSettings):
     comment_global_min_interval_minutes: int = 15
     outstanding_comment_window_hours: int = 6
     stale_engagement_run_hours: int = 6
+    stale_pipeline_run_hours: int = 2
+    stale_pending_run_hours: int = 2
+    promotion_batch_size: int = 5
+    onboarding_recovery_batch_size: int = 3
+    repo_rescan_batch_size: int = 2
+    repo_rescan_interval_hours: int = 24
+    worker_heartbeat_stale_seconds: int = 300
     # When True, both onboarding (kickoff_engagement stage) AND the periodic
     # auto_kickoff_engagement cron queue engagement (first-contact comment) runs
     # for eligible issues. Posts to real GitHub. Blast radius is bounded by the

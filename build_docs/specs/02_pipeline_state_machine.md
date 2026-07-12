@@ -29,7 +29,7 @@ anywhere; making someone respond to "can I fix this typo?" is worse. They keep
 their existing direct pipeline.
 
 Engagement kickoff is intentionally round-robin across active repositories. The
-periodic sweep orders repos by oldest/no recent engagement first, queues at most
+minute-level sweep orders repos by oldest/no recent engagement first, queues at most
 one first-contact engagement at a time, and respects the global comment cadence
 interval plus per-repo/global outstanding-comment caps. "Outstanding" means a
 recent unanswered first-contact comment inside the configured outstanding window,
@@ -40,6 +40,13 @@ capacity. Before a run is queued, the scheduler applies a cheap local candidate
 prefilter: obvious feature/support/question issues and low-evidence non-bug
 issues are abandoned locally so weak candidates do not repeatedly consume the
 round-robin slot.
+
+A separate five-minute working-pool maintenance job releases stale pipeline
+state, promotes only a bounded number of discovered repositories, resumes
+incomplete onboarding, and rescans old ready repositories that have no eligible
+candidates. This keeps a 100-200 repository pool productive without launching a
+hundred clone/onboarding jobs simultaneously. New work is not added when the
+active queue reaches four times worker concurrency.
 
 ### Issue lifecycle
 

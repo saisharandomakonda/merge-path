@@ -68,7 +68,7 @@ def _run_context(run_id: int) -> dict[str, Any]:
 
 # -- stage → narration rules (ordered, first match wins) -------------------
 
-_RULES: list[tuple[str, str, str]] = [
+_RULES: list[tuple[str, str, str | None]] = [
     # (stage, regex on message, output template). Empty stage matches any.
     # Templates can reference {repo}, {issue}, {kind}, plus named regex groups.
     ("fetch_metadata", r"metadata:\s*lang=(?P<lang>\S+)\s+stars=(?P<stars>\d+)",
@@ -77,7 +77,7 @@ _RULES: list[tuple[str, str, str]] = [
      "health|💯 {repo} — health {score} ({verdict})"),
     ("fetch_profile", r"profile:\s*primary=(?P<primary>\S+)",
      "profile|📋 {repo} — primary language {primary}"),
-    ("build_code_map", r"^->\s*build_code_map",
+    ("build_code_map", r"^(?:->\s*build_code_map|stage (?:started|completed): build_code_map)",
      None),  # filter — internal step header
     ("analyze_pr_patterns", r"analyzed\s+(?P<n>\d+)\s+merged\s+PRs",
      "patterns|🧭 {repo} — sampled {n} merged PRs"),
@@ -99,9 +99,9 @@ _RULES: list[tuple[str, str, str]] = [
      "post|📨 issue #{issue} — posted first-contact comment"),
     ("mark_commented", "",
      "wait|🕒 issue #{issue} — waiting for the maintainer"),
-    ("plan_fix", r"^->\s*plan_fix",
+    ("plan_fix", r"^(?:->\s*plan_fix|stage started: plan_fix)",
      "fix|🛠 issue #{issue} — drafting a fix plan"),
-    ("generate_patch", r"^->\s*generate_patch",
+    ("generate_patch", r"^(?:->\s*generate_patch|stage started: generate_patch)",
      "fix|🛠 issue #{issue} — generating patch with Codex"),
     ("validate", r"validate",
      "validate|🧪 issue #{issue} — running tests against the patch"),
@@ -134,7 +134,6 @@ _REPO_PLACEHOLDER = re.compile(r"\{repo\}")
 def _format(template: str, *, ctx: dict[str, Any], match: re.Match | None) -> str:
     repo = ctx.get("repo_full") or f"repo {ctx.get('repo_id', '?')}"
     issue_num = ctx.get("issue_num")
-    issue_part = f"#{issue_num}" if issue_num else f"id {ctx.get('issue_id', '?')}"
     text = _REPO_PLACEHOLDER.sub(repo, template)
     text = text.replace("{issue}", str(issue_num) if issue_num else "?")
     text = text.replace("{kind}", ctx.get("kind", "pipeline"))

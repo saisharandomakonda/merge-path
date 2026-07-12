@@ -43,6 +43,12 @@ def test_filters_internal_noise():
     )
     assert out is None
 
+    completed = narrate(
+        run_id=42, stage="build_code_map", level="info",
+        message="stage completed: build_code_map", ctx=_CTX,
+    )
+    assert completed is None
+
 
 def test_filters_retry_invalid_drafts():
     out = narrate(

@@ -21,7 +21,7 @@ export function ModeBanner() {
       <strong>Commenting mode</strong> — the bot will fetch, reproduce, and comment
       on issues, but <strong>will not open PRs</strong>.{" "}
       <Link href="/settings" className="underline">Switch to dev mode</Link>{" "}
-      when you're ready to ship code.
+      when you are ready to ship code.
     </div>
   );
 }

@@ -1,0 +1,215 @@
+"""Recover stale jobs and keep the active repository pool productive."""
+
+from __future__ import annotations
+
+from collections import Counter
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+from app.config import settings
+from app.db.models import Issue, PipelineRun, Repository, User
+from app.db.session import session_scope
+from app.pipeline.queue import enqueue_run
+from app.services.operations_health import record_pipeline_maintenance
+from app.services.promote_pool import promote_pool_for_user
+from app.utils.logging import get_logger
+
+_log = get_logger(__name__)
+_ACTIVE_STATUSES = ("pending", "running", "paused")
+_ONBOARDING_KINDS = ("onboarding", "rescan")
+
+
+def _utcnow() -> datetime:
+    return datetime.now(UTC)
+
+
+def _aware(value: datetime) -> datetime:
+    return value if value.tzinfo else value.replace(tzinfo=UTC)
+
+
+def recover_stale_pipeline_runs_sync(*, startup: bool = False) -> dict[str, Any]:
+    """Terminalize jobs that cannot still be executing.
+
+    A worker restart invalidates every row left in ``running``. Old pending
+    rows are also released so their stale ARQ jobs become harmless no-ops.
+    """
+    db = session_scope()
+    try:
+        now = _utcnow()
+        running_cutoff = now - timedelta(hours=settings.stale_pipeline_run_hours)
+        pending_cutoff = now - timedelta(hours=settings.stale_pending_run_hours)
+        released: Counter[str] = Counter()
+        rows = db.query(PipelineRun).filter(PipelineRun.status.in_(("running", "pending"))).all()
+        for run in rows:
+            moment = _aware(run.started_at or run.created_at)
+            error: str | None = None
+            if run.status == "running" and (startup or moment < running_cutoff):
+                error = "worker_restart_released" if startup else "stale_pipeline_run_released"
+            elif run.status == "pending" and moment < pending_cutoff:
+                error = "stale_pending_run_released"
+            if error is None:
+                continue
+            previous_status = run.status
+            run.status = "failed"
+            run.error = error
+            run.finished_at = now
+            released[f"{run.kind}:{previous_status}"] += 1
+        if released:
+            db.commit()
+            _log.warning("pipeline recovery released jobs: %s", dict(released))
+        return {"released": sum(released.values()), "by_kind": dict(released)}
+    finally:
+        db.close()
+
+
+def _has_active_run(db, repo_id: int) -> bool:
+    return (
+        db.query(PipelineRun)
+        .filter(PipelineRun.repo_id == repo_id, PipelineRun.status.in_(_ACTIVE_STATUSES))
+        .first()
+        is not None
+    )
+
+
+def _has_successful_onboarding(db, repo_id: int) -> bool:
+    return (
+        db.query(PipelineRun)
+        .filter(
+            PipelineRun.repo_id == repo_id,
+            PipelineRun.kind.in_(_ONBOARDING_KINDS),
+            PipelineRun.status == "succeeded",
+        )
+        .first()
+        is not None
+    )
+
+
+def _latest_successful_onboarding_at(db, repo_id: int) -> datetime | None:
+    run = (
+        db.query(PipelineRun)
+        .filter(
+            PipelineRun.repo_id == repo_id,
+            PipelineRun.kind.in_(_ONBOARDING_KINDS),
+            PipelineRun.status == "succeeded",
+        )
+        .order_by(PipelineRun.finished_at.desc())
+        .first()
+    )
+    return _aware(run.finished_at or run.created_at) if run else None
+
+
+def maintain_working_pool_sync() -> dict[str, Any]:
+    """Promote, recover, onboard, and rescan in bounded batches."""
+    recovery = recover_stale_pipeline_runs_sync()
+    db = session_scope()
+    try:
+        backlog_limit = max(settings.max_concurrent_runs * 4, settings.max_concurrent_runs)
+        user = db.query(User).first()
+        if user is None:
+            result = {
+                "recovery": recovery,
+                "promoted": 0,
+                "onboarding_queued": 0,
+                "rescans_queued": 0,
+                "backlog_limit": backlog_limit,
+            }
+        else:
+            active_runs = (
+                db.query(PipelineRun)
+                .filter(PipelineRun.status.in_(_ACTIVE_STATUSES))
+                .count()
+            )
+            promotion_capacity = max(0, backlog_limit - active_runs)
+            if promotion_capacity > 0:
+                try:
+                    promotion = promote_pool_for_user(
+                        db,
+                        user,
+                        batch_size=min(settings.promotion_batch_size, promotion_capacity),
+                    )
+                except Exception as exc:  # keep maintenance alive on GitHub/rate-limit failures
+                    _log.warning("working-pool promotion failed: %s", exc)
+                    promotion = {
+                        "promoted": 0,
+                        "skipped": 0,
+                        "active": db.query(Repository).count(),
+                    }
+            else:
+                promotion = {
+                    "promoted": 0,
+                    "skipped": 0,
+                    "active": db.query(Repository).count(),
+                }
+
+            repos = (
+                db.query(Repository)
+                .filter(Repository.paused.is_(False))
+                .order_by(Repository.id)
+                .all()
+            )
+            active_runs = (
+                db.query(PipelineRun)
+                .filter(PipelineRun.status.in_(_ACTIVE_STATUSES))
+                .count()
+            )
+            queue_capacity = max(0, backlog_limit - active_runs)
+            incomplete_limit = min(settings.onboarding_recovery_batch_size, queue_capacity)
+            incomplete_ids = [
+                repo.id
+                for repo in repos
+                if not _has_active_run(db, repo.id) and not _has_successful_onboarding(db, repo.id)
+            ][:incomplete_limit]
+
+            onboarding_queued = 0
+            for repo_id in incomplete_ids:
+                enqueue_run(db, repo_id=repo_id, kind="onboarding")
+                onboarding_queued += 1
+
+            rescan_cutoff = _utcnow() - timedelta(hours=settings.repo_rescan_interval_hours)
+            rescan_ids: list[int] = []
+            rescan_capacity = max(0, backlog_limit - active_runs - onboarding_queued)
+            rescan_limit = min(settings.repo_rescan_batch_size, rescan_capacity)
+            if onboarding_queued == 0 and rescan_limit > 0:
+                for repo in repos:
+                    if len(rescan_ids) >= rescan_limit:
+                        break
+                    if repo.health_verdict not in ("alive", "weak") or _has_active_run(db, repo.id):
+                        continue
+                    last_success = _latest_successful_onboarding_at(db, repo.id)
+                    if last_success is None or last_success > rescan_cutoff:
+                        continue
+                    eligible = (
+                        db.query(Issue)
+                        .filter(
+                            Issue.repo_id == repo.id,
+                            Issue.status == "detected",
+                            Issue.eligibility_verdict == "eligible",
+                        )
+                        .first()
+                    )
+                    if eligible is None:
+                        rescan_ids.append(repo.id)
+
+            for repo_id in rescan_ids:
+                enqueue_run(db, repo_id=repo_id, kind="rescan")
+
+            result = {
+                "recovery": recovery,
+                "promoted": promotion.get("promoted", 0),
+                "promotion_skipped": promotion.get("skipped", 0),
+                "active_repos": promotion.get("active", len(repos)),
+                "onboarding_queued": onboarding_queued,
+                "rescans_queued": len(rescan_ids),
+                "active_pipeline_backlog": active_runs + onboarding_queued + len(rescan_ids),
+                "backlog_limit": backlog_limit,
+            }
+            _log.info("working-pool maintenance: %s", result)
+    finally:
+        db.close()
+
+    record_pipeline_maintenance(result)
+    return result
+
+
+async def maintain_working_pool(ctx: dict[str, Any]) -> dict[str, Any]:
+    return maintain_working_pool_sync()

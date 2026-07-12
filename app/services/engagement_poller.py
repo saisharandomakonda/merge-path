@@ -412,16 +412,29 @@ def _round_robin_repo_ids(db) -> list[int]:
     return [repo_id for _, repo_id in ranked]
 
 
-def kickoff_for_repo(repo_id: int, run_id: int | None = None, *, max_to_queue: int = 1) -> int:
+def kickoff_for_repo(
+    repo_id: int,
+    run_id: int | None = None,
+    *,
+    max_to_queue: int = 1,
+    diagnostics: dict[str, Any] | None = None,
+) -> int:
     """Queue engagement (first-contact) runs for eligible `detected` issues,
     respecting round-robin cadence plus per-repo/global outstanding caps.
     Returns how many were queued."""
     db = session_scope()
     try:
+        if diagnostics is not None:
+            diagnostics.clear()
+            diagnostics["repo_id"] = repo_id
         if max_to_queue <= 0:
+            if diagnostics is not None:
+                diagnostics["outcome"] = "no_requested_capacity"
             return 0
         _release_stale_engagement_runs(db)
         if not _runtime_bool(db, "auto_engage_after_onboarding", settings.auto_engage_after_onboarding):
+            if diagnostics is not None:
+                diagnostics["outcome"] = "auto_engage_disabled"
             return 0
         wait_seconds = _global_cadence_wait_seconds(db)
         if wait_seconds > 0:
@@ -434,9 +447,13 @@ def kickoff_for_repo(repo_id: int, run_id: int | None = None, *, max_to_queue: i
                     f"engagement cadence active; next queue in ~{wait_seconds}s",
                     stage="kickoff_engagement",
                 )
+            if diagnostics is not None:
+                diagnostics.update(outcome="cadence_wait", cadence_wait_seconds=wait_seconds)
             return 0
         repo = db.query(Repository).filter(Repository.id == repo_id).first()
         if not repo or repo.paused:
+            if diagnostics is not None:
+                diagnostics["outcome"] = "repo_missing_or_paused"
             return 0
         per_repo_cap = _runtime_int(
             db, "max_outstanding_comments_per_repo", settings.max_outstanding_comments_per_repo
@@ -448,6 +465,10 @@ def kickoff_for_repo(repo_id: int, run_id: int | None = None, *, max_to_queue: i
         global_budget = global_cap - _outstanding_count(db)
         budget = max(0, min(per_repo_budget, global_budget, max_to_queue))
         if budget <= 0:
+            if diagnostics is not None:
+                diagnostics["outcome"] = (
+                    "global_outstanding_cap" if global_budget <= 0 else "repo_outstanding_cap"
+                )
             return 0
         fetch_limit = max(budget * 10, 10)
         candidates = (
@@ -461,10 +482,17 @@ def kickoff_for_repo(repo_id: int, run_id: int | None = None, *, max_to_queue: i
             .limit(fetch_limit)
             .all()
         )
+        if diagnostics is not None:
+            diagnostics["eligible_candidates"] = len(candidates)
+        if not candidates:
+            if diagnostics is not None:
+                diagnostics["outcome"] = "no_eligible_candidates"
+            return 0
         user = db.query(User).filter(User.id == repo.user_id).first()
         gh = GitHubClient.for_user(user)
         our_logins = issue_preflight.user_logins(db, gh)
         queued = 0
+        rejection_reasons: dict[str, int] = {}
         for issue in candidates:
             if queued >= budget:
                 break
@@ -478,6 +506,9 @@ def kickoff_for_repo(repo_id: int, run_id: int | None = None, *, max_to_queue: i
                 .first()
             )
             if existing_run is not None:
+                rejection_reasons["candidate_already_running"] = (
+                    rejection_reasons.get("candidate_already_running", 0) + 1
+                )
                 continue
             local_decision = issue_preflight.prefilter_engagement_candidate(
                 db,
@@ -485,6 +516,8 @@ def kickoff_for_repo(repo_id: int, run_id: int | None = None, *, max_to_queue: i
                 run_id=run_id,
             )
             if not local_decision.ok:
+                reason = local_decision.reason or "local_prefilter_rejected"
+                rejection_reasons[reason] = rejection_reasons.get(reason, 0) + 1
                 continue
             decision = issue_preflight.preflight_issue(
                 db,
@@ -495,10 +528,16 @@ def kickoff_for_repo(repo_id: int, run_id: int | None = None, *, max_to_queue: i
                 run_id=run_id,
             )
             if not decision.ok:
+                reason = decision.reason or "github_preflight_rejected"
+                rejection_reasons[reason] = rejection_reasons.get(reason, 0) + 1
                 continue
             enqueue_run(db, repo_id=repo_id, kind="engagement", issue_id=issue.id)
             queued += 1
         db.commit()
+        if diagnostics is not None:
+            diagnostics["queued"] = queued
+            diagnostics["candidate_rejections"] = rejection_reasons
+            diagnostics["outcome"] = "queued" if queued else "candidates_rejected"
         if run_id is not None and queued:
             from app.log_bus import emit_log
 
@@ -509,7 +548,18 @@ def kickoff_for_repo(repo_id: int, run_id: int | None = None, *, max_to_queue: i
         db.close()
 
 
-def kickoff_engagement_for_all_repos_sync() -> dict[str, int]:
+def _finish_engagement_sweep(result: dict[str, Any]) -> dict[str, Any]:
+    try:
+        from app.services.operations_health import record_engagement_sweep
+
+        record_engagement_sweep(result)
+    except Exception as exc:  # pragma: no cover - telemetry must not stop scheduling
+        _log.warning("engagement sweep snapshot failed: %s", exc)
+    _log.info("auto_kickoff_engagement: %s", result)
+    return result
+
+
+def kickoff_engagement_for_all_repos_sync() -> dict[str, Any]:
     """Periodic auto-engage: scan every alive, unpaused repo and queue
     at most one engagement run, choosing the repo with the oldest/no recent
     engagement first. Caps, cadence, preflight, and the LLM engageability gate
@@ -523,22 +573,35 @@ def kickoff_engagement_for_all_repos_sync() -> dict[str, int]:
     try:
         released = _release_stale_engagement_runs(db)
         if not _runtime_bool(db, "auto_engage_after_onboarding", settings.auto_engage_after_onboarding):
-            return {"checked": 0, "queued": 0, "skipped_repos": 0, "stale_runs_released": released}
+            return _finish_engagement_sweep({
+                "checked": 0,
+                "queued": 0,
+                "skipped_repos": 0,
+                "stale_runs_released": released,
+                "blocked_reasons": {"auto_engage_disabled": 1},
+            })
 
         repo_ids = _round_robin_repo_ids(db)
         if not repo_ids:
-            return {"checked": 0, "queued": 0, "skipped_repos": 0, "stale_runs_released": released}
+            return _finish_engagement_sweep({
+                "checked": 0,
+                "queued": 0,
+                "skipped_repos": 0,
+                "stale_runs_released": released,
+                "blocked_reasons": {"no_unpaused_repositories": 1},
+            })
 
         wait_seconds = _global_cadence_wait_seconds(db)
         if wait_seconds > 0:
             _log.info("auto_kickoff_engagement: cadence wait %ss", wait_seconds)
-            return {
+            return _finish_engagement_sweep({
                 "checked": 0,
                 "queued": 0,
                 "skipped_repos": len(repo_ids),
                 "cadence_wait_seconds": wait_seconds,
                 "stale_runs_released": released,
-            }
+                "blocked_reasons": {"cadence_wait": len(repo_ids)},
+            })
 
         # Global budget cuts the loop short.
         global_cap = _runtime_int(
@@ -547,15 +610,23 @@ def kickoff_engagement_for_all_repos_sync() -> dict[str, int]:
         global_budget = global_cap - _outstanding_count(db)
         if global_budget <= 0:
             _log.info("auto_kickoff_engagement: global cap hit; skipping all")
-            return {
+            return _finish_engagement_sweep({
                 "checked": 0,
                 "queued": 0,
                 "skipped_repos": len(repo_ids),
                 "global_cap_hit": True,
                 "stale_runs_released": released,
-            }
+                "blocked_reasons": {"global_outstanding_cap": len(repo_ids)},
+            })
 
-        counts = {"checked": 0, "queued": 0, "skipped_repos": 0, "stale_runs_released": released}
+        counts: dict[str, Any] = {
+            "checked": 0,
+            "queued": 0,
+            "skipped_repos": 0,
+            "stale_runs_released": released,
+            "blocked_reasons": {},
+            "candidate_rejections": {},
+        }
     finally:
         db.close()
 
@@ -567,21 +638,30 @@ def kickoff_engagement_for_all_repos_sync() -> dict[str, int]:
             counts["skipped_repos"] += len(repo_ids) - idx
             continue
         counts["checked"] += 1
+        diagnostics: dict[str, Any] = {}
         try:
-            queued = kickoff_for_repo(repo_id, max_to_queue=1)
+            queued = kickoff_for_repo(repo_id, max_to_queue=1, diagnostics=diagnostics)
         except Exception as exc:  # pragma: no cover -- defensive
             _log.warning("auto_kickoff_engagement: repo %s failed: %s", repo_id, exc)
             counts["skipped_repos"] += 1
+            blocked = counts["blocked_reasons"]
+            blocked["repo_error"] = blocked.get("repo_error", 0) + 1
             continue
         counts["queued"] += queued
+        if not queued:
+            outcome = diagnostics.get("outcome", "unknown")
+            blocked = counts["blocked_reasons"]
+            blocked[outcome] = blocked.get(outcome, 0) + 1
+        for reason, amount in diagnostics.get("candidate_rejections", {}).items():
+            rejected = counts["candidate_rejections"]
+            rejected[reason] = rejected.get(reason, 0) + amount
         if queued:
             counts["skipped_repos"] += len(repo_ids) - idx - 1
             break
-    _log.info("auto_kickoff_engagement: %s", counts)
-    return counts
+    return _finish_engagement_sweep(counts)
 
 
-async def auto_kickoff_engagement(ctx: dict[str, Any]) -> dict[str, int]:
+async def auto_kickoff_engagement(ctx: dict[str, Any]) -> dict[str, Any]:
     return kickoff_engagement_for_all_repos_sync()
 
 

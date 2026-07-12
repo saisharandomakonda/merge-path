@@ -104,12 +104,15 @@ After retries → abandon issue with `abandon_reason='codex_failed:<error>'`.
 | Repo became private | Mark repo `red`, halt traction polling |
 | User's PAT lost permission | Pause repo, alert |
 
-## Worker crashes
+## Worker crashes and queue stalls
 
 | Failure | Action |
 |---|---|
-| Celery worker OOM | Beat job detects orphan `running` runs older than max stage timeout, marks `failed` |
-| Worker restart mid-stage | Same orphan-detection logic; affected run is failed (no auto-retry — let user decide) |
+| ARQ worker OOM | Periodic maintenance detects orphan `running` runs older than the configured timeout and marks them `failed` |
+| Worker restart mid-stage | Startup recovery immediately fails every leftover `running` row, then working-pool maintenance queues replacement onboarding/rescan work |
+| Pending row has no corresponding queue job | Periodic maintenance marks old `pending` rows `failed`; the stale ARQ delivery becomes a no-op |
+| Large pool increase creates an onboarding burst | Promotion, onboarding recovery, and rescans run in separate bounded batches |
+| SQLite connection pool exhausted | SQLite uses short-lived connections with WAL and `NullPool`; pipeline orchestration does not hold a session across stages |
 | Database connection lost | Worker exits, supervisor restarts |
 | Redis connection lost | Worker exits, supervisor restarts; SSE clients reconnect |
 

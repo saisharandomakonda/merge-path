@@ -13,6 +13,7 @@ from typing import Any
 from sqlalchemy import create_engine, event
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session, declarative_base, sessionmaker
+from sqlalchemy.pool import NullPool
 
 from app.config import settings
 
@@ -32,6 +33,10 @@ def _build_engine() -> Engine:
             future=True,
             echo=False,
             connect_args={"check_same_thread": False, "timeout": 30},
+            # Worker stages intentionally use short, independent sessions.
+            # NullPool prevents a burst of onboarding jobs from exhausting a
+            # small fixed QueuePool while SQLite WAL handles concurrency.
+            poolclass=NullPool,
         )
 
         @event.listens_for(engine, "connect")

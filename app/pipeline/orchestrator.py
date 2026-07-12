@@ -9,6 +9,9 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from datetime import UTC, datetime
+from time import monotonic
+
+from sqlalchemy.orm.exc import StaleDataError
 
 from app.db.models import (
     Issue,
@@ -65,35 +68,41 @@ def run_pipeline_sync(run_id: int) -> None:
 
         run.status = "running"
         run.started_at = datetime.now(UTC)
-        db.commit()
-
-        emit_log(run.id, "info", f"start {run.kind} pipeline", stage=None, meta={"repo": repo.id})
-
+        run_kind = run.kind
+        repo_id = repo.id
         try:
-            if run.kind in ("onboarding", "rescan"):
-                _execute_stages(run.id, repo.id, ONBOARDING_STAGES, _onboarding_stage)
-            elif run.kind == "engagement":
-                _execute_stages(run.id, repo.id, ENGAGEMENT_STAGES, _engagement_stage)
-            elif run.kind == "issue_fix":
-                _execute_stages(run.id, repo.id, ISSUE_FIX_STAGES, _issue_fix_stage)
-            elif run.kind == "no_brainer_fix":
-                _execute_stages(run.id, repo.id, NO_BRAINER_STAGES, _no_brainer_stage)
-            else:
-                raise ValueError(f"unknown kind: {run.kind}")
-        except _Cancelled:
-            _terminal(run_id, "cancelled", message="cancelled by user")
+            db.commit()
+        except StaleDataError:
+            _log.info("run %s disappeared before execution; skipping", run_id)
             return
-        except _Abandon as exc:
-            _terminal(run_id, "abandoned", abandon_reason=str(exc), message=str(exc))
-            return
-        except Exception as exc:
-            _log.exception("pipeline failed: %s", exc)
-            _terminal(run_id, "failed", error=str(exc), message=f"failed: {exc}")
-            return
-
-        _terminal(run_id, "succeeded", message="pipeline complete")
     finally:
         db.close()
+
+    emit_log(run_id, "info", f"start {run_kind} pipeline", stage=None, meta={"repo": repo_id})
+
+    try:
+        if run_kind in ("onboarding", "rescan"):
+            _execute_stages(run_id, repo_id, ONBOARDING_STAGES, _onboarding_stage)
+        elif run_kind == "engagement":
+            _execute_stages(run_id, repo_id, ENGAGEMENT_STAGES, _engagement_stage)
+        elif run_kind == "issue_fix":
+            _execute_stages(run_id, repo_id, ISSUE_FIX_STAGES, _issue_fix_stage)
+        elif run_kind == "no_brainer_fix":
+            _execute_stages(run_id, repo_id, NO_BRAINER_STAGES, _no_brainer_stage)
+        else:
+            raise ValueError(f"unknown kind: {run_kind}")
+    except _Cancelled:
+        _terminal(run_id, "cancelled", message="cancelled by user")
+        return
+    except _Abandon as exc:
+        _terminal(run_id, "abandoned", abandon_reason=str(exc), message=str(exc))
+        return
+    except Exception as exc:
+        _log.exception("pipeline failed: %s", exc)
+        _terminal(run_id, "failed", error=str(exc), message=f"failed: {exc}")
+        return
+
+    _terminal(run_id, "succeeded", message="pipeline complete")
 
 
 class _Abandon(Exception):
@@ -135,8 +144,26 @@ def _execute_stages(
             break
         _check_cancel(run_id)
         _set_stage(run_id, stage)
-        emit_log(run_id, "info", f"-> {stage}", stage=stage)
-        handler(run_id, repo_id, stage)
+        started = monotonic()
+        emit_log(run_id, "info", f"stage started: {stage}", stage=stage)
+        try:
+            handler(run_id, repo_id, stage)
+        except Exception as exc:
+            emit_log(
+                run_id,
+                "error",
+                f"stage failed: {stage} ({type(exc).__name__})",
+                stage=stage,
+                meta={"duration_ms": round((monotonic() - started) * 1000)},
+            )
+            raise
+        emit_log(
+            run_id,
+            "info",
+            f"stage completed: {stage}",
+            stage=stage,
+            meta={"duration_ms": round((monotonic() - started) * 1000)},
+        )
 
 
 def _terminal(run_id: int, status: str, *, error: str | None = None, abandon_reason: str | None = None, message: str = "") -> None:
@@ -151,11 +178,12 @@ def _terminal(run_id: int, status: str, *, error: str | None = None, abandon_rea
             r.error = error
         if abandon_reason:
             r.abandon_reason = abandon_reason
+        stage = r.stage
         db.commit()
-        if message:
-            emit_log(run_id, "info" if status == "succeeded" else "warn", message, stage=r.stage)
     finally:
         db.close()
+    if message:
+        emit_log(run_id, "info" if status == "succeeded" else "warn", message, stage=stage)
 
 
 def _abandon_issue(issue_id: int, reason: str) -> None:

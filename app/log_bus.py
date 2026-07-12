@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
+
+from sqlalchemy.exc import IntegrityError
 
 from app.db.models import LogEvent
 from app.db.session import session_scope
@@ -25,7 +27,7 @@ def emit_log(
 
     Tolerant of any failure — logging must never break the pipeline.
     """
-    ts = datetime.now(timezone.utc)
+    ts = datetime.now(UTC)
     event = {
         "run_id": run_id,
         "ts": ts.isoformat(),
@@ -58,6 +60,9 @@ def emit_log(
             )
         )
         db.commit()
+    except IntegrityError:
+        db.rollback()
+        _log.info("log skipped because run %s no longer exists", run_id)
     except Exception as exc:  # pragma: no cover
         _log.warning("log persist failed: %s", exc)
     finally:

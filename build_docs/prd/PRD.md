@@ -18,7 +18,8 @@ We're building a **fully autonomous agent** that behaves like a senior contribut
 ## 2. Goals
 
 - Autonomously contribute to OSS repos with real merge probability
-- Build trust in 5–8 repos in parallel
+- Maintain a 100-200 repository working pool while limiting expensive pipeline
+  execution to the configured concurrency
 - Skip what we can't reproduce — never engage without proof
 - Track every PR's traction and adapt strategy per repo
 - Full UI to monitor, override, and analyze
@@ -39,7 +40,7 @@ We're building a **fully autonomous agent** that behaves like a senior contribut
 2. Smallest possible diff
 3. Reproduce before code, comment with proof
 4. Skip silently when confidence < 0.7
-5. Spread across repos, never spam one
+5. Spread across repos in round-robin order, never spam one
 6. Tests added when relevant
 7. Maintainer-friendly PR template enforced
 8. No formatting noise, no opportunistic cleanup

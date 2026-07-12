@@ -11,9 +11,17 @@ export default function PRsPage() {
   const q = useQuery({ queryKey: ["prs"], queryFn: () => api<Page<PR>>("/prs?page_size=100") });
 
   if (q.isLoading) return <p>Loading…</p>;
+  if (q.isError) return <p className="text-sm text-oxblood">Failed to load pull requests.</p>;
   const items = q.data?.items ?? [];
 
-  if (!items.length) return <p className="text-sm text-gray-500">No PRs yet.</p>;
+  if (!items.length) {
+    return (
+      <div className="space-y-4">
+        <h1 className="text-2xl">Pull requests</h1>
+        <p className="text-sm text-gray-500">No PRs yet.</p>
+      </div>
+    );
+  }
 
   const grouped: Record<string, PR[]> = {};
   for (const p of items) {

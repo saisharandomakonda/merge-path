@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
 import Link from "next/link";
+import type { OperationsHealth } from "@/lib/types";
 
 type Overview = {
   total_repos: number;
@@ -28,6 +29,11 @@ type Funnel = {
 const COLORS = { green: "#2D5016", yellow: "#A07800", red: "#7C2D12", blacklist: "#222" };
 
 export default function Dashboard() {
+  const operations = useQuery({
+    queryKey: ["operations-health"],
+    queryFn: () => api<OperationsHealth>("/operations/health"),
+    refetchInterval: 30_000,
+  });
   const overview = useQuery({ queryKey: ["overview"], queryFn: () => api<Overview>("/metrics/overview") });
   const funnel = useQuery({ queryKey: ["funnel"], queryFn: () => api<Funnel>("/metrics/funnel") });
   const recent = useQuery({
@@ -43,6 +49,12 @@ export default function Dashboard() {
   return (
     <div className="space-y-8">
       <h1 className="text-2xl">Dashboard</h1>
+
+      <OperationsPanel
+        data={operations.data}
+        loading={operations.isLoading}
+        failed={operations.isError}
+      />
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         <Stat label="Total repos" value={o.total_repos} />
@@ -115,6 +127,87 @@ export default function Dashboard() {
           <p className="text-sm text-gray-500">No runs yet. Add a repo to begin.</p>
         )}
       </section>
+    </div>
+  );
+}
+
+function OperationsPanel({
+  data,
+  loading,
+  failed,
+}: {
+  data?: OperationsHealth;
+  loading: boolean;
+  failed: boolean;
+}) {
+  if (loading) {
+    return <section className="card text-sm">Checking worker and scheduler status...</section>;
+  }
+  if (failed || !data) {
+    return <section className="card text-sm text-oxblood">Operational status is unavailable.</section>;
+  }
+
+  const badge = data.status === "healthy" ? "green" : data.status === "critical" ? "red" : "navy";
+  const sweep = data.engagement.last_sweep?.result;
+  const blockers = Object.entries(sweep?.blocked_reasons ?? {})
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 3);
+
+  return (
+    <section className="card">
+      <div className="flex flex-wrap items-start justify-between gap-3 mb-4">
+        <div>
+          <div className="flex items-center gap-2">
+            <h2 className="font-serif text-lg">System status</h2>
+            <span className={`badge ${badge}`}>{data.status}</span>
+          </div>
+          <p className="text-sm text-gray-600 mt-1">{data.summary}</p>
+        </div>
+        <span className="font-mono text-xs text-gray-500">
+          worker {data.worker.age_seconds == null ? "unknown" : `${data.worker.age_seconds}s ago`}
+        </span>
+      </div>
+
+      <div className="grid grid-cols-2 md:grid-cols-5 gap-x-6 gap-y-3 text-sm">
+        <Metric label="Working repos" value={`${data.repositories.unpaused}/${data.repositories.target}`} />
+        <Metric label="Ready repos" value={data.repositories.ready} />
+        <Metric label="Candidate pool" value={data.repositories.discovery_pool} />
+        <Metric label="Usable issues" value={data.engagement.usable_candidates} />
+        <Metric label="Comments 24h" value={data.engagement.comments_last_24h} />
+      </div>
+
+      {data.reasons.length > 0 && (
+        <ul className="mt-4 border-t border-edge pt-3 text-sm space-y-1">
+          {data.reasons.map((reason) => <li key={reason}>{reason}</li>)}
+        </ul>
+      )}
+
+      <div className="mt-4 border-t border-edge pt-3 flex flex-wrap gap-x-6 gap-y-1 text-xs text-gray-600">
+        <span>Active runs: {data.pipeline.active}</span>
+        <span>Last sweep: checked {sweep?.checked ?? 0}, queued {sweep?.queued ?? 0}</span>
+        {blockers.length > 0 && (
+          <span>Top blockers: {blockers.map(([key, count]) => `${key} (${count})`).join(", ")}</span>
+        )}
+        {data.engagement.latest_comment?.posted_url && (
+          <a
+            href={data.engagement.latest_comment.posted_url}
+            target="_blank"
+            rel="noreferrer"
+            className="underline text-navy"
+          >
+            Latest GitHub comment
+          </a>
+        )}
+      </div>
+    </section>
+  );
+}
+
+function Metric({ label, value }: { label: string; value: number | string }) {
+  return (
+    <div>
+      <div className="text-xs uppercase text-gray-500">{label}</div>
+      <div className="font-mono text-lg mt-1">{value}</div>
     </div>
   );
 }

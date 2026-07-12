@@ -94,7 +94,7 @@ export default function CommentsPage() {
       {data && data.items.length === 0 && (
         <div className="card text-sm text-gray-600">
           No comments yet. Once the engagement pipeline posts a first-contact comment,
-          it'll show up here.
+          it will show up here.
         </div>
       )}
 

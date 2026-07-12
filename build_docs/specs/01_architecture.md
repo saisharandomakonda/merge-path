@@ -132,14 +132,18 @@ Every pipeline stage writes:
 3. **Stage end** — update `pipeline_runs.status` (`succeeded` / `failed` /
    `abandoned` / `cancelled`)
 
-If an ARQ worker crashes mid-stage, an orphan `running` row stays. (Future
-work: a beat job to scan for orphans older than max stage timeout.)
+On worker startup, every orphaned `running` row is failed because its process no
+longer exists. Periodic maintenance also releases stale `running` and `pending`
+rows, then queues replacement onboarding/rescan work in bounded batches.
 
 ## Concurrency
 
 - One pipeline at a time per repo (Redis lock by `repo_id`)
 - Up to N parallel pipelines across different repos (env: `MAX_CONCURRENT_RUNS`,
   default 3)
+- The repository working-pool target may be 100-200. Pool size is not execution
+  concurrency: promotion is batched, incomplete onboarding is recovered in
+  batches, and old candidate-exhausted repos are rescanned in batches.
 
 ## Working Directory
 

@@ -12,9 +12,11 @@ from app.config import settings
 
 
 async def startup(ctx: dict) -> None:
-    from app.services.engagement_poller import release_orphaned_engagement_runs_sync
+    from app.services.operations_health import record_worker_heartbeat_sync
+    from app.services.pipeline_maintenance import recover_stale_pipeline_runs_sync
 
-    release_orphaned_engagement_runs_sync()
+    recovery = recover_stale_pipeline_runs_sync(startup=True)
+    record_worker_heartbeat_sync({"startup_recovery": recovery})
 
 
 async def shutdown(ctx: dict) -> None:
@@ -30,11 +32,14 @@ try:
     from app.pipeline.traction_worker import poll_traction
     from app.services.discussion_engager import run_discussion_engager
     from app.services.engagement_poller import auto_kickoff_engagement, poll_engagement
+    from app.services.operations_health import record_worker_heartbeat
+    from app.services.pipeline_maintenance import maintain_working_pool
 
     class WorkerSettings:
         functions = [
             run_pipeline_arq, poll_traction, discover_repos,
             poll_engagement, run_discussion_engager, auto_kickoff_engagement,
+            record_worker_heartbeat, maintain_working_pool,
         ]
         on_startup = startup
         on_shutdown = shutdown
@@ -44,12 +49,17 @@ try:
             cron(discover_repos, hour={9}, minute={0}, run_at_startup=False),
             cron(poll_engagement, hour={1, 7, 13, 19}, minute={0}, run_at_startup=False),
             cron(run_discussion_engager, hour={3, 15}, minute={30}, run_at_startup=False),
-            # Periodic auto-engage sweep — every 5 min + once on worker boot.
-            # Each sweep is cheap (DB query + enqueues); the expensive work
-            # happens in engagement runs, which respect the global cap.
+            cron(record_worker_heartbeat, minute=set(range(60)), run_at_startup=True),
+            cron(
+                maintain_working_pool,
+                minute={2, 7, 12, 17, 22, 27, 32, 37, 42, 47, 52, 57},
+                run_at_startup=True,
+            ),
+            # Candidate screening runs every minute; expensive work remains
+            # bounded by worker concurrency and comment safety gates.
             cron(
                 auto_kickoff_engagement,
-                minute={0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55},
+                minute=set(range(60)),
                 run_at_startup=True,
             ),
         ]

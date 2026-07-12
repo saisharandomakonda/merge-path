@@ -23,7 +23,7 @@ class DiscoveryFilters(BaseModel):
     )
     pushed_within_days: int = Field(default=30, ge=1, le=365)
     per_run_limit: int = Field(default=50, ge=1, le=100)
-    active_cap: int = Field(default=50, ge=1, le=100)
+    active_cap: int = Field(default=50, ge=1, le=200)
 
     @field_validator("languages")
     @classmethod
@@ -45,7 +45,7 @@ class DiscoveryFiltersUpdate(BaseModel):
     min_total_open_issues: int | None = Field(default=None, ge=0)
     pushed_within_days: int | None = Field(default=None, ge=1, le=365)
     per_run_limit: int | None = Field(default=None, ge=1, le=100)
-    active_cap: int | None = Field(default=None, ge=1, le=100)
+    active_cap: int | None = Field(default=None, ge=1, le=200)
 
 
 class DiscoveredRepoOut(BaseModel):

@@ -48,8 +48,8 @@ def enqueue_run(
     )
     db.add(run)
     db.flush()
-    db.commit()
     run_id = run.id
+    db.commit()
 
     _dispatch(run_id)
     return run_id
@@ -58,16 +58,18 @@ def enqueue_run(
 def _dispatch(run_id: int) -> None:
     """Try ARQ first; fall back to threaded inline execution."""
     try:
+        import anyio
         from arq import create_pool  # type: ignore
         from arq.connections import RedisSettings  # type: ignore
 
         # ARQ requires async; we invoke it synchronously via anyio.from_thread
-        import anyio
-
         async def _enq() -> None:
             redis_settings = RedisSettings.from_dsn(settings.redis_url)
             pool = await create_pool(redis_settings)
-            await pool.enqueue_job("run_pipeline_arq", run_id)
+            try:
+                await pool.enqueue_job("run_pipeline_arq", run_id)
+            finally:
+                await pool.aclose()
 
         try:
             anyio.from_thread.run(_enq)
@@ -94,7 +96,8 @@ def _run_inline(run_id: int) -> None:
 
 async def run_pipeline_arq(ctx: dict[str, Any], run_id: int) -> None:
     """ARQ task wrapper."""
-    from app.pipeline.orchestrator import run_pipeline_sync
     import asyncio
+
+    from app.pipeline.orchestrator import run_pipeline_sync
 
     await asyncio.get_running_loop().run_in_executor(None, run_pipeline_sync, run_id)
