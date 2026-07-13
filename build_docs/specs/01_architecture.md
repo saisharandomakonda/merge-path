@@ -140,7 +140,7 @@ rows, then queues replacement onboarding/rescan work in bounded batches.
 
 Posted first-contact comments also have a persisted outcome snapshot. The
 engagement poller refreshes a snapshot whenever it checks an issue, and a
-separate ARQ cron refreshes bounded oldest-first batches every 15 minutes. The
+separate ARQ cron refreshes bounded oldest-first batches every 5 minutes. The
 snapshot classifies external replies as maintainer, contributor, or bot and
 stores responder identities plus the latest reply. `GET /metrics/results`
 aggregates only these externally visible outcomes; it does not report compute

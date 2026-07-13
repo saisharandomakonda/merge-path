@@ -120,8 +120,8 @@ The orchestrator skips the comment entirely (silently — no comment, no PR) if:
 
 The default production posture is aggressive but bounded:
 
-- active repository pool target: 30-50 repos
-- global first-contact queue interval: 15 minutes
+- active repository pool target: 100-200 repos
+- global first-contact queue interval: 5 minutes
 - max outstanding first-contact comments per repo: 2
 - max outstanding first-contact comments globally: 100
 - outstanding first-contact window: 6 hours

@@ -13,7 +13,7 @@ def test_get_settings_default(client, monkeypatch):
     assert j["auto_engage_after_onboarding"] is True
     assert j["max_outstanding_comments_per_repo"] == 2
     assert j["max_outstanding_comments_global"] == 100
-    assert j["comment_global_min_interval_minutes"] == 15
+    assert j["comment_global_min_interval_minutes"] == 5
     assert j["outstanding_comment_window_hours"] == 6
 
 

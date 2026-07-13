@@ -58,6 +58,25 @@ def test_first_contact_rejects_hype():
     assert not ok and reason.startswith("banned")
 
 
+def test_first_contact_allows_eta_letters_inside_details():
+    text = (
+        "The reproduction details point to `parser.py:tokenize`, where the empty-input path "
+        "reads the first token before checking the list. A focused fix would add the guard "
+        "there with one regression test."
+    )
+    ok, reason = validate_first_contact(text)
+    assert ok, reason
+
+
+def test_first_contact_rejects_standalone_eta():
+    text = (
+        "The failure points to `parser.py:tokenize`, and a guard plus regression test should "
+        "cover it. I can provide an ETA after maintainers confirm the direction."
+    )
+    ok, reason = validate_first_contact(text)
+    assert not ok and reason == "banned:ETA"
+
+
 def test_first_contact_prompt_selects_non_repro_style_for_weak_evidence():
     from app.db.models import Issue, IssueInvestigation
 
@@ -190,6 +209,32 @@ def test_run_first_contact_posts_comment(tmp_env):
         assert c.posted_at is not None
     finally:
         s.close()
+
+
+def test_run_first_contact_retry_uses_validation_feedback(tmp_env):
+    from app.services import comment_planner
+
+    repo_id, issue_id = _seed_repo_and_issue()
+    _seed_comment_decision(issue_id)
+    prompts: list[str] = []
+
+    def chat_with_grounded_retry(**kwargs):
+        prompts.append(kwargs["user"])
+        if len(prompts) == 1:
+            return (
+                "This behavior needs closer review before a focused change can be proposed "
+                "with a useful regression test for the affected path."
+            )
+        return _GOOD
+
+    with patch("app.services.openai_client.chat", chat_with_grounded_retry), patch(
+        "app.services.github_client.GitHubClient.create_issue_comment", _gh_comment
+    ), patch("app.services.comment_planner.emit_log"):
+        posted = comment_planner.run_first_contact(repo_id, issue_id, run_id=1)
+
+    assert posted is True
+    assert len(prompts) == 2
+    assert "failed validation with `no_grounding`" in prompts[1]
 
 
 def test_run_first_contact_skips_low_confidence(tmp_env):

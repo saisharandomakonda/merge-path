@@ -51,6 +51,16 @@ _CLEAR_REPRO_SIGNAL_RE = re.compile(
     re.IGNORECASE,
 )
 
+
+def _contains_banned_phrase(text: str, phrase: str) -> bool:
+    """Match banned language as words, not accidental substrings.
+
+    The previous substring check treated ordinary words such as ``details`` as
+    the banned standalone term ``ETA`` and discarded otherwise valid drafts.
+    """
+    escaped = re.escape(phrase.strip()).replace(r"\ ", r"\s+")
+    return re.search(rf"(?<!\w){escaped}(?!\w)", text, re.IGNORECASE) is not None
+
 _FIRST_CONTACT_STYLE_GUIDES = {
     "code_path": (
         "Style: code-path note. Start with what the issue appears to hit, name "
@@ -88,7 +98,7 @@ def validate_comment(text: str) -> tuple[bool, str | None]:
     if len(words) > 100:
         return False, "too_long"
     for ph in _BANNED_PHRASES:
-        if ph.lower() in text.lower():
+        if _contains_banned_phrase(text, ph):
             return False, f"banned:{ph.strip()}"
     if text.count("?") > 2:
         return False, "too_many_questions"
@@ -112,9 +122,8 @@ def validate_first_contact(text: str) -> tuple[bool, str | None]:
         return False, "too_long"
     if len(words) < 12:
         return False, "too_short"
-    low = text.lower()
     for ph in _FIRST_CONTACT_BANNED:
-        if ph.lower() in low:
+        if _contains_banned_phrase(text, ph):
             return False, f"banned:{ph.strip()}"
     if text.count("?") > 2:
         return False, "too_many_questions"
@@ -303,6 +312,23 @@ def _build_first_contact_prompt(issue: Issue, investigation: IssueInvestigation 
     return "\n".join(parts)
 
 
+def _build_first_contact_retry_prompt(base_prompt: str, reason: str | None) -> str:
+    guidance = {
+        "no_grounding": (
+            "Include one concrete technical observation grounded in the supplied issue or "
+            "investigation. Use a cited code symbol/path only when the evidence contains it."
+        ),
+        "too_many_questions": "Ask at most one useful clarifying question.",
+        "too_long": "Keep the rewrite between 45 and 90 words.",
+        "too_short": "Add one concrete observation and one focused fix or investigation direction.",
+    }.get(reason or "", "Remove the rejected wording while preserving only grounded facts.")
+    return (
+        f"{base_prompt}\n\n"
+        f"A previous draft failed validation with `{reason or 'unknown'}`. {guidance} "
+        "Rewrite the comment from scratch and output only the corrected markdown."
+    )
+
+
 def run_first_contact(repo_id: int, issue_id: int, run_id: int) -> bool:
     """Post the senior-contributor first-contact comment. Returns True if a
     comment was actually posted, False if skipped (low confidence, already
@@ -339,11 +365,12 @@ def run_first_contact(repo_id: int, issue_id: int, run_id: int) -> bool:
             return False
 
         user_prompt = _build_first_contact_prompt(issue, investigation)
+        attempt_prompt = user_prompt
         text: str | None = None
         for attempt in range(2):
             candidate = openai_client.chat(
                 system=_FIRST_CONTACT_SYSTEM_PROMPT,
-                user=user_prompt,
+                user=attempt_prompt,
                 max_tokens=400,
                 temperature=0.4,
                 stub=_FIRST_CONTACT_STUB,
@@ -354,6 +381,7 @@ def run_first_contact(repo_id: int, issue_id: int, run_id: int) -> bool:
                 text = candidate
                 break
             emit_log(run_id, "warn", f"first-contact attempt {attempt+1} invalid: {reason}", stage="first_comment")
+            attempt_prompt = _build_first_contact_retry_prompt(user_prompt, reason)
 
         c = IssueComment(
             issue_id=issue.id,

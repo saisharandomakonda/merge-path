@@ -37,7 +37,7 @@ def pytest_configure(config) -> None:
     os.environ["AUTO_ENGAGE_AFTER_ONBOARDING"] = "true"
     os.environ["MAX_OUTSTANDING_COMMENTS_PER_REPO"] = "2"
     os.environ["MAX_OUTSTANDING_COMMENTS_GLOBAL"] = "100"
-    os.environ["COMMENT_GLOBAL_MIN_INTERVAL_MINUTES"] = "15"
+    os.environ["COMMENT_GLOBAL_MIN_INTERVAL_MINUTES"] = "5"
     os.environ["OUTSTANDING_COMMENT_WINDOW_HOURS"] = "6"
     os.environ["STALE_ENGAGEMENT_RUN_HOURS"] = "6"
 

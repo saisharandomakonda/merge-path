@@ -61,7 +61,7 @@ class Settings(BaseSettings):
     # maintainer response yet (status=commented), plus engagement runs in flight.
     max_outstanding_comments_per_repo: int = 2
     max_outstanding_comments_global: int = 100
-    comment_global_min_interval_minutes: int = 15
+    comment_global_min_interval_minutes: int = 5
     outstanding_comment_window_hours: int = 6
     stale_engagement_run_hours: int = 6
     stale_pipeline_run_hours: int = 2
@@ -83,7 +83,7 @@ class Settings(BaseSettings):
     discussion_max_per_day: int = 5
     discussion_min_days_between_replies_per_issue: int = 7
     discussion_window_days: int = 7  # only react to comments newer than this
-    results_sync_batch_size: int = 20
+    results_sync_batch_size: int = 40
 
     seed_user_email: str = "local@mergepath"
     seed_user_name: str = "Local User"

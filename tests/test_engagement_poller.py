@@ -584,7 +584,7 @@ def test_sweep_waits_when_global_cadence_active(tmp_env, monkeypatch):
     from app.config import settings as cfg
 
     monkeypatch.setattr(cfg, "auto_engage_after_onboarding", True)
-    monkeypatch.setattr(cfg, "comment_global_min_interval_minutes", 15)
+    monkeypatch.setattr(cfg, "comment_global_min_interval_minutes", 5)
     repo_id = _seed_repo_with_n_issues(3)
 
     s = session_scope()
@@ -612,6 +612,44 @@ def test_sweep_waits_when_global_cadence_active(tmp_env, monkeypatch):
     assert out["queued"] == 0
     assert out["cadence_wait_seconds"] > 0
     assert m.call_count == 0
+
+
+def test_sweep_queues_after_five_minute_cadence(tmp_env, monkeypatch):
+    from app.config import settings as cfg
+
+    monkeypatch.setattr(cfg, "auto_engage_after_onboarding", True)
+    monkeypatch.setattr(cfg, "comment_global_min_interval_minutes", 5)
+    monkeypatch.setattr(cfg, "max_outstanding_comments_per_repo", 2)
+    repo_id = _seed_repo_with_n_issues(3)
+
+    s = session_scope()
+    try:
+        issue = (
+            s.query(Issue)
+            .filter(Issue.repo_id == repo_id, Issue.status == "detected")
+            .first()
+        )
+        issue.status = "commented"
+        s.add(IssueComment(
+            issue_id=issue.id,
+            kind="first_contact",
+            status="posted",
+            posted_text="older comment",
+            github_comment_id=9201,
+            posted_at=datetime.now(UTC) - timedelta(minutes=6),
+        ))
+        s.commit()
+    finally:
+        s.close()
+
+    with patch.object(ep, "enqueue_run", return_value=1) as enqueue, patch.object(
+        ep.issue_preflight, "user_logins", return_value={"me"}
+    ), patch.object(ep.issue_preflight, "preflight_issue", return_value=PreflightDecision(ok=True)):
+        out = ep.kickoff_engagement_for_all_repos_sync()
+
+    assert out["queued"] == 1
+    assert out.get("cadence_wait_seconds", 0) == 0
+    enqueue.assert_called_once()
 
 
 def test_sweep_no_op_when_global_cap_already_hit(tmp_env, monkeypatch):

@@ -755,7 +755,7 @@ Metrics supported: `prs_opened`, `prs_merged`, `prs_closed`, `issues_detected`, 
   "auto_engage_after_onboarding": true,
   "max_outstanding_comments_per_repo": 2,
   "max_outstanding_comments_global": 100,
-  "comment_global_min_interval_minutes": 15,
+  "comment_global_min_interval_minutes": 5,
   "outstanding_comment_window_hours": 6
 }
 ```

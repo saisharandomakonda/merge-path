@@ -52,7 +52,7 @@ try:
             cron(run_discussion_engager, hour={3, 15}, minute={30}, run_at_startup=False),
             cron(
                 sync_engagement_results,
-                minute={4, 19, 34, 49},
+                minute=set(range(4, 60, 5)),
                 run_at_startup=True,
             ),
             cron(record_worker_heartbeat, minute=set(range(60)), run_at_startup=True),
