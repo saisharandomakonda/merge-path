@@ -20,12 +20,12 @@ export default function StrategyPage() {
       <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
         {(["green", "yellow", "red", "blacklist"] as const).map((k) => (
           <div key={k} className="card">
-            <div className="text-xs uppercase tracking-wider text-gray-500">{k}</div>
+            <div className="text-xs uppercase text-gray-500">{k}</div>
             <div className="text-2xl font-serif">{s[k]}</div>
           </div>
         ))}
         <div className="card">
-          <div className="text-xs uppercase tracking-wider text-gray-500">cooldown queue</div>
+          <div className="text-xs uppercase text-gray-500">cooldown queue</div>
           <div className="text-2xl font-serif">{s.cooldown_queue_size}</div>
         </div>
       </div>

@@ -24,6 +24,7 @@ from app.db.models import Issue, IssueComment, PipelineRun, Repository, User
 from app.db.session import session_scope
 from app.pipeline.queue import enqueue_run
 from app.services import issue_preflight
+from app.services.engagement_results import record_engagement_snapshot
 from app.services.github_client import GitHubClient, GitHubError
 from app.services.runtime_settings import get_runtime_setting
 from app.utils.logging import get_logger
@@ -142,6 +143,16 @@ def poll_one_issue(db, issue: Issue, gh: GitHubClient, our_logins: set[str]) -> 
         comments = gh.list_issue_comments(full, issue.github_number)
     except GitHubError:
         comments = []
+    else:
+        record_engagement_snapshot(
+            db,
+            issue=issue,
+            first_contact=first_contact,
+            comments=comments,
+            our_comment_ids=our_comment_ids,
+            our_logins=our_logins,
+        )
+        db.commit()
     saw_maintainer_neutral = False
     for c in comments:
         cid = c.get("id")

@@ -14,11 +14,12 @@ from app.db.models import (
     Issue,
     PipelineRun,
     PullRequest,
-    RepoStrategy,
     Repository,
+    RepoStrategy,
     User,
 )
 from app.db.session import get_db
+from app.services.engagement_results import build_results_dashboard
 
 router = APIRouter()
 
@@ -31,6 +32,16 @@ _METRICS = {
     "runs_succeeded": ("pipeline_runs_success", "finished_at"),
     "runs_failed": ("pipeline_runs_fail", "finished_at"),
 }
+
+
+@router.get("/metrics/results")
+def results_dashboard(
+    days: int = Query(30, ge=0, le=3650),
+    db: Session = Depends(get_db),
+    user: User = Depends(current_user),
+) -> dict[str, Any]:
+    """Real outcomes from posted comments; ``days=0`` means all time."""
+    return build_results_dashboard(db, user_id=user.id, days=days)
 
 
 @router.get("/metrics/overview")

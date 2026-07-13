@@ -5,12 +5,19 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        cream: "#FAF8F3",
-        ink: "#1A1A1A",
-        edge: "#D4CFC0",
-        forest: "#2D5016",
-        oxblood: "#7C2D12",
-        navy: "#1E3A8A",
+        cream: "#080B10",
+        ink: "#E7EDF4",
+        edge: "#2A3441",
+        forest: "#5EE28B",
+        oxblood: "#FB7185",
+        navy: "#76A9FA",
+        surface: "#10151D",
+        raised: "#151C26",
+        amber: "#FBBF24",
+        gray: {
+          500: "#8F9AA9",
+          600: "#AAB4C2",
+        },
       },
       fontFamily: {
         serif: ["'Source Serif Pro'", "Lora", "Georgia", "serif"],

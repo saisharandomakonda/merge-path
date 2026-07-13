@@ -98,12 +98,16 @@ Also include:
 
 - Each page loads without console errors
 - Each chart renders with the live API data
+- Results time-window controls update comment and engagement totals
+- Results cards and tables keep bot replies separate from human, contributor, and maintainer outcomes
 - Each filter/sort/paginate control updates the visible rows
 - Add Repo modal validates both URLs before submitting
 - Pause/Resume buttons reflect state immediately
 - Run detail page receives SSE events live
 
 Capture screenshots: `UI_SCREENSHOTS/<page>.png` for each page in `prd/PRD.md` §9.
+Capture `/results` at both 375px mobile and 1440px desktop widths and verify the
+computed body/surface colors use the dark theme tokens.
 
 ## 6. Performance / Smoke
 
@@ -112,6 +116,7 @@ Not full perf testing, but smoke checks:
 - Onboarding pipeline completes for a healthy repo in < 5 minutes
 - Issue fix pipeline (with mock Codex returning canned diff) completes in < 2 minutes
 - Dashboard `GET /metrics/overview` < 500ms with 1000 PRs in DB
+- Results `GET /metrics/results?days=30` < 500ms with 1000 persisted snapshots
 - 5 concurrent SSE clients on same run: all receive events within 2s
 
 ## 7. Failure Mode Verification

@@ -32,6 +32,7 @@ try:
     from app.pipeline.traction_worker import poll_traction
     from app.services.discussion_engager import run_discussion_engager
     from app.services.engagement_poller import auto_kickoff_engagement, poll_engagement
+    from app.services.engagement_results import sync_engagement_results
     from app.services.operations_health import record_worker_heartbeat
     from app.services.pipeline_maintenance import maintain_working_pool
 
@@ -39,7 +40,7 @@ try:
         functions = [
             run_pipeline_arq, poll_traction, discover_repos,
             poll_engagement, run_discussion_engager, auto_kickoff_engagement,
-            record_worker_heartbeat, maintain_working_pool,
+            sync_engagement_results, record_worker_heartbeat, maintain_working_pool,
         ]
         on_startup = startup
         on_shutdown = shutdown
@@ -49,6 +50,11 @@ try:
             cron(discover_repos, hour={9}, minute={0}, run_at_startup=False),
             cron(poll_engagement, hour={1, 7, 13, 19}, minute={0}, run_at_startup=False),
             cron(run_discussion_engager, hour={3, 15}, minute={30}, run_at_startup=False),
+            cron(
+                sync_engagement_results,
+                minute={4, 19, 34, 49},
+                run_at_startup=True,
+            ),
             cron(record_worker_heartbeat, minute=set(range(60)), run_at_startup=True),
             cron(
                 maintain_working_pool,

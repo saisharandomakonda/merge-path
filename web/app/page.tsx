@@ -26,7 +26,7 @@ type Funnel = {
   prs_merged: number;
 };
 
-const COLORS = { green: "#2D5016", yellow: "#A07800", red: "#7C2D12", blacklist: "#222" };
+const COLORS = { green: "#5EE28B", yellow: "#FBBF24", red: "#FB7185", blacklist: "#8F9AA9" };
 
 export default function Dashboard() {
   const operations = useQuery({
@@ -41,14 +41,14 @@ export default function Dashboard() {
     queryFn: () => api<{ items: { id: number; kind: string; status: string; stage: string | null; started_at: string | null }[] }>("/activity?page=1&page_size=10"),
   });
 
-  if (overview.isLoading || !overview.data) return <p>Loading…</p>;
+  if (overview.isLoading || !overview.data) return <p>Loading...</p>;
   if (overview.isError) return <p className="text-oxblood">Failed to load.</p>;
   const o = overview.data;
   const pieData = Object.entries(o.verdict_distribution ?? {}).map(([k, v]) => ({ name: k, value: v }));
 
   return (
     <div className="space-y-8">
-      <h1 className="text-2xl">Dashboard</h1>
+      <h1 className="text-2xl">Operations</h1>
 
       <OperationsPanel
         data={operations.data}
@@ -60,7 +60,7 @@ export default function Dashboard() {
         <Stat label="Total repos" value={o.total_repos} />
         <Stat label="Active repos" value={o.active_repos} />
         <Stat label="Open PRs" value={o.open_prs} />
-        <Stat label="Merge rate" value={o.merge_rate ? `${(o.merge_rate * 100).toFixed(0)}%` : "—"} />
+        <Stat label="Merge rate" value={o.merge_rate ? `${(o.merge_rate * 100).toFixed(0)}%` : "-"} />
       </div>
 
       <section className="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -116,9 +116,9 @@ export default function Dashboard() {
                 <tr key={r.id}>
                   <td><Link href={`/runs/${r.id}`} className="underline">{r.id}</Link></td>
                   <td>{r.kind}</td>
-                  <td className="font-mono text-xs">{r.stage ?? "—"}</td>
+                  <td className="font-mono text-xs">{r.stage ?? "-"}</td>
                   <td><StatusBadge status={r.status} /></td>
-                  <td className="font-mono text-xs">{r.started_at ?? "—"}</td>
+                  <td className="font-mono text-xs">{r.started_at ?? "-"}</td>
                 </tr>
               ))}
             </tbody>
@@ -215,7 +215,7 @@ function Metric({ label, value }: { label: string; value: number | string }) {
 function Stat({ label, value }: { label: string; value: number | string }) {
   return (
     <div className="card">
-      <div className="text-xs uppercase tracking-wider text-gray-500">{label}</div>
+      <div className="text-xs uppercase text-gray-500">{label}</div>
       <div className="text-2xl font-serif mt-1">{value}</div>
     </div>
   );

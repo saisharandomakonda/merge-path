@@ -90,7 +90,7 @@ export default function SettingsPage() {
         </label>
         <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
           <div>
-            <label className="text-xs uppercase tracking-wide text-gray-600">Per repo outstanding</label>
+            <label className="text-xs uppercase text-gray-600">Per repo outstanding</label>
             <input
               type="number"
               className="input"
@@ -100,7 +100,7 @@ export default function SettingsPage() {
             />
           </div>
           <div>
-            <label className="text-xs uppercase tracking-wide text-gray-600">Global outstanding</label>
+            <label className="text-xs uppercase text-gray-600">Global outstanding</label>
             <input
               type="number"
               className="input"
@@ -110,7 +110,7 @@ export default function SettingsPage() {
             />
           </div>
           <div>
-            <label className="text-xs uppercase tracking-wide text-gray-600">Global interval min</label>
+            <label className="text-xs uppercase text-gray-600">Global interval min</label>
             <input
               type="number"
               className="input"
@@ -120,7 +120,7 @@ export default function SettingsPage() {
             />
           </div>
           <div>
-            <label className="text-xs uppercase tracking-wide text-gray-600">Outstanding window hr</label>
+            <label className="text-xs uppercase text-gray-600">Outstanding window hr</label>
             <input
               type="number"
               className="input"
@@ -203,7 +203,7 @@ function DiscoveryFiltersCard() {
         Used by the daily auto-fetch and the Refresh button on the Discovery page.
       </p>
 
-      <label className="text-xs uppercase tracking-wide text-gray-600">Languages</label>
+      <label className="text-xs uppercase text-gray-600">Languages</label>
       <div className="flex flex-wrap gap-2 mb-3 mt-1">
         {ALL_LANGS.map((lang) => {
           const on = draft.languages.includes(lang);
@@ -224,7 +224,7 @@ function DiscoveryFiltersCard() {
 
       <div className="grid grid-cols-2 gap-3 mb-3">
         <div>
-          <label className="text-xs uppercase tracking-wide text-gray-600">Min stars</label>
+          <label className="text-xs uppercase text-gray-600">Min stars</label>
           <input
             type="number"
             className="input"
@@ -233,7 +233,7 @@ function DiscoveryFiltersCard() {
           />
         </div>
         <div>
-          <label className="text-xs uppercase tracking-wide text-gray-600">Max stars</label>
+          <label className="text-xs uppercase text-gray-600">Max stars</label>
           <input
             type="number"
             className="input"
@@ -242,7 +242,7 @@ function DiscoveryFiltersCard() {
           />
         </div>
         <div>
-          <label className="text-xs uppercase tracking-wide text-gray-600">Label</label>
+          <label className="text-xs uppercase text-gray-600">Label</label>
           <input
             className="input"
             placeholder="good first issue"
@@ -251,7 +251,7 @@ function DiscoveryFiltersCard() {
           />
         </div>
         <div>
-          <label className="text-xs uppercase tracking-wide text-gray-600">Pushed within (days)</label>
+          <label className="text-xs uppercase text-gray-600">Pushed within (days)</label>
           <input
             type="number"
             className="input"
@@ -260,7 +260,7 @@ function DiscoveryFiltersCard() {
           />
         </div>
         <div>
-          <label className="text-xs uppercase tracking-wide text-gray-600">Per-run limit</label>
+          <label className="text-xs uppercase text-gray-600">Per-run limit</label>
           <input
             type="number"
             className="input"
@@ -269,7 +269,7 @@ function DiscoveryFiltersCard() {
           />
         </div>
         <div>
-          <label className="text-xs uppercase tracking-wide text-gray-600">Active cap</label>
+          <label className="text-xs uppercase text-gray-600">Active cap</label>
           <input
             type="number"
             className="input"
@@ -278,7 +278,7 @@ function DiscoveryFiltersCard() {
           />
         </div>
         <div className="col-span-2">
-          <label className="text-xs uppercase tracking-wide text-gray-600">
+          <label className="text-xs uppercase text-gray-600">
             Min total open issues
           </label>
           <input

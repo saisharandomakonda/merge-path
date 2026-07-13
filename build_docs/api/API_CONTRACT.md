@@ -558,6 +558,105 @@ data: {"status":"succeeded"}
 
 ## Metrics
 
+### `GET /metrics/results`
+
+Result-only comment outcomes. `days=7|30` selects first-contact comments posted
+inside that window; `days=0` means all time. Reply totals are the current
+GitHub outcomes for those first contacts. Bot replies remain separate from
+human engagement.
+
+```
+GET /metrics/results?days=30
+```
+
+```json
+{
+  "window_days": 30,
+  "generated_at": "2026-07-13T05:22:13+00:00",
+  "sync": {
+    "synced_first_contacts": 180,
+    "pending_first_contacts": 4,
+    "last_synced_at": "2026-07-13T05:19:04+00:00"
+  },
+  "totals": {
+    "comments_posted": 190,
+    "first_contacts_posted": 184,
+    "followups_posted": 6,
+    "conversations_started": 42,
+    "unanswered_synced": 138,
+    "human_engaged_comments": 35,
+    "maintainer_engaged_comments": 21,
+    "contributor_only_comments": 14,
+    "bot_only_comments": 7,
+    "external_replies": 61,
+    "human_replies": 48,
+    "maintainer_replies": 27,
+    "contributor_replies": 21,
+    "bot_replies": 13,
+    "unique_human_responders": 39,
+    "unique_maintainers": 20,
+    "unique_contributors": 19,
+    "unique_bots": 5,
+    "engagement_rate": 0.2333,
+    "human_engagement_rate": 0.1944,
+    "maintainer_engagement_rate": 0.1167
+  },
+  "outcomes": {
+    "maintainer_positive": 21,
+    "declined": 2,
+    "awaiting": 151,
+    "stale": 10
+  },
+  "responders": {
+    "maintainers": ["maintainer-a"],
+    "contributors": ["contributor-a"],
+    "bots": ["github-actions[bot]"]
+  },
+  "recent": [
+    {
+      "issue_id": 83,
+      "issue_number": 2245,
+      "issue_title": "Startup scan fails on malformed metadata",
+      "issue_status": "engaged",
+      "repo_id": 49,
+      "repo_full_name": "owner/repo",
+      "first_contact_url": "https://github.com/owner/repo/issues/2245#issuecomment-0",
+      "first_contact_at": "2026-07-12T18:00:00+00:00",
+      "external_replies": 1,
+      "human_replies": 1,
+      "maintainer_replies": 1,
+      "contributor_replies": 0,
+      "bot_replies": 0,
+      "maintainers": ["maintainer-a"],
+      "contributors": [],
+      "bots": [],
+      "latest_reply_at": "2026-07-13T04:00:00+00:00",
+      "latest_reply_kind": "maintainer",
+      "latest_reply_author": "maintainer-a",
+      "latest_reply_url": "https://github.com/owner/repo/issues/2245#issuecomment-1",
+      "latest_reply_excerpt": "Thanks, this is the right code path."
+    }
+  ],
+  "by_repo": [
+    {
+      "repo_id": 49,
+      "repo_full_name": "owner/repo",
+      "first_contacts": 8,
+      "conversations": 3,
+      "human_replies": 4,
+      "maintainer_replies": 2,
+      "contributor_replies": 2,
+      "bot_replies": 1,
+      "unique_maintainers": 2,
+      "unique_contributors": 2,
+      "unique_bots": 1,
+      "engagement_rate": 0.375,
+      "latest_reply_at": "2026-07-13T04:00:00+00:00"
+    }
+  ]
+}
+```
+
 ### `GET /metrics/overview`
 
 ```json

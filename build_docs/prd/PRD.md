@@ -139,24 +139,27 @@ Per-repo verdict updates after every PR's buffer expires:
 
 ---
 
-## 9. Frontend Pages (Classic Theme)
+## 9. Frontend Pages (Dark Operations Theme)
 
 ### Theme tokens
-- Background: `#FAF8F3` (cream)
-- Text: `#1A1A1A` (deep ink)
-- Borders: `#D4CFC0`
-- Accents: forest green `#2D5016`, oxblood `#7C2D12`, navy `#1E3A8A`
+- Background: `#080B10`
+- Surfaces: `#10151D` and `#151C26`
+- Text: `#E7EDF4`; muted text: `#AAB4C2`
+- Borders: `#2A3441`
+- Accents: green `#5EE28B`, rose `#FB7185`, blue `#76A9FA`, amber `#FBBF24`
 - Headings: `Source Serif Pro` / `Lora`
 - Body: `Inter` / `IBM Plex Sans`
 - Mono: `JetBrains Mono`
 - Borders ≤ 4px radius
 - Dense tables, no card bloat
+- All pages use the dark tokens; there is no light-mode surface in v1.
 
 ### Pages
 
 | Route | Purpose |
 |---|---|
-| `/` | Dashboard — stats, time-series, recent activity, verdict distribution, funnel |
+| `/results` | Results dashboard - comment engagement, human/maintainer/contributor/bot replies, outcomes, and repository ranking |
+| `/` | Operations dashboard - worker health, scheduler state, activity, verdict distribution, and funnel |
 | `/repos` | Repo table — sortable, filterable |
 | `/repos/:id` | Repo detail — tabs: Overview, Health, Code Map, PR Patterns, No-Brainers, Issues, PRs, Strategy, Logs |
 | `/scores` | Repo scores leaderboard |
@@ -189,10 +192,10 @@ Top-level:
 4. Agent autonomously opens 1 no-brainer PR per green repo
 5. Buffer + traction tracking visible
 6. Strategy verdict updates automatically
-7. Dashboard shows accurate daily/weekly/monthly counts
+7. Results dashboard shows accurate 7-day, 30-day, and all-time comment outcomes
 8. Pause toggle works per repo
-9. All 11 pages functional
-10. Classic theme applied consistently
+9. All 12 specified pages functional
+10. Dark operations theme applied consistently
 
 ---
 

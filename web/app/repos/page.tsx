@@ -122,10 +122,10 @@ function AddRepoModal({ onClose }: { onClose: () => void }) {
         <p className="text-xs text-gray-600 mb-4">
           Enter both URLs. The agent verifies your fork is a fork of the upstream.
         </p>
-        <label className="text-xs uppercase tracking-wide text-gray-600">Upstream URL</label>
+        <label className="text-xs uppercase text-gray-600">Upstream URL</label>
         <input className="input mb-3" placeholder="https://github.com/owner/repo"
                value={upstream} onChange={(e) => setUpstream(e.target.value)} />
-        <label className="text-xs uppercase tracking-wide text-gray-600">Your fork URL</label>
+        <label className="text-xs uppercase text-gray-600">Your fork URL</label>
         <input className="input mb-3" placeholder="https://github.com/yourname/repo"
                value={fork} onChange={(e) => setFork(e.target.value)} />
         {error && <div className="text-oxblood text-sm mb-3">{error}</div>}

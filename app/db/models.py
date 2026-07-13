@@ -345,6 +345,37 @@ class IssueComment(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
 
 
+class IssueEngagementSnapshot(Base):
+    """Latest external response totals for one first-contacted issue."""
+
+    __tablename__ = "issue_engagement_snapshots"
+    __table_args__ = (
+        Index("ix_issue_engagement_snapshots_synced", "synced_at"),
+        Index("ix_issue_engagement_snapshots_latest_reply", "latest_reply_at"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    issue_id: Mapped[int] = mapped_column(
+        ForeignKey("issues.id", ondelete="CASCADE"), unique=True, nullable=False
+    )
+    first_contact_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    external_reply_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    human_reply_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    maintainer_reply_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    contributor_reply_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    bot_reply_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    maintainer_logins: Mapped[list[str] | None] = mapped_column(JSON)
+    contributor_logins: Mapped[list[str] | None] = mapped_column(JSON)
+    bot_logins: Mapped[list[str] | None] = mapped_column(JSON)
+    latest_reply_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    latest_reply_url: Mapped[str | None] = mapped_column(Text)
+    latest_reply_author: Mapped[str | None] = mapped_column(String(120))
+    latest_reply_association: Mapped[str | None] = mapped_column(String(32))
+    latest_reply_kind: Mapped[str | None] = mapped_column(String(16))
+    latest_reply_excerpt: Mapped[str | None] = mapped_column(Text)
+    synced_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+
+
 class IssueInvestigation(Base):
     __tablename__ = "issue_investigations"
     __table_args__ = (Index("ix_issue_investigations_issue_time", "issue_id", "created_at"),)

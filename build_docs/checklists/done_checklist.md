@@ -71,8 +71,9 @@ Every box in `acceptance_criteria.md` sections A through V is checked.
 
 ## UI Polish
 
-- [ ] Classic theme tokens applied uniformly
-- [ ] All pages render at ≥ 768px viewport
+- [ ] Dark operations theme tokens applied uniformly
+- [ ] All pages render at 375px mobile and at ≥ 768px desktop viewports
+- [ ] Results dashboard visually distinguishes human, maintainer, contributor, and bot outcomes
 - [ ] Loading states for every async page section
 - [ ] Empty states for every list view (no awkward blank screens)
 - [ ] Error states for failed API calls

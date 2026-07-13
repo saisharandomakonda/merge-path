@@ -142,7 +142,8 @@ Concrete pass/fail criteria per feature. Each item must be demonstrable. Used as
 
 ## R. Frontend Pages
 
-- [ ] `/` Dashboard renders all stat cards, time-series chart, recent activity feed, verdict pie, funnel
+- [ ] `/results` renders 7-day, 30-day, and all-time comment outcomes, human/maintainer/contributor counts, a separate bot section, recent replies, and repository ranking
+- [ ] `/` Operations renders worker/scheduler health, stat cards, recent activity, verdict pie, and funnel
 - [ ] `/repos` table loads with sorting, filtering, pagination
 - [ ] `/repos/:id` shows all 9 tabs and switches correctly
 - [ ] `/scores` leaderboard sorts by health score
@@ -153,7 +154,8 @@ Concrete pass/fail criteria per feature. Each item must be demonstrable. Used as
 - [ ] `/strategy` shows verdict table + cooldown queue + blacklist
 - [ ] `/activity` streams new runs as they happen (or polls every 5–10s)
 - [ ] `/settings` lets user save PAT, fork credentials, buffer multiplier, pause-all
-- [ ] Classic theme tokens applied across all pages (cream bg, serif headings, dense tables)
+- [ ] Dark operations tokens applied across all pages, with accessible contrast, visible focus states, serif headings, and dense tables
+- [ ] `/results` and navigation remain usable without overlap at 375px and 1440px viewports
 
 ## S. Logs / SSE
 
@@ -170,6 +172,8 @@ Concrete pass/fail criteria per feature. Each item must be demonstrable. Used as
 - [ ] `GET /metrics/timeseries?period=daily|weekly|monthly` returns correct buckets
 - [ ] `GET /metrics/by-repo` returns all repos with PR counts
 - [ ] `GET /metrics/funnel` returns issues→eligible→reproduced→fixed→PR→merged numbers
+- [ ] `GET /metrics/results?days=7|30|0` matches posted comments and persisted GitHub reply snapshots exactly
+- [ ] Result metrics never combine bot replies with human, contributor, or maintainer totals
 
 ## U. Multi-language E2E
 

@@ -74,7 +74,7 @@ export default function CommentsPage() {
           );
         })}
         <div className="ml-2 flex items-center gap-2 text-sm">
-          <label className="text-xs uppercase tracking-wide text-gray-600">Status:</label>
+          <label className="text-xs uppercase text-gray-600">Status:</label>
           <select
             className="input"
             value={status}

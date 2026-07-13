@@ -224,3 +224,91 @@ export type OperationsHealth = {
     } | null;
   };
 };
+
+export type ResultsTotals = {
+  comments_posted: number;
+  first_contacts_posted: number;
+  followups_posted: number;
+  conversations_started: number;
+  unanswered_synced: number;
+  human_engaged_comments: number;
+  maintainer_engaged_comments: number;
+  contributor_only_comments: number;
+  bot_only_comments: number;
+  external_replies: number;
+  human_replies: number;
+  maintainer_replies: number;
+  contributor_replies: number;
+  bot_replies: number;
+  unique_human_responders: number;
+  unique_maintainers: number;
+  unique_contributors: number;
+  unique_bots: number;
+  engagement_rate: number;
+  human_engagement_rate: number;
+  maintainer_engagement_rate: number;
+};
+
+export type ResultConversation = {
+  issue_id: number;
+  issue_number: number;
+  issue_title?: string | null;
+  issue_status: string;
+  repo_id: number;
+  repo_full_name: string;
+  first_contact_url?: string | null;
+  first_contact_at?: string | null;
+  external_replies: number;
+  human_replies: number;
+  maintainer_replies: number;
+  contributor_replies: number;
+  bot_replies: number;
+  maintainers: string[];
+  contributors: string[];
+  bots: string[];
+  latest_reply_at?: string | null;
+  latest_reply_url?: string | null;
+  latest_reply_author?: string | null;
+  latest_reply_kind?: "maintainer" | "contributor" | "bot" | null;
+  latest_reply_excerpt?: string | null;
+};
+
+export type ResultsByRepo = {
+  repo_id: number;
+  repo_full_name: string;
+  first_contacts: number;
+  conversations: number;
+  human_replies: number;
+  maintainer_replies: number;
+  contributor_replies: number;
+  bot_replies: number;
+  unique_maintainers: number;
+  unique_contributors: number;
+  unique_bots: number;
+  engagement_rate: number;
+  latest_reply_at?: string | null;
+};
+
+export type ResultsDashboard = {
+  window_days: number;
+  generated_at: string;
+  sync: {
+    synced_first_contacts: number;
+    pending_first_contacts: number;
+    last_synced_at?: string | null;
+  };
+  totals: ResultsTotals;
+  outcomes: {
+    maintainer_positive: number;
+    declined: number;
+    awaiting: number;
+    stale: number;
+  };
+  responders: {
+    maintainers: string[];
+    contributors: string[];
+    bots: string[];
+  };
+  recent: ResultConversation[];
+  by_repo: ResultsByRepo[];
+};

@@ -9,7 +9,7 @@ export default function PRDetail() {
   const { id } = useParams<{ id: string }>();
   const q = useQuery({ queryKey: ["pr", id], queryFn: () => api<any>(`/prs/${id}`) });
 
-  if (q.isLoading) return <p>Loading…</p>;
+  if (q.isLoading) return <p>Loading...</p>;
   if (q.isError) return <p>PR not found.</p>;
   const p = q.data;
   const series = (p.traction_history ?? []).map((h: any, idx: number) => ({
@@ -43,11 +43,11 @@ export default function PRDetail() {
             <div style={{ height: 200 }}>
               <ResponsiveContainer>
                 <LineChart data={series}>
-                  <CartesianGrid strokeDasharray="3 3" />
+                  <CartesianGrid stroke="#2A3441" strokeDasharray="3 3" />
                   <XAxis dataKey="idx" />
                   <YAxis />
                   <Tooltip />
-                  <Line type="monotone" dataKey="score" stroke="#1E3A8A" />
+                  <Line type="monotone" dataKey="score" stroke="#76A9FA" />
                 </LineChart>
               </ResponsiveContainer>
             </div>

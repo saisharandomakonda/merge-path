@@ -31,6 +31,7 @@ REST endpoints + subscribes to SSE for live runs.
 │  - IssueScorer, ReproEngine, CodexRunner         │
 │  - Guardrails, CommentPlanner, PRWriter          │
 │  - TractionScorer, StrategyAdapter               │
+│  - EngagementResultsSync                         │
 │  - publishes log events to Redis pubsub          │
 └─────────────┬─────────────────┬──────────────────┘
               │                 │
@@ -77,7 +78,8 @@ app/
 │                                    # issue_scorer, repro_engine,
 │                                    # codex_runner, codex_pipeline, guardrails,
 │                                    # comment_planner, pr_writer, git_ops,
-│                                    # validator, traction_scorer, strategy_adapter
+│                                    # validator, traction_scorer, strategy_adapter,
+│                                    # engagement_results
 ├── pipeline/
 │   ├── orchestrator.py              # state-machine driver
 │   ├── stages.py                    # stage names + timeouts
@@ -135,6 +137,14 @@ Every pipeline stage writes:
 On worker startup, every orphaned `running` row is failed because its process no
 longer exists. Periodic maintenance also releases stale `running` and `pending`
 rows, then queues replacement onboarding/rescan work in bounded batches.
+
+Posted first-contact comments also have a persisted outcome snapshot. The
+engagement poller refreshes a snapshot whenever it checks an issue, and a
+separate ARQ cron refreshes bounded oldest-first batches every 15 minutes. The
+snapshot classifies external replies as maintainer, contributor, or bot and
+stores responder identities plus the latest reply. `GET /metrics/results`
+aggregates only these externally visible outcomes; it does not report compute
+or pipeline effort.
 
 ## Concurrency
 

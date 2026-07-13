@@ -83,6 +83,7 @@ class Settings(BaseSettings):
     discussion_max_per_day: int = 5
     discussion_min_days_between_replies_per_issue: int = 7
     discussion_window_days: int = 7  # only react to comments newer than this
+    results_sync_batch_size: int = 20
 
     seed_user_email: str = "local@mergepath"
     seed_user_name: str = "Local User"
