@@ -310,5 +310,6 @@ export type ResultsDashboard = {
     bots: string[];
   };
   recent: ResultConversation[];
+  bot_recent: ResultConversation[];
   by_repo: ResultsByRepo[];
 };

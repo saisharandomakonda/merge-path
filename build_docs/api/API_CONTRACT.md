@@ -563,7 +563,9 @@ data: {"status":"succeeded"}
 Result-only comment outcomes. `days=7|30` selects first-contact comments posted
 inside that window; `days=0` means all time. Reply totals are the current
 GitHub outcomes for those first contacts. Bot replies remain separate from
-human engagement.
+human engagement. `bot_recent` uses the same item shape as `recent` and has an
+independent latest-25 limit, so bot conversations cannot disappear behind newer
+human responses.
 
 ```
 GET /metrics/results?days=30
@@ -637,6 +639,7 @@ GET /metrics/results?days=30
       "latest_reply_excerpt": "Thanks, this is the right code path."
     }
   ],
+  "bot_recent": [],
   "by_repo": [
     {
       "repo_id": 49,

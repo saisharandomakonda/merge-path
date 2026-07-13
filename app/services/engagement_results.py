@@ -557,5 +557,6 @@ def build_results_dashboard(db: Session, *, user_id: int, days: int = 30) -> dic
             "bots": sorted(bots, key=str.lower),
         },
         "recent": recent[:25],
+        "bot_recent": [row for row in recent if row["bot_replies"] > 0][:25],
         "by_repo": by_repo,
     }

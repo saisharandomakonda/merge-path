@@ -338,6 +338,7 @@ def test_results_dashboard_reports_outcomes_not_effort(client):
     assert body["responders"]["maintainers"] == ["alice", "carol"]
     assert body["by_repo"][0]["conversations"] == 4
     assert len(body["recent"]) == 4
+    assert len(body["bot_recent"]) == 2
     assert "runs" not in totals
     assert "issues_detected" not in totals
 
@@ -348,3 +349,19 @@ def test_results_dashboard_reports_outcomes_not_effort(client):
 def test_results_dashboard_rejects_invalid_window(client):
     response = client.get("/api/v1/metrics/results?days=-1")
     assert response.status_code == 422
+
+
+def test_bot_results_have_an_independent_recent_limit(client):
+    _, repo_id = _seed_repo()
+    bot_issue, _ = _seed_contact(repo_id, 100)
+    _add_snapshot(bot_issue, bot=1, bots=["triage[bot]"])
+
+    for number in range(1, 27):
+        issue_id, _ = _seed_contact(repo_id, number)
+        _add_snapshot(issue_id, human=1, contributor=1, contributors=[f"person-{number}"])
+
+    body = client.get("/api/v1/metrics/results?days=30").json()
+
+    assert len(body["recent"]) == 25
+    assert all(row["issue_id"] != bot_issue for row in body["recent"])
+    assert [row["issue_id"] for row in body["bot_recent"]] == [bot_issue]

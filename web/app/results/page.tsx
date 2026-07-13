@@ -46,8 +46,6 @@ export default function ResultsPage() {
     totals.contributor_replies,
     totals.bot_replies,
   );
-  const botConversations = data.recent.filter((row) => row.bot_replies > 0);
-
   return (
     <div className="space-y-7">
       <header className="flex flex-col gap-4 border-b border-edge pb-5 md:flex-row md:items-end md:justify-between">
@@ -210,14 +208,14 @@ export default function ResultsPage() {
             ))}
           </div>
         </div>
-        {botConversations.length ? (
+        {data.bot_recent.length ? (
           <div className="table-wrap">
             <table>
               <thead>
                 <tr><th>Repository</th><th>Issue</th><th>Bots</th><th>Replies</th><th>Latest</th></tr>
               </thead>
               <tbody>
-                {botConversations.map((row) => (
+                {data.bot_recent.map((row) => (
                   <tr key={row.issue_id}>
                     <td className="font-mono text-xs">{row.repo_full_name}</td>
                     <td><Link href={`/issues/${row.issue_id}`} className="underline">#{row.issue_number}</Link></td>
