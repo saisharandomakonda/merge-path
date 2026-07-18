@@ -45,13 +45,6 @@ _GROUNDING_RE = re.compile(
     r"\b(reproduced|tried|checked|looked|looks like|seems|fails|error|traceback|suspect|points to|narrow)\b",
     re.IGNORECASE,
 )
-_CLEAR_REPRO_SIGNAL_RE = re.compile(
-    r"\b(steps to reproduce|expected|actual|stack trace|traceback|minimal repro|reproduction steps|"
-    r"reproduced locally|observed locally|ran .+ ->|command_attempt)\b",
-    re.IGNORECASE,
-)
-
-
 def _contains_banned_phrase(text: str, phrase: str) -> bool:
     """Match banned language as words, not accidental substrings.
 
@@ -241,16 +234,13 @@ def _pause_repo_on_comment_forbidden(repo: Repository, exc: GitHubError) -> bool
 
 
 def _actual_repro_evidence(issue: Issue, investigation: IssueInvestigation | None) -> bool:
-    text = f"{issue.reproduction_log or ''}\n"
+    checks = issue.repro_checks if isinstance(issue.repro_checks, dict) else {}
+    if checks.get("verified_reproduction") is True:
+        return True
     if investigation and isinstance(investigation.structured, dict):
-        evidence = investigation.structured.get("evidence") or {}
-        for attempt in evidence.get("command_attempts") or []:
-            command = str(attempt.get("command") or "")
-            stdout = str(attempt.get("stdout") or "")
-            stderr = str(attempt.get("stderr") or "")
-            if command and command != "git rev-parse --short HEAD" and (stdout or stderr):
-                text += f"\ncommand_attempt {command} {stdout} {stderr}"
-    return bool(_CLEAR_REPRO_SIGNAL_RE.search(text))
+        gate = investigation.structured.get("public_comment_gate") or {}
+        return gate.get("value_type") == "verified_reproduction"
+    return False
 
 
 def _select_first_contact_style(issue: Issue, investigation: IssueInvestigation | None = None) -> str:

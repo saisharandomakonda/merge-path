@@ -6,7 +6,15 @@ from app.db.session import session_scope
 from app.services import issue_investigation
 
 
-def _seed(*, title="Parser crashes", body=None, labels=None, confidence=0.85, create_files=True):
+def _seed(
+    *,
+    title="Parser crashes",
+    body=None,
+    labels=None,
+    confidence=0.85,
+    create_files=True,
+    verified_reproduction=True,
+):
     s = session_scope()
     try:
         user = s.query(User).first()
@@ -57,7 +65,11 @@ def _seed(*, title="Parser crashes", body=None, labels=None, confidence=0.85, cr
             eligibility_verdict="eligible",
             status="reproduced",
             reproducibility_confidence=confidence,
-            repro_checks={"file_hint": "parser.py:parse"},
+            repro_checks={
+                "file_hint": "parser.py:parse",
+                "source": "targeted_reproduction",
+                "verified_reproduction": verified_reproduction,
+            },
         )
         s.add(issue)
         s.commit()
@@ -145,8 +157,8 @@ def test_issue_investigation_endpoint(client, monkeypatch):
     assert body["items"][0]["decision"] == "comment"
 
 
-def test_issue_investigation_comments_with_weak_code_evidence(tmp_env, monkeypatch):
-    repo_id, issue_id, run_id = _seed(create_files=False)
+def test_issue_investigation_keeps_weak_unverified_analysis_private(tmp_env, monkeypatch):
+    repo_id, issue_id, run_id = _seed(create_files=False, verified_reproduction=False)
     monkeypatch.setattr(
         "app.services.github_client.GitHubClient.get_issue",
         lambda self, full_name, number: _gh_issue(),
@@ -166,11 +178,12 @@ def test_issue_investigation_comments_with_weak_code_evidence(tmp_env, monkeypat
 
     ok = issue_investigation.build(repo_id, issue_id, run_id=run_id)
 
-    assert ok is True
+    assert ok is False
     s = session_scope()
     try:
         row = s.query(IssueInvestigation).filter(IssueInvestigation.issue_id == issue_id).first()
-        assert row.decision == "comment"
-        assert row.decision_reason == "clear_issue_but_weak_code_evidence"
+        assert row.decision == "skip"
+        assert row.decision_reason == "no_verified_public_value"
+        assert row.structured["public_comment_gate"]["allowed"] is False
     finally:
         s.close()

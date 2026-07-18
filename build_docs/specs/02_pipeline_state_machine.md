@@ -14,11 +14,13 @@ Substantive issues are **not fixed directly**. The flow is two-phase:
    when the decision is `comment` (see
    `build_docs/policies/engagement_voice.md`). The issue moves to
    `status='commented'`. The pipeline ends here.
-2. **Wait for a signal.** A periodic poller (the engagement poller, alongside the
-   traction poller) checks `commented` issues for a maintainer reply or an
-   assignment. On a positive signal the issue moves to `engaged`; on a stop
-   signal (`duplicate`/`won't fix`) it moves to `declined`; on silence past
-   `engagement_response_days` it gets one optional nudge, then `stale`.
+2. **Wait for an explicit signal.** A periodic poller (the engagement poller,
+   alongside the traction poller) classifies versioned reply intent. Only an
+   explicit maintainer invitation to open a PR or assignment to us moves the
+   issue to `engaged`. Questions and corrections enter the review queue;
+   duplicate/already-fixed/rejected signals move to `declined`; reputation or
+   policy warnings also pause the repository. Silence expires to `stale`
+   without an automatic nudge. See `specs/07_feedback_metrics.md`.
 3. **Issue Fix pipeline** (`kind='issue_fix'`): runs only for issues in
    `status='engaged'`. Unchanged from before, except it no longer posts the
    first-contact comment (already done); its `post_comment` stage now posts the
@@ -61,9 +63,9 @@ detected ──(scored eligible, repro ≥ 0.7)──→ (engagement run) ──
    │                                                                  ↓
    │                                                              declined (cooldown)
    │
-   │  commented + no response past engagement_response_days
+   │  commented + no response past the response and grace windows
    ↓
- (one nudge) ── still silent past engagement_nudge_days ──→ stale
+ stale (no automatic follow-up comment)
 ```
 
 Issue `status` values: `detected`, `skipped`, `commented`, `engaged`, `declined`,

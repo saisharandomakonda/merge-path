@@ -7,6 +7,7 @@ from datetime import UTC, datetime, timedelta
 from app.db.models import (
     Issue,
     IssueComment,
+    IssueEngagementReply,
     IssueEngagementSnapshot,
     Repository,
     User,
@@ -238,6 +239,11 @@ def _add_snapshot(
     maintainers: list[str] | None = None,
     contributors: list[str] | None = None,
     bots: list[str] | None = None,
+    signal: str | None = None,
+    action: str = "none",
+    mentions: int = 0,
+    good: int = 0,
+    negative: int = 0,
 ) -> None:
     db = session_scope()
     try:
@@ -260,6 +266,11 @@ def _add_snapshot(
                 maintainer_logins=maintainers or [],
                 contributor_logins=contributors or [],
                 bot_logins=bots or [],
+                mention_count=mentions,
+                mentioner_logins=(maintainers or contributors or [])[:1] if mentions else [],
+                good_signal_count=good,
+                negative_signal_count=negative,
+                action_required_count=1 if action != "none" else 0,
                 latest_reply_at=latest if human + bot else None,
                 latest_reply_url=(
                     f"https://github.com/project/repo/issues/{issue.github_number}#reply"
@@ -270,9 +281,29 @@ def _add_snapshot(
                 latest_reply_kind=(
                     "maintainer" if maintainer else "contributor" if contributor else "bot" if bot else None
                 ),
+                latest_signal=signal,
+                latest_action_required=action if signal else None,
                 synced_at=datetime.now(UTC),
             )
         )
+        if signal:
+            kind = "maintainer" if maintainer else "contributor" if contributor else "bot"
+            db.add(
+                IssueEngagementReply(
+                    issue_id=issue_id,
+                    github_comment_id=50_000 + issue_id,
+                    author_login=(maintainers or contributors or bots or [None])[0],
+                    author_association="MEMBER" if maintainer else "NONE",
+                    responder_kind=kind,
+                    github_created_at=latest,
+                    mentions_us=bool(mentions),
+                    signal=signal,
+                    signal_reason="test",
+                    action_required=action,
+                    classifier_version="rules-v1",
+                    is_current=True,
+                )
+            )
         db.commit()
     finally:
         db.close()
@@ -289,10 +320,35 @@ def test_results_dashboard_reports_outcomes_not_effort(client):
     _pending, _ = _seed_contact(repo_id, 7)
     _old, _ = _seed_contact(repo_id, 8, days_ago=40)
 
-    _add_snapshot(engaged, human=1, maintainer=1, bot=1, maintainers=["alice"], bots=["ci[bot]"])
-    _add_snapshot(contributor, human=2, contributor=2, contributors=["bob"])
-    _add_snapshot(bot_only, bot=2, bots=["triage[bot]"])
-    _add_snapshot(declined, human=1, maintainer=1, maintainers=["carol"])
+    _add_snapshot(
+        engaged,
+        human=1,
+        maintainer=1,
+        bot=1,
+        maintainers=["alice"],
+        bots=["ci[bot]"],
+        signal="explicit_go_ahead",
+        action="open_pr",
+        mentions=1,
+        good=1,
+    )
+    _add_snapshot(
+        contributor,
+        human=2,
+        contributor=2,
+        contributors=["bob"],
+        signal="contributor_context",
+    )
+    _add_snapshot(bot_only, bot=2, bots=["triage[bot]"], signal="bot")
+    _add_snapshot(
+        declined,
+        human=1,
+        maintainer=1,
+        maintainers=["carol"],
+        signal="rejected",
+        action="stop",
+        negative=1,
+    )
     _add_snapshot(stale)
     _add_snapshot(awaiting)
 
@@ -330,11 +386,24 @@ def test_results_dashboard_reports_outcomes_not_effort(client):
     assert body["sync"]["synced_first_contacts"] == 6
     assert body["sync"]["pending_first_contacts"] == 1
     assert body["outcomes"] == {
-        "maintainer_positive": 1,
-        "declined": 1,
+        "explicit_go_ahead": 1,
+        "positive_feedback": 0,
+        "needs_review": 0,
+        "stop_signal": 1,
+        "neutral_maintainer": 0,
+        "contributor_only": 1,
+        "bot_only": 1,
         "awaiting": 1,
         "stale": 1,
+        "unsynced": 1,
     }
+    assert totals["good_signals"] == 1
+    assert totals["negative_signals"] == 1
+    assert totals["mentions"] == 1
+    assert totals["unique_mentioners"] == 1
+    assert body["pull_requests"]["raised"] == 0
+    assert body["pull_requests"]["ready_for_pr"] == 1
+    assert body["needs_attention"][0]["latest_action_required"] in {"open_pr", "stop"}
     assert body["responders"]["maintainers"] == ["alice", "carol"]
     assert body["by_repo"][0]["conversations"] == 4
     assert len(body["recent"]) == 4

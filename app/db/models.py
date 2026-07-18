@@ -367,13 +367,54 @@ class IssueEngagementSnapshot(Base):
     maintainer_logins: Mapped[list[str] | None] = mapped_column(JSON)
     contributor_logins: Mapped[list[str] | None] = mapped_column(JSON)
     bot_logins: Mapped[list[str] | None] = mapped_column(JSON)
+    mention_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    mentioner_logins: Mapped[list[str] | None] = mapped_column(JSON)
+    good_signal_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    negative_signal_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    action_required_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    first_human_reply_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    first_maintainer_reply_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     latest_reply_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     latest_reply_url: Mapped[str | None] = mapped_column(Text)
     latest_reply_author: Mapped[str | None] = mapped_column(String(120))
     latest_reply_association: Mapped[str | None] = mapped_column(String(32))
     latest_reply_kind: Mapped[str | None] = mapped_column(String(16))
     latest_reply_excerpt: Mapped[str | None] = mapped_column(Text)
+    latest_signal: Mapped[str | None] = mapped_column(String(32))
+    latest_signal_reason: Mapped[str | None] = mapped_column(String(120))
+    latest_action_required: Mapped[str | None] = mapped_column(String(24))
     synced_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+
+
+class IssueEngagementReply(Base):
+    """Auditable classification of one external GitHub issue reply."""
+
+    __tablename__ = "issue_engagement_replies"
+    __table_args__ = (
+        UniqueConstraint("issue_id", "github_comment_id", name="uq_engagement_reply_issue_comment"),
+        Index("ix_engagement_reply_issue_time", "issue_id", "github_created_at"),
+        Index("ix_engagement_reply_signal_current", "signal", "is_current"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    issue_id: Mapped[int] = mapped_column(
+        ForeignKey("issues.id", ondelete="CASCADE"), nullable=False
+    )
+    github_comment_id: Mapped[int] = mapped_column(Integer, nullable=False)
+    github_url: Mapped[str | None] = mapped_column(Text)
+    author_login: Mapped[str | None] = mapped_column(String(120))
+    author_association: Mapped[str | None] = mapped_column(String(32))
+    responder_kind: Mapped[str] = mapped_column(String(16), nullable=False)
+    body_excerpt: Mapped[str | None] = mapped_column(Text)
+    github_created_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    mentions_us: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    signal: Mapped[str] = mapped_column(String(32), nullable=False)
+    signal_reason: Mapped[str | None] = mapped_column(String(120))
+    action_required: Mapped[str] = mapped_column(String(24), default="none", nullable=False)
+    classifier_version: Mapped[str] = mapped_column(String(24), nullable=False)
+    is_current: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    first_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+    last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
 
 
 class IssueInvestigation(Base):

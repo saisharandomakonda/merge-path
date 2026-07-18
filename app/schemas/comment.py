@@ -22,3 +22,16 @@ class CommentRow(BaseModel):
     github_comment_id: int | None = None
     posted_at: datetime | None = None
     created_at: datetime
+    external_replies: int = 0
+    human_replies: int = 0
+    maintainer_replies: int = 0
+    contributor_replies: int = 0
+    mentions: int = 0
+    good_signals: int = 0
+    negative_signals: int = 0
+    latest_signal: str | None = None
+    latest_action_required: str | None = None
+    latest_reply_at: datetime | None = None
+    latest_reply_author: str | None = None
+    latest_reply_excerpt: str | None = None
+    first_human_reply_at: datetime | None = None

@@ -10,6 +10,10 @@ from sqlalchemy.orm import Session
 
 from app.db.models import Issue, IssueComment, Repository, User
 from app.log_bus import emit_log
+from app.services.engagement_policy import (
+    historical_feedback_block_reason,
+    repository_policy_block_reason,
+)
 from app.services.github_client import GitHubClient, GitHubError
 from app.utils.logging import get_logger
 
@@ -178,6 +182,20 @@ def preflight_issue(
             db,
             issue,
             "preflight_existing_first_contact_attempt",
+            terminal=True,
+            run_id=run_id,
+        )
+
+    policy_block = repository_policy_block_reason(repo)
+    feedback_block = historical_feedback_block_reason(db, repo.id)
+    block_reason = policy_block or feedback_block
+    if block_reason:
+        repo.paused = True
+        repo.pause_reason = block_reason
+        return _skip(
+            db,
+            issue,
+            f"preflight_{block_reason}",
             terminal=True,
             run_id=run_id,
         )

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from app.db.models import Issue, IssueComment, Repository, User
+from app.db.models import Issue, IssueComment, Repository, RepositoryUnderstanding, User
 from app.db.session import session_scope
 from app.services.github_client import GitHubError
 from app.services.issue_preflight import preflight_issue
@@ -135,5 +135,35 @@ def test_preflight_transient_error_does_not_abandon(tmp_env):
         db.refresh(issue)
         assert issue.status == "detected"
         assert issue.abandon_reason is None
+    finally:
+        db.close()
+
+
+def test_preflight_pauses_repo_when_policy_blocks_ai_contributions(tmp_env):
+    repo_id, issue_id = _seed_issue()
+    db = session_scope()
+    try:
+        db.add(
+            RepositoryUnderstanding(
+                repo_id=repo_id,
+                structured={
+                    "contribution_policy": {
+                        "file_excerpts": {
+                            "CONTRIBUTING.md": "AI-generated contributions are not accepted."
+                        }
+                    }
+                },
+                confidence=0.8,
+            )
+        )
+        db.commit()
+        repo = db.query(Repository).filter(Repository.id == repo_id).one()
+        issue = db.query(Issue).filter(Issue.id == issue_id).one()
+        decision = preflight_issue(db, repo=repo, issue=issue, gh=_FakeGH(), our_logins={"me"})
+        assert decision.ok is False
+        assert decision.reason and decision.reason.startswith("preflight_repository_policy")
+        db.refresh(repo)
+        assert repo.paused is True
+        assert repo.pause_reason and repo.pause_reason.startswith("repository_policy")
     finally:
         db.close()

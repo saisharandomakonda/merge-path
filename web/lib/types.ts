@@ -171,6 +171,19 @@ export type CommentRow = {
   github_comment_id?: number | null;
   posted_at?: string | null;
   created_at: string;
+  external_replies: number;
+  human_replies: number;
+  maintainer_replies: number;
+  contributor_replies: number;
+  mentions: number;
+  good_signals: number;
+  negative_signals: number;
+  latest_signal?: string | null;
+  latest_action_required?: string | null;
+  latest_reply_at?: string | null;
+  latest_reply_author?: string | null;
+  latest_reply_excerpt?: string | null;
+  first_human_reply_at?: string | null;
 };
 
 export type CommentsPage = {
@@ -244,6 +257,12 @@ export type ResultsTotals = {
   unique_maintainers: number;
   unique_contributors: number;
   unique_bots: number;
+  mentions: number;
+  unique_mentioners: number;
+  good_signals: number;
+  negative_signals: number;
+  action_required: number;
+  explicit_go_ahead: number;
   engagement_rate: number;
   human_engagement_rate: number;
   maintainer_engagement_rate: number;
@@ -271,6 +290,17 @@ export type ResultConversation = {
   latest_reply_author?: string | null;
   latest_reply_kind?: "maintainer" | "contributor" | "bot" | null;
   latest_reply_excerpt?: string | null;
+  mentions: number;
+  mentioners: string[];
+  good_signals: number;
+  negative_signals: number;
+  action_required_count: number;
+  outcome: string;
+  latest_signal?: string | null;
+  latest_signal_reason?: string | null;
+  latest_action_required?: string | null;
+  first_human_reply_at?: string | null;
+  first_maintainer_reply_at?: string | null;
 };
 
 export type ResultsByRepo = {
@@ -282,10 +312,18 @@ export type ResultsByRepo = {
   maintainer_replies: number;
   contributor_replies: number;
   bot_replies: number;
+  mentions: number;
+  good_signals: number;
+  negative_signals: number;
+  action_required: number;
   unique_maintainers: number;
   unique_contributors: number;
   unique_bots: number;
+  unique_mentioners: number;
   engagement_rate: number;
+  good_signal_rate: number;
+  prs_raised: number;
+  prs_merged: number;
   latest_reply_at?: string | null;
 };
 
@@ -299,10 +337,24 @@ export type ResultsDashboard = {
   };
   totals: ResultsTotals;
   outcomes: {
-    maintainer_positive: number;
-    declined: number;
+    explicit_go_ahead: number;
+    positive_feedback: number;
+    needs_review: number;
+    stop_signal: number;
+    neutral_maintainer: number;
+    contributor_only: number;
+    bot_only: number;
     awaiting: number;
     stale: number;
+    unsynced: number;
+  };
+  pull_requests: {
+    raised: number;
+    open: number;
+    merged: number;
+    closed: number;
+    merge_rate: number;
+    ready_for_pr: number;
   };
   responders: {
     maintainers: string[];
@@ -310,6 +362,7 @@ export type ResultsDashboard = {
     bots: string[];
   };
   recent: ResultConversation[];
+  needs_attention: ResultConversation[];
   bot_recent: ResultConversation[];
   by_repo: ResultsByRepo[];
 };

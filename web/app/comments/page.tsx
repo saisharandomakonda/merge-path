@@ -27,19 +27,34 @@ function snippet(text?: string | null): string {
   return collapsed.length > 160 ? collapsed.slice(0, 160) + "…" : collapsed;
 }
 
+function label(value?: string | null): string {
+  return value ? value.replaceAll("_", " ") : "unclassified";
+}
+
+function signalTone(signal?: string | null): string {
+  if (signal === "explicit_go_ahead" || signal === "positive_feedback") return "green";
+  if (signal === "reputation_warning" || signal === "policy_objection" || signal === "rejected") return "red";
+  if (signal === "needs_information" || signal === "direction_change" || signal === "question") return "navy";
+  return "gray";
+}
+
 export default function CommentsPage() {
   const [kind, setKind] = useState<string>("");
   const [status, setStatus] = useState<string>("");
+  const [signal, setSignal] = useState<string>("");
+  const [action, setAction] = useState<string>("");
   const [page, setPage] = useState(1);
 
   const params = new URLSearchParams();
   if (kind) params.set("kind", kind);
   if (status) params.set("status", status);
+  if (signal) params.set("signal", signal);
+  if (action) params.set("action_required", action);
   params.set("page", String(page));
   params.set("page_size", "50");
 
   const q = useQuery({
-    queryKey: ["comments", kind, status, page],
+    queryKey: ["comments", kind, status, signal, action, page],
     queryFn: () => api<CommentsPage>(`/comments?${params.toString()}`),
   });
 
@@ -86,6 +101,43 @@ export default function CommentsPage() {
             <option value="skipped">Skipped</option>
           </select>
         </div>
+        <div className="flex min-h-11 items-center gap-2 text-sm">
+          <label className="text-xs uppercase text-gray-600" htmlFor="comment-signal">Signal:</label>
+          <select
+            id="comment-signal"
+            className="input"
+            value={signal}
+            onChange={(e) => { setSignal(e.target.value); setPage(1); }}
+          >
+            <option value="">Any</option>
+            <option value="explicit_go_ahead">Explicit go-ahead</option>
+            <option value="positive_feedback">Positive feedback</option>
+            <option value="needs_information">Needs information</option>
+            <option value="direction_change">Direction change</option>
+            <option value="reputation_warning">Reputation warning</option>
+            <option value="policy_objection">Policy objection</option>
+            <option value="already_fixed">Already fixed</option>
+            <option value="already_in_progress">Already in progress</option>
+            <option value="rejected">Rejected</option>
+            <option value="neutral">Neutral</option>
+          </select>
+        </div>
+        <div className="flex min-h-11 items-center gap-2 text-sm">
+          <label className="text-xs uppercase text-gray-600" htmlFor="comment-action">Action:</label>
+          <select
+            id="comment-action"
+            className="input"
+            value={action}
+            onChange={(e) => { setAction(e.target.value); setPage(1); }}
+          >
+            <option value="">Any</option>
+            <option value="open_pr">Open PR</option>
+            <option value="review_reply">Review reply</option>
+            <option value="pause_repo">Pause repo</option>
+            <option value="stop">Stop</option>
+            <option value="none">None</option>
+          </select>
+        </div>
       </div>
 
       {q.isLoading && <p className="text-sm">Loading…</p>}
@@ -107,6 +159,8 @@ export default function CommentsPage() {
                 <th>Kind</th>
                 <th>Status</th>
                 <th>Repo · Issue</th>
+                <th>Replies</th>
+                <th>Signal / action</th>
                 <th>Text</th>
                 <th></th>
               </tr>
@@ -132,6 +186,14 @@ export default function CommentsPage() {
                     <Link href={`/issues/${c.issue_id}`} className="underline">
                       #{c.issue_number ?? c.issue_id} {c.issue_title ? `— ${c.issue_title.slice(0, 60)}` : ""}
                     </Link>
+                  </td>
+                  <td data-label="Replies" className="text-xs font-mono tabular">
+                    <div>{c.human_replies} human · {c.maintainer_replies} maintainer</div>
+                    <div className="mt-1 text-gray-600">{c.mentions} mentions · {c.good_signals} good · {c.negative_signals} negative</div>
+                  </td>
+                  <td data-label="Signal / action" className="text-xs">
+                    <div><span className={`badge ${signalTone(c.latest_signal)}`}>{label(c.latest_signal)}</span></div>
+                    <div className="mt-1 text-gray-600">{label(c.latest_action_required)}</div>
                   </td>
                   <td data-label="Text" className="text-sm max-w-md">
                     {snippet(c.posted_text || c.drafted_text)}

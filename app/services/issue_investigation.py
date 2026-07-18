@@ -10,6 +10,7 @@ from app.db.models import Issue, IssueInvestigation, Repository, User
 from app.db.session import session_scope
 from app.log_bus import emit_log
 from app.services import issue_evidence, repo_understanding
+from app.services.engagement_policy import public_comment_value_gate
 from app.services.github_client import GitHubClient, GitHubError
 
 _BLOCKING_LABELS = {
@@ -139,6 +140,7 @@ def _decide(payload: dict[str, Any]) -> tuple[str, str, float]:
     labels = {label.lower() for label in issue["labels"]}
     repo_understanding_present = bool(payload["repo_understanding"])
     evidence = payload.get("evidence") or {}
+    public_gate = payload.get("public_comment_gate") or {}
     confidence = float(issue.get("engageability_confidence") or 0)
 
     if issue.get("state") and issue["state"] != "open":
@@ -163,6 +165,8 @@ def _decide(payload: dict[str, Any]) -> tuple[str, str, float]:
         return "skip", "issue_body_too_thin", min(confidence, 0.4)
     if comments["total_comments"] > 15 and "go_ahead" not in comments["maintainer_stances"]:
         return "skip", "thread_too_complex_without_signal", min(confidence, 0.6)
+    if not public_gate.get("allowed"):
+        return "skip", "no_verified_public_value", min(confidence, 0.6)
     if float(evidence.get("strength_score") or 0) < 0.45:
         return "comment", "clear_issue_but_weak_code_evidence", min(confidence, 0.75)
     return "comment", "enough_evidence_for_first_contact", confidence
@@ -197,6 +201,7 @@ def _markdown(payload: dict[str, Any], decision: str, reason: str, confidence: f
         f"- Strength: {evidence.get('strength') or 'unknown'} ({evidence.get('strength_score')})",
         f"- Candidate files: {[item.get('path') for item in evidence.get('candidate_files', [])]}",
         f"- Command attempts: {[item.get('command') for item in evidence.get('command_attempts', [])]}",
+        f"- Public value gate: {payload.get('public_comment_gate') or {}}",
         "",
         "## Repo Context",
         f"- Repo understanding present: {bool(repo)}",
@@ -242,6 +247,7 @@ def build(repo_id: int, issue_id: int, run_id: int) -> bool:
             comments=comments,
             run_id=run_id,
         )
+        public_gate = public_comment_value_gate(issue, evidence)
 
         payload = {
             "schema_version": 1,
@@ -266,6 +272,7 @@ def build(repo_id: int, issue_id: int, run_id: int) -> bool:
             "comments": _comment_summary(comments),
             "linked_pr_refs": _linked_pr_refs(body, comments),
             "evidence": evidence,
+            "public_comment_gate": public_gate,
             "repo_understanding": (repo.understanding.structured if repo.understanding else None),
         }
         decision, reason, confidence = _decide(payload)
@@ -295,6 +302,8 @@ def build(repo_id: int, issue_id: int, run_id: int) -> bool:
                 "repo_understanding_present": bool(repo.understanding),
                 "candidate_file_count": len(evidence.get("candidate_files") or []),
                 "command_attempt_count": len(evidence.get("command_attempts") or []),
+                "public_comment_allowed": public_gate["allowed"],
+                "public_value_type": public_gate["value_type"],
             },
         )
         db.add(row)

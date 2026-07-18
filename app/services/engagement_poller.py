@@ -3,11 +3,11 @@
 For each issue we've left a first-contact comment on (see
 `build_docs/policies/engagement_voice.md` and `specs/02`):
 
-  - maintainer reply (substantive) or assignment to us  → `engaged`, queue issue_fix
+  - explicit maintainer invitation or assignment to us   → `engaged`, queue issue_fix
   - maintainer says duplicate / won't fix / out of scope → `declined`
+  - reputation or policy warning                         → `declined`, pause repository
   - someone else assigned                                → `declined` (taken)
-  - silence past `engagement_response_days`             → post one nudge
-  - silence past `engagement_nudge_days` after the nudge → `stale`
+  - silence past the response plus grace window          → `stale` without another comment
 
 Runs periodically (ARQ cron) alongside the traction poller.
 """
@@ -26,33 +26,13 @@ from app.pipeline.queue import enqueue_run
 from app.services import issue_preflight
 from app.services.engagement_results import record_engagement_snapshot
 from app.services.github_client import GitHubClient, GitHubError
+from app.services.reply_signals import STOP_SIGNALS, classify_reply
 from app.services.runtime_settings import get_runtime_setting
 from app.utils.logging import get_logger
 
 _log = get_logger(__name__)
 
 _MAINTAINER_ASSOCIATIONS = {"OWNER", "MEMBER", "COLLABORATOR"}
-
-_STOP_PHRASES = (
-    "duplicate of",
-    "wontfix",
-    "won't fix",
-    "wont fix",
-    "out of scope",
-    "not planned",
-    "won't be accepted",
-    "wont be accepted",
-    "we don't accept",
-    "we do not accept",
-    "closing this as",
-    "by design",
-)
-
-_NUDGE_TEXT = (
-    "Any thoughts on the approach above? Happy to proceed either way — just want "
-    "to make sure a PR would be welcome before I open one."
-)
-
 
 def _utcnow() -> datetime:
     return datetime.now(UTC)
@@ -77,16 +57,15 @@ def _aware(dt: datetime | None) -> datetime | None:
 
 
 def _classify_comment(body: str | None, association: str | None) -> str | None:
-    """Return 'engaged', 'declined', or None for a single new comment."""
-    text = (body or "").strip()
-    if len(text) < 8:
-        return None
+    """Compatibility wrapper for the conservative reply-intent classifier."""
     if (association or "").upper() not in _MAINTAINER_ASSOCIATIONS:
-        return None  # only maintainer voices count
-    low = text.lower()
-    if any(p in low for p in _STOP_PHRASES):
+        return None
+    signal = classify_reply(body, association, "maintainer")
+    if signal.signal == "explicit_go_ahead":
+        return "engaged"
+    if signal.signal in STOP_SIGNALS:
         return "declined"
-    return "engaged"
+    return None
 
 
 def _our_logins(db) -> set[str]:
@@ -153,7 +132,7 @@ def poll_one_issue(db, issue: Issue, gh: GitHubClient, our_logins: set[str]) -> 
             our_logins=our_logins,
         )
         db.commit()
-    saw_maintainer_neutral = False
+    latest_decisive: tuple[datetime, str, str] | None = None
     for c in comments:
         cid = c.get("id")
         if cid in our_comment_ids:
@@ -161,15 +140,34 @@ def poll_one_issue(db, issue: Issue, gh: GitHubClient, our_logins: set[str]) -> 
         created = _parse_iso(c.get("created_at"))
         if created and created <= commented_at:
             continue
-        verdict = _classify_comment(c.get("body"), c.get("author_association"))
-        if verdict == "engaged":
-            return _promote_engaged(db, issue, reason="maintainer_reply")
-        if verdict == "declined":
-            return _decline(db, issue, reason="maintainer_declined")
-        if (c.get("author_association") or "").upper() in _MAINTAINER_ASSOCIATIONS:
-            saw_maintainer_neutral = True
+        association = (c.get("author_association") or "").upper()
+        if association not in _MAINTAINER_ASSOCIATIONS:
+            continue
+        signal = classify_reply(c.get("body"), association, "maintainer")
+        comparable_at = created or commented_at
+        if signal.signal in {"reputation_warning", "policy_objection"}:
+            return _decline(
+                db,
+                issue,
+                reason=signal.signal,
+                repo=repo,
+                pause_repo=True,
+            )
+        if signal.signal == "explicit_go_ahead" and (
+            latest_decisive is None or comparable_at >= latest_decisive[0]
+        ):
+            latest_decisive = (comparable_at, "engaged", signal.signal)
+        elif signal.signal in STOP_SIGNALS and (
+            latest_decisive is None or comparable_at >= latest_decisive[0]
+        ):
+            latest_decisive = (comparable_at, "declined", signal.signal)
 
-    # --- no signal: nudge / stale logic ---
+    if latest_decisive is not None:
+        if latest_decisive[1] == "engaged":
+            return _promote_engaged(db, issue, reason=latest_decisive[2])
+        return _decline(db, issue, reason=latest_decisive[2])
+
+    # --- no signal: wait without adding a generic follow-up ---
     nudge = (
         db.query(IssueComment)
         .filter(IssueComment.issue_id == issue.id, IssueComment.kind == "engagement_nudge")
@@ -178,17 +176,20 @@ def poll_one_issue(db, issue: Issue, gh: GitHubClient, our_logins: set[str]) -> 
     )
     now = _utcnow()
     if nudge is None:
-        if now - commented_at >= timedelta(days=settings.engagement_response_days):
-            _post_nudge(db, repo, issue, gh)
-            return "nudged"
+        stale_after = timedelta(
+            days=settings.engagement_response_days + settings.engagement_nudge_days
+        )
+        if now - commented_at >= stale_after:
+            issue.status = "stale"
+            issue.abandon_reason = "no_response_without_nudge"
+            db.commit()
+            return "stale"
         return "waiting"
     nudge_at = _aware(nudge.posted_at) or _aware(nudge.created_at) or now
     if now - nudge_at >= timedelta(days=settings.engagement_nudge_days):
         issue.status = "stale"
         db.commit()
         return "stale"
-    # if a maintainer said something non-committal we keep waiting a bit longer
-    _ = saw_maintainer_neutral
     return "waiting"
 
 
@@ -226,29 +227,22 @@ def _promote_engaged(db, issue: Issue, *, reason: str) -> str:
     return "engaged"
 
 
-def _decline(db, issue: Issue, *, reason: str) -> str:
+def _decline(
+    db,
+    issue: Issue,
+    *,
+    reason: str,
+    repo: Repository | None = None,
+    pause_repo: bool = False,
+) -> str:
     issue.status = "declined"
     issue.abandon_reason = reason
+    if pause_repo and repo is not None:
+        repo.paused = True
+        repo.pause_reason = f"maintainer_{reason}"
     db.commit()
     _log.info("issue %s declined (%s)", issue.id, reason)
     return "declined"
-
-
-def _post_nudge(db, repo: Repository, issue: Issue, gh: GitHubClient) -> None:
-    c = IssueComment(issue_id=issue.id, kind="engagement_nudge", drafted_text=_NUDGE_TEXT)
-    db.add(c)
-    try:
-        resp = gh.create_issue_comment(
-            f"{repo.upstream_owner}/{repo.upstream_name}", issue.github_number, _NUDGE_TEXT
-        )
-        c.posted_text = _NUDGE_TEXT
-        c.status = "posted"
-        c.posted_url = resp.get("html_url")
-        c.github_comment_id = resp.get("id")
-        c.posted_at = _utcnow()
-    except GitHubError:
-        c.status = "skipped"
-    db.commit()
 
 
 def _outstanding_comment_cutoff(db) -> datetime | None:

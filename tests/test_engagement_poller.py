@@ -1,4 +1,4 @@
-"""Engagement poller: signal classification, nudge, stale, kickoff."""
+"""Engagement poller: conservative signal classification, stale, kickoff."""
 
 from __future__ import annotations
 
@@ -115,7 +115,7 @@ def test_maintainer_decline_marks_declined(tmp_env):
     try:
         i = s.query(Issue).filter(Issue.id == issue_id).first()
         assert i.status == "declined"
-        assert i.abandon_reason == "maintainer_declined"
+        assert i.abandon_reason == "duplicate"
     finally:
         s.close()
 
@@ -149,19 +149,70 @@ def test_assigned_to_other_declines(tmp_env):
     assert outcome == "declined"
 
 
-def test_silence_past_window_posts_nudge(tmp_env):
-    # first contact 12 days ago, default engagement_response_days=10
+def test_silence_past_response_window_does_not_nudge(tmp_env):
+    # The 10-day response window has passed, but the 5-day grace has not.
     repo_id, issue_id = _seed(first_contact_days_ago=12)
     gh = _FakeGH(comments=[])
     outcome = _run_poll(repo_id, issue_id, gh)
-    assert outcome == "nudged"
+    assert outcome == "waiting"
     s = session_scope()
     try:
         n = s.query(IssueComment).filter(
             IssueComment.issue_id == issue_id, IssueComment.kind == "engagement_nudge"
         ).first()
-        assert n is not None and n.status == "posted"
-        assert n.posted_at is not None
+        assert n is None
+    finally:
+        s.close()
+
+
+def test_silence_past_response_and_grace_goes_stale_without_nudge(tmp_env):
+    repo_id, issue_id = _seed(first_contact_days_ago=16)
+    assert _run_poll(repo_id, issue_id, _FakeGH(comments=[])) == "stale"
+    s = session_scope()
+    try:
+        issue = s.query(Issue).filter(Issue.id == issue_id).one()
+        assert issue.status == "stale"
+        assert issue.abandon_reason == "no_response_without_nudge"
+        assert s.query(IssueComment).filter(
+            IssueComment.issue_id == issue_id,
+            IssueComment.kind == "engagement_nudge",
+        ).count() == 0
+    finally:
+        s.close()
+
+
+def test_maintainer_question_requires_review_without_promotion(tmp_env):
+    repo_id, issue_id = _seed()
+    gh = _FakeGH(comments=[{
+        "id": 9010,
+        "body": "Can you provide a minimal reproduction for this?",
+        "author_association": "MEMBER",
+        "created_at": _now(0),
+    }])
+    assert _run_poll(repo_id, issue_id, gh) == "waiting"
+    s = session_scope()
+    try:
+        assert s.query(Issue).filter(Issue.id == issue_id).one().status == "commented"
+    finally:
+        s.close()
+
+
+def test_reputation_warning_declines_issue_and_pauses_repo(tmp_env):
+    repo_id, issue_id = _seed()
+    gh = _FakeGH(comments=[{
+        "id": 9011,
+        "body": "Please stop spamming our issues with low-value comments or you will be blocked.",
+        "author_association": "OWNER",
+        "created_at": _now(0),
+    }])
+    assert _run_poll(repo_id, issue_id, gh) == "declined"
+    s = session_scope()
+    try:
+        issue = s.query(Issue).filter(Issue.id == issue_id).one()
+        repo = s.query(Repository).filter(Repository.id == repo_id).one()
+        assert issue.abandon_reason == "reputation_warning"
+        assert repo.paused is True
+        assert repo.pause_reason == "maintainer_reputation_warning"
     finally:
         s.close()
 

@@ -14,7 +14,7 @@ right to contribute.
 
 ## Who we are
 
-A **senior open-source contributor** who has actually looked at the problem. Not
+A **senior open-source contributor** who has independently added value. Not
 a triage bot, not an eager junior, not a support rep. Someone who:
 
 - read the issue and the relevant code
@@ -100,6 +100,14 @@ a triage bot, not an eager junior, not a support rep. Someone who:
 > ```
 > Merging this should resolve it. Opening a PR now.
 
+## Public-value gate
+
+An engageability score only says the issue text is understandable. It does not
+prove that Mergepath has anything useful to add. A public first contact requires
+either a targeted reproduction observed locally or a verified code diagnosis
+that contributes a new source-backed fact. Summaries of the issue and speculative
+"for a PR, I would" paragraphs remain internal and are never posted.
+
 ## When NOT to post a first-contact comment at all
 
 The orchestrator skips the comment entirely (silently — no comment, no PR) if:
@@ -131,18 +139,21 @@ This keeps throughput high while avoiding a burst of comments on one repository.
 
 ## After the comment: what counts as a signal
 
-(Implemented by the engagement poller — see the pipeline spec.)
+(Implemented by the engagement poller — see the pipeline spec and
+`build_docs/specs/07_feedback_metrics.md`.)
 
 | Signal | Meaning | Action |
 |---|---|---|
-| Maintainer replies (any substantive content) | go-ahead | promote issue → `engaged`; queue the fix pipeline |
+| Maintainer explicitly invites a PR | go-ahead | promote issue → `engaged`; queue the fix pipeline |
 | Issue assigned to us | explicit go-ahead | promote → `engaged` |
-| Maintainer says "duplicate" / "won't fix" / "out of scope" | stop | issue → `declined`; cooldown |
+| Maintainer asks a question or changes direction | review | keep waiting; add to the operator queue |
+| Maintainer says "duplicate" / "already fixed" / "won't fix" / "out of scope" | stop | issue → `declined`; cooldown |
+| Maintainer flags spam, low value, AI, or policy | reputation stop | decline and pause the repository |
 | Only a 👍 reaction, no words | too thin to bet code on | keep waiting (does not promote) |
-| No response after `engagement_response_days` | timeout | post one optional nudge; if still silent after `engagement_nudge_days` more, issue → `stale` |
+| No response after the response plus grace window | timeout | issue → `stale` without another comment |
 
-We post **at most one nudge**. Two is nagging. The nudge is one line:
-"Any thoughts on the approach above? Happy to proceed either way."
+We do not post automatic nudges. Silence is not consent and generic follow-ups
+consume maintainer attention without adding technical value.
 
 ## The follow-through obligation
 
