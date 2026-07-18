@@ -67,7 +67,9 @@ export default function Dashboard() {
         <div className="card">
           <h3 className="font-serif text-lg mb-4">Verdict distribution</h3>
           {pieData.every((d) => d.value === 0) ? (
-            <p className="text-sm text-gray-500">No repos yet.</p>
+            <p className="text-sm text-gray-500">
+              No repository health verdicts have been recorded yet.
+            </p>
           ) : (
             <div style={{ height: 220 }}>
               <ResponsiveContainer>
@@ -182,6 +184,23 @@ function OperationsPanel({
         <ul className="mt-4 border-t border-edge pt-3 text-sm space-y-1">
           {data.reasons.map((reason) => <li key={reason}>{reason}</li>)}
         </ul>
+      )}
+
+      {data.engagement.usable_candidates === 0 && (
+        <div className="mt-4 flex flex-col gap-3 border-l-2 border-amber bg-amber/5 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <p className="font-mono text-xs uppercase text-amber">Recovery path</p>
+            <p className="mt-1 text-sm text-gray-600">
+              {data.engagement.paused_candidates > 0
+                ? `${data.engagement.paused_candidates} eligible candidates belong to paused repositories. Refill the working pool with unpaused repositories before the next sweep.`
+                : "Refresh discovery or rescan working repositories to refill eligible candidates."}
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Link href="/discovery" className="btn secondary whitespace-nowrap">Review discovery</Link>
+            <Link href="/repos" className="btn secondary whitespace-nowrap">Review repositories</Link>
+          </div>
+        </div>
       )}
 
       <div className="mt-4 border-t border-edge pt-3 flex flex-wrap gap-x-6 gap-y-1 text-xs text-gray-600">

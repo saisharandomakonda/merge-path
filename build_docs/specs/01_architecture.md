@@ -154,6 +154,9 @@ or pipeline effort.
 - The repository working-pool target may be 100-200. Pool size is not execution
   concurrency: promotion is batched, incomplete onboarding is recovered in
   batches, and old candidate-exhausted repos are rescanned in batches.
+- Paused repositories do not count toward the working-pool target. They cannot
+  receive new runs, so promotion may replace their capacity without unpausing
+  or mutating them.
 
 ## Working Directory
 

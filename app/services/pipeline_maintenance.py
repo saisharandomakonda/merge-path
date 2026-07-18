@@ -132,13 +132,21 @@ def maintain_working_pool_sync() -> dict[str, Any]:
                     promotion = {
                         "promoted": 0,
                         "skipped": 0,
-                        "active": db.query(Repository).count(),
+                        "active": (
+                            db.query(Repository)
+                            .filter(Repository.paused.is_(False))
+                            .count()
+                        ),
                     }
             else:
                 promotion = {
                     "promoted": 0,
                     "skipped": 0,
-                    "active": db.query(Repository).count(),
+                    "active": (
+                        db.query(Repository)
+                        .filter(Repository.paused.is_(False))
+                        .count()
+                    ),
                 }
 
             repos = (

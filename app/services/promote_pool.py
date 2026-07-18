@@ -20,7 +20,14 @@ _log = get_logger(__name__)
 
 
 def _active_count(db: Session, user_id: int) -> int:
-    return db.query(Repository).filter(Repository.user_id == user_id).count()
+    return (
+        db.query(Repository)
+        .filter(
+            Repository.user_id == user_id,
+            Repository.paused.is_(False),
+        )
+        .count()
+    )
 
 
 def _promote_one(
@@ -78,7 +85,7 @@ def promote_pool_for_user(
     cap_override: int | None = None,
     batch_size: int | None = None,
 ) -> dict[str, Any]:
-    """Fill empty active slots from pool. Idempotent — safe to re-run."""
+    """Fill empty working-pool slots. Paused repositories do not use the cap."""
     filters = get_filters(db)
     cap = cap_override if cap_override is not None else filters.active_cap
 

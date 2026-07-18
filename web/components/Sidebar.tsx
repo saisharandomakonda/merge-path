@@ -55,7 +55,7 @@ export function Sidebar() {
           </span>
         </Link>
         <div className="flex items-center gap-2">
-          <ModeBadge mode={mode} compact />
+          {!mobileOpen && <ModeBadge mode={mode} compact />}
           <button
             type="button"
             className="menu-button"

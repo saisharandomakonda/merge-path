@@ -136,6 +136,43 @@ def test_promote_skips_when_cap_full(db, tmp_env):
     assert result["active"] == 2
 
 
+def test_paused_repositories_release_working_pool_slots(db, tmp_env):
+    from app.db.models import Repository, User
+    from app.schemas.discovery import DiscoveryFilters
+    from app.services.promote_pool import promote_pool_for_user
+    from app.services.repo_discovery import save_filters
+
+    user = db.query(User).first()
+    save_filters(db, DiscoveryFilters(active_cap=3))
+
+    for i, paused in enumerate((False, True, True)):
+        db.add(
+            Repository(
+                user_id=user.id,
+                upstream_url=f"https://github.com/existing/r{i}",
+                upstream_owner="existing",
+                upstream_name=f"r{i}",
+                fork_url=f"https://github.com/me/r{i}",
+                fork_owner="me",
+                fork_name=f"r{i}",
+                paused=paused,
+            )
+        )
+    db.commit()
+    _seed_pool(db, user.id, count=4)
+
+    with patch(
+        "app.services.promote_pool.GitHubClient.fork_repo",
+        side_effect=lambda full, **_: _fork_response(full),
+    ), patch("app.services.promote_pool.enqueue_run", return_value=1):
+        result = promote_pool_for_user(db, user)
+
+    assert result["promoted"] == 2
+    assert result["active"] == 3
+    assert db.query(Repository).filter(Repository.paused.is_(False)).count() == 3
+    assert db.query(Repository).filter(Repository.paused.is_(True)).count() == 2
+
+
 def test_promote_continues_on_fork_failure(db, tmp_env):
     from app.db.models import DiscoveredRepository, Repository, User
     from app.services.github_client import GitHubError
