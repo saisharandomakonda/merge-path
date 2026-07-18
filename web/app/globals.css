@@ -363,6 +363,12 @@ tbody tr:hover {
     touch-action: manipulation;
   }
 
+  .app-main a {
+    display: inline-flex;
+    min-height: 44px;
+    align-items: center;
+  }
+
   .mobile-table {
     overflow: visible;
     border: 0;
