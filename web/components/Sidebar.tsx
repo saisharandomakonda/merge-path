@@ -1,8 +1,10 @@
 "use client";
 
 import Link from "next/link";
+import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 
 const NAV: { href: string; label: string }[] = [
@@ -22,37 +24,83 @@ const NAV: { href: string; label: string }[] = [
 
 export function Sidebar() {
   const pathname = usePathname();
+  const [mobileOpen, setMobileOpen] = useState(false);
   const settings = useQuery({
     queryKey: ["settings"],
     queryFn: () => api<{ operating_mode: string }>("/settings"),
   });
   const mode = settings.data?.operating_mode ?? "commenting";
 
-  return (
-    <aside className="sticky top-0 z-30 w-full border-b border-edge bg-cream px-4 py-3 lg:h-screen lg:w-56 lg:border-b-0 lg:border-r lg:py-6">
-      <div className="flex items-center justify-between gap-3 lg:block">
-        <div>
-          <h2 className="font-serif text-xl text-ink">Mergepath</h2>
-          <p className="mt-1 hidden text-xs text-gray-600 sm:block">Autonomous OSS agent</p>
-        </div>
-        <div className="flex items-center gap-2 lg:hidden">
-          <ModeBadge mode={mode} compact />
-          <details className="mobile-nav relative">
-            <summary className="btn secondary list-none">Menu</summary>
-            <div className="fixed inset-x-0 top-[69px] border-b border-edge bg-cream px-4 py-3 shadow-2xl">
-              <NavLinks pathname={pathname} mobile />
-            </div>
-          </details>
-        </div>
-      </div>
+  useEffect(() => {
+    setMobileOpen(false);
+  }, [pathname]);
 
-      <div className="mb-6 mt-6 hidden lg:block">
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setMobileOpen(false);
+    };
+    document.addEventListener("keydown", closeOnEscape);
+    return () => document.removeEventListener("keydown", closeOnEscape);
+  }, [mobileOpen]);
+
+  return (
+    <>
+      <header className="mobile-header lg:hidden">
+        <Link href="/" className="flex min-h-11 items-center gap-3" aria-label="Mergepath operations dashboard">
+          <Image src="/icons/icon-192.png" alt="" width={34} height={34} className="app-icon" priority />
+          <span>
+            <span className="block font-serif text-lg leading-none text-ink">Mergepath</span>
+            <span className="mt-1 block text-[11px] leading-none text-gray-600">Operations</span>
+          </span>
+        </Link>
+        <div className="flex items-center gap-2">
+          <ModeBadge mode={mode} compact />
+          <button
+            type="button"
+            className="menu-button"
+            aria-label={mobileOpen ? "Close navigation" : "Open navigation"}
+            aria-expanded={mobileOpen}
+            aria-controls="mobile-navigation"
+            onClick={() => setMobileOpen((open) => !open)}
+          >
+            <span aria-hidden="true">{mobileOpen ? "×" : "☰"}</span>
+          </button>
+        </div>
+      </header>
+
+      {mobileOpen && (
+        <button
+          type="button"
+          className="mobile-nav-scrim lg:hidden"
+          aria-label="Close navigation"
+          onClick={() => setMobileOpen(false)}
+        />
+      )}
+      {mobileOpen && (
+        <aside id="mobile-navigation" className="mobile-drawer lg:hidden">
+          <div className="mb-4 border-b border-edge pb-4">
+            <p className="font-mono text-xs uppercase text-forest">Private dashboard</p>
+            <p className="mt-1 text-sm text-gray-600">Live Mergepath operations and outcomes.</p>
+          </div>
+          <NavLinks pathname={pathname} mobile onNavigate={() => setMobileOpen(false)} />
+        </aside>
+      )}
+
+      <aside className="desktop-sidebar sticky top-0 z-30 hidden h-screen w-56 shrink-0 border-r border-edge bg-cream px-4 py-6 lg:block">
+        <Link href="/" className="flex items-center gap-3" aria-label="Mergepath operations dashboard">
+          <Image src="/icons/icon-192.png" alt="" width={36} height={36} className="app-icon" priority />
+          <div>
+            <h2 className="font-serif text-xl leading-none text-ink">Mergepath</h2>
+            <p className="mt-1 text-xs text-gray-600">Autonomous OSS agent</p>
+          </div>
+        </Link>
+        <div className="mb-6 mt-6">
         <ModeBadge mode={mode} />
-      </div>
-      <div className="hidden lg:block">
+        </div>
         <NavLinks pathname={pathname} />
-      </div>
-    </aside>
+      </aside>
+    </>
   );
 }
 
@@ -75,12 +123,20 @@ function ModeBadge({ mode, compact = false }: { mode: string; compact?: boolean 
   );
 }
 
-function NavLinks({ pathname, mobile = false }: { pathname: string; mobile?: boolean }) {
+function NavLinks({
+  pathname,
+  mobile = false,
+  onNavigate,
+}: {
+  pathname: string;
+  mobile?: boolean;
+  onNavigate?: () => void;
+}) {
   return (
     <nav
       className={
         mobile
-          ? "grid grid-cols-2 gap-2 text-sm sm:grid-cols-3"
+          ? "grid grid-cols-2 gap-2 text-sm"
           : "flex flex-col gap-1 text-sm"
       }
     >
@@ -90,6 +146,8 @@ function NavLinks({ pathname, mobile = false }: { pathname: string; mobile?: boo
           <Link
             key={item.href}
             href={item.href}
+            onClick={onNavigate}
+            tabIndex={mobile && !onNavigate ? -1 : undefined}
             className={`flex min-h-11 items-center rounded-sm border px-3 py-2 transition-colors ${
               active
                 ? "border-ink bg-ink text-cream"

@@ -4,6 +4,8 @@ const BASE = "/api/v1";
 
 export async function api<T = unknown>(path: string, init?: RequestInit): Promise<T> {
   const r = await fetch(`${BASE}${path}`, {
+    cache: "no-store",
+    credentials: "same-origin",
     headers: { "content-type": "application/json", ...(init?.headers || {}) },
     ...init,
   });

@@ -65,7 +65,7 @@ export default function CommentsPage() {
             <button
               key={k.value || "all"}
               onClick={() => { setKind(k.value); setPage(1); }}
-              className={`px-3 py-1 rounded-sm border text-sm ${
+              className={`min-h-11 px-3 py-1 rounded-sm border text-sm ${
                 active ? "border-ink bg-ink text-cream" : "border-edge hover:bg-edge/40"
               }`}
             >
@@ -73,7 +73,7 @@ export default function CommentsPage() {
             </button>
           );
         })}
-        <div className="ml-2 flex items-center gap-2 text-sm">
+        <div className="flex min-h-11 items-center gap-2 text-sm sm:ml-2">
           <label className="text-xs uppercase text-gray-600">Status:</label>
           <select
             className="input"
@@ -100,7 +100,7 @@ export default function CommentsPage() {
 
       {data && data.items.length > 0 && (
         <>
-          <table>
+          <div className="table-wrap mobile-table"><table>
             <thead>
               <tr>
                 <th>When</th>
@@ -114,29 +114,29 @@ export default function CommentsPage() {
             <tbody>
               {data.items.map((c) => (
                 <tr key={c.id}>
-                  <td className="text-xs font-mono text-gray-600 whitespace-nowrap">
+                  <td data-label="When" className="text-xs font-mono text-gray-600 whitespace-nowrap">
                     {c.posted_at
                       ? new Date(c.posted_at).toLocaleString()
                       : new Date(c.created_at).toLocaleString()}
                   </td>
-                  <td>
+                  <td data-label="Kind">
                     <span className={`badge ${KIND_BADGE[c.kind] || "gray"}`}>{c.kind}</span>
                   </td>
-                  <td>
+                  <td data-label="Status">
                     <span className={`badge ${c.status === "posted" ? "green" : c.status === "skipped" ? "red" : "gray"}`}>
                       {c.status ?? "—"}
                     </span>
                   </td>
-                  <td className="text-sm">
+                  <td data-label="Repository / issue" className="text-sm">
                     <div className="font-mono text-xs">{c.repo_full_name}</div>
                     <Link href={`/issues/${c.issue_id}`} className="underline">
                       #{c.issue_number ?? c.issue_id} {c.issue_title ? `— ${c.issue_title.slice(0, 60)}` : ""}
                     </Link>
                   </td>
-                  <td className="text-sm max-w-md">
+                  <td data-label="Text" className="text-sm max-w-md">
                     {snippet(c.posted_text || c.drafted_text)}
                   </td>
-                  <td className="whitespace-nowrap">
+                  <td data-label="Link" className="whitespace-nowrap">
                     {c.posted_url && (
                       <a
                         href={c.posted_url}
@@ -151,7 +151,7 @@ export default function CommentsPage() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
 
           <div className="flex items-center justify-between mt-2 text-sm">
             <span className="text-gray-600">

@@ -17,21 +17,21 @@ export default function ActivityPage() {
       {items.length === 0 ? (
         <p className="text-sm text-gray-500">No activity yet.</p>
       ) : (
-        <table>
+        <div className="table-wrap mobile-table"><table>
           <thead><tr><th>Run</th><th>Kind</th><th>Stage</th><th>Status</th><th>Started</th><th>Finished</th></tr></thead>
           <tbody>
             {items.map((r: any) => (
               <tr key={r.id}>
-                <td><Link href={`/runs/${r.id}`} className="underline">{r.id}</Link></td>
-                <td>{r.kind}</td>
-                <td className="font-mono text-xs">{r.stage}</td>
-                <td>{r.status}</td>
-                <td className="font-mono text-xs">{r.started_at}</td>
-                <td className="font-mono text-xs">{r.finished_at}</td>
+                <td data-label="Run"><Link href={`/runs/${r.id}`} className="underline">{r.id}</Link></td>
+                <td data-label="Kind">{r.kind}</td>
+                <td data-label="Stage" className="font-mono text-xs">{r.stage}</td>
+                <td data-label="Status">{r.status}</td>
+                <td data-label="Started" className="font-mono text-xs">{r.started_at}</td>
+                <td data-label="Finished" className="font-mono text-xs">{r.finished_at}</td>
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></div>
       )}
     </div>
   );

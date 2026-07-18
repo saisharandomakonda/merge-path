@@ -17,7 +17,7 @@ export default function ScoresPage() {
   return (
     <div className="space-y-6">
       <h1 className="text-2xl">Scores leaderboard</h1>
-      <table>
+      <div className="table-wrap mobile-table"><table>
         <thead><tr><th>Rank</th><th>Repo</th><th>Health</th><th>Verdict</th><th>Lang</th></tr></thead>
         <tbody>
           {rows
@@ -25,19 +25,19 @@ export default function ScoresPage() {
             .sort((a, b) => (b.health_score ?? 0) - (a.health_score ?? 0))
             .map((r, idx) => (
               <tr key={r.id}>
-                <td>{idx + 1}</td>
-                <td>
+                <td data-label="Rank">{idx + 1}</td>
+                <td data-label="Repository">
                   <Link href={`/repos/${r.id}`} className="underline">
                     {r.upstream.owner}/{r.upstream.name}
                   </Link>
                 </td>
-                <td>{r.health_score}</td>
-                <td>{r.health_verdict}</td>
-                <td>{r.language ?? "—"}</td>
+                <td data-label="Health">{r.health_score}</td>
+                <td data-label="Verdict">{r.health_verdict}</td>
+                <td data-label="Language">{r.language ?? "—"}</td>
               </tr>
             ))}
         </tbody>
-      </table>
+      </table></div>
     </div>
   );
 }

@@ -67,7 +67,7 @@ export default function ResultsPage() {
               type="button"
               onClick={() => setDays(window.days)}
               aria-pressed={days === window.days}
-              className={`min-h-10 px-3 text-sm transition-colors ${
+              className={`min-h-11 px-3 text-sm transition-colors ${
                 days === window.days
                   ? "bg-ink text-cream"
                   : "text-gray-600 hover:bg-raised hover:text-ink"
@@ -209,7 +209,7 @@ export default function ResultsPage() {
           </div>
         </div>
         {data.bot_recent.length ? (
-          <div className="table-wrap">
+          <div className="table-wrap mobile-table">
             <table>
               <thead>
                 <tr><th>Repository</th><th>Issue</th><th>Bots</th><th>Replies</th><th>Latest</th></tr>
@@ -217,11 +217,11 @@ export default function ResultsPage() {
               <tbody>
                 {data.bot_recent.map((row) => (
                   <tr key={row.issue_id}>
-                    <td className="font-mono text-xs">{row.repo_full_name}</td>
-                    <td><Link href={`/issues/${row.issue_id}`} className="underline">#{row.issue_number}</Link></td>
-                    <td>{row.bots.length ? row.bots.join(", ") : "Unknown bot"}</td>
-                    <td className="font-mono tabular">{row.bot_replies}</td>
-                    <td className="whitespace-nowrap font-mono text-xs text-gray-600">{formatDate(row.latest_reply_at)}</td>
+                    <td data-label="Repository" className="font-mono text-xs">{row.repo_full_name}</td>
+                    <td data-label="Issue"><Link href={`/issues/${row.issue_id}`} className="underline">#{row.issue_number}</Link></td>
+                    <td data-label="Bots">{row.bots.length ? row.bots.join(", ") : "Unknown bot"}</td>
+                    <td data-label="Replies" className="font-mono tabular">{row.bot_replies}</td>
+                    <td data-label="Latest" className="whitespace-nowrap font-mono text-xs text-gray-600">{formatDate(row.latest_reply_at)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -295,7 +295,7 @@ function ReplyGroup({
 
 function RecentResults({ rows }: { rows: ResultConversation[] }) {
   return (
-    <div className="table-wrap">
+    <div className="table-wrap mobile-table">
       <table>
         <thead>
           <tr><th>Latest</th><th>Result</th><th>Repository / issue</th><th>Responder</th><th>Reply</th><th>Counts</th></tr>
@@ -303,17 +303,17 @@ function RecentResults({ rows }: { rows: ResultConversation[] }) {
         <tbody>
           {rows.map((row) => (
             <tr key={row.issue_id}>
-              <td className="whitespace-nowrap font-mono text-xs text-gray-600">{formatDate(row.latest_reply_at)}</td>
-              <td><ResultKind kind={row.latest_reply_kind} /></td>
-              <td className="min-w-56">
+              <td data-label="Latest" className="whitespace-nowrap font-mono text-xs text-gray-600">{formatDate(row.latest_reply_at)}</td>
+              <td data-label="Result"><ResultKind kind={row.latest_reply_kind} /></td>
+              <td data-label="Repository / issue" className="min-w-56">
                 <div className="font-mono text-xs text-gray-600">{row.repo_full_name}</div>
                 <Link href={`/issues/${row.issue_id}`} className="underline">
                   #{row.issue_number} {row.issue_title || "Untitled issue"}
                 </Link>
               </td>
-              <td className="whitespace-nowrap">{row.latest_reply_author || "Unknown"}</td>
-              <td className="max-w-lg text-sm text-gray-600">{row.latest_reply_excerpt || "No text captured."}</td>
-              <td className="whitespace-nowrap font-mono text-xs tabular">
+              <td data-label="Responder" className="whitespace-nowrap">{row.latest_reply_author || "Unknown"}</td>
+              <td data-label="Reply" className="max-w-lg text-sm text-gray-600">{row.latest_reply_excerpt || "No text captured."}</td>
+              <td data-label="Counts" className="whitespace-nowrap font-mono text-xs tabular">
                 {row.human_replies} human / {row.bot_replies} bot
                 {row.latest_reply_url && (
                   <a href={row.latest_reply_url} target="_blank" rel="noreferrer" className="ml-3 text-navy underline">
@@ -331,7 +331,7 @@ function RecentResults({ rows }: { rows: ResultConversation[] }) {
 
 function RepoResults({ rows }: { rows: ResultsByRepo[] }) {
   return (
-    <div className="table-wrap">
+    <div className="table-wrap mobile-table">
       <table>
         <thead>
           <tr><th>Repository</th><th>First contacts</th><th>Conversations</th><th>Rate</th><th>Human replies</th><th>Maintainers</th><th>Bots</th></tr>
@@ -339,13 +339,13 @@ function RepoResults({ rows }: { rows: ResultsByRepo[] }) {
         <tbody>
           {rows.map((row) => (
             <tr key={row.repo_id}>
-              <td><Link href={`/repos/${row.repo_id}`} className="font-mono text-xs underline">{row.repo_full_name}</Link></td>
-              <td className="font-mono tabular">{row.first_contacts}</td>
-              <td className="font-mono tabular">{row.conversations}</td>
-              <td className="font-mono tabular text-forest">{formatPercent(row.engagement_rate)}</td>
-              <td className="font-mono tabular">{row.human_replies}</td>
-              <td className="font-mono tabular">{row.unique_maintainers}</td>
-              <td className="font-mono tabular">{row.bot_replies}</td>
+              <td data-label="Repository"><Link href={`/repos/${row.repo_id}`} className="font-mono text-xs underline">{row.repo_full_name}</Link></td>
+              <td data-label="First contacts" className="font-mono tabular">{row.first_contacts}</td>
+              <td data-label="Conversations" className="font-mono tabular">{row.conversations}</td>
+              <td data-label="Rate" className="font-mono tabular text-forest">{formatPercent(row.engagement_rate)}</td>
+              <td data-label="Human replies" className="font-mono tabular">{row.human_replies}</td>
+              <td data-label="Maintainers" className="font-mono tabular">{row.unique_maintainers}</td>
+              <td data-label="Bots" className="font-mono tabular">{row.bot_replies}</td>
             </tr>
           ))}
         </tbody>

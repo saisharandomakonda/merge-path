@@ -37,11 +37,11 @@ export default function RepoDetail() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-baseline justify-between">
-        <h1 className="text-2xl">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-baseline sm:justify-between">
+        <h1 className="min-w-0 break-words text-2xl">
           {r.upstream.owner}/{r.upstream.name}
         </h1>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <button className="btn secondary" onClick={() => rescan.mutate()}>Rescan</button>
           {r.paused ? (
             <button className="btn" onClick={() => resume.mutate()}>Resume</button>
@@ -54,11 +54,13 @@ export default function RepoDetail() {
         Fork: {r.fork.owner}/{r.fork.name} {r.fork.verified && <span className="badge green ml-2">verified</span>}
       </div>
 
-      <div className="flex gap-2 border-b border-edge">
+      <div className="flex max-w-full gap-1 overflow-x-auto border-b border-edge pb-px" role="tablist" aria-label="Repository details">
         {TABS.map((t) => (
           <button
             key={t}
-            className={`px-3 py-2 text-sm border-b-2 ${tab === t ? "border-ink text-ink" : "border-transparent text-gray-600"}`}
+            className={`min-h-11 shrink-0 px-3 py-2 text-sm border-b-2 ${tab === t ? "border-ink text-ink" : "border-transparent text-gray-600"}`}
+            role="tab"
+            aria-selected={tab === t}
             onClick={() => setTab(t)}
           >
             {t}
@@ -118,7 +120,7 @@ function HealthTab({ id }: { id: string; verdict?: string | null; score?: number
   const c = q.data.current;
   return (
     <div className="card">
-      <table>
+      <div className="table-wrap"><table>
         <tbody>
           {Object.entries(c).map(([k, v]) => (
             <tr key={k}>
@@ -127,7 +129,7 @@ function HealthTab({ id }: { id: string; verdict?: string | null; score?: number
             </tr>
           ))}
         </tbody>
-      </table>
+      </table></div>
     </div>
   );
 }
@@ -154,13 +156,13 @@ function PatternsTab({ id }: { id: string }) {
   if (q.isError) return <p className="text-sm text-gray-500">No patterns yet.</p>;
   return (
     <div className="card">
-      <table>
+      <div className="table-wrap"><table>
         <tbody>
           {Object.entries(q.data).map(([k, v]) => (
             <tr key={k}><td className="font-mono text-xs">{k}</td><td>{Array.isArray(v) ? (v as any).join(", ") : String(v)}</td></tr>
           ))}
         </tbody>
-      </table>
+      </table></div>
     </div>
   );
 }
@@ -179,18 +181,18 @@ function NoBrainersTab({ id }: { id: string }) {
   if (q.isLoading) return <p>Loading…</p>;
   if (!q.data?.items?.length) return <p className="text-sm text-gray-500">No items detected yet.</p>;
   return (
-    <table>
+    <div className="table-wrap mobile-table"><table>
       <thead>
         <tr><th>Type</th><th>Summary</th><th>Confidence</th><th>Status</th><th></th></tr>
       </thead>
       <tbody>
         {q.data.items.map((n: any) => (
           <tr key={n.id}>
-            <td className="font-mono">{n.type}</td>
-            <td>{n.summary}</td>
-            <td>{(n.confidence * 100).toFixed(0)}%</td>
-            <td><span className="badge gray">{n.status}</span></td>
-            <td>
+            <td data-label="Type" className="font-mono">{n.type}</td>
+            <td data-label="Summary">{n.summary}</td>
+            <td data-label="Confidence">{(n.confidence * 100).toFixed(0)}%</td>
+            <td data-label="Status"><span className="badge gray">{n.status}</span></td>
+            <td data-label="Actions">
               {n.status === "detected" && (
                 <div className="flex gap-2">
                   <button className="btn" onClick={() => approve.mutate(n.id)}>Approve</button>
@@ -201,7 +203,7 @@ function NoBrainersTab({ id }: { id: string }) {
           </tr>
         ))}
       </tbody>
-    </table>
+    </table></div>
   );
 }
 
@@ -210,22 +212,22 @@ function IssuesTab({ id }: { id: string }) {
   if (q.isLoading) return <p>Loading…</p>;
   if (!q.data?.items?.length) return <p className="text-sm text-gray-500">No issues detected.</p>;
   return (
-    <table>
+    <div className="table-wrap mobile-table"><table>
       <thead>
         <tr><th>#</th><th>Title</th><th>Score</th><th>Verdict</th><th>Status</th></tr>
       </thead>
       <tbody>
         {q.data.items.map((i: any) => (
           <tr key={i.id}>
-            <td>{i.github_number}</td>
-            <td><Link href={`/issues/${i.id}`} className="underline">{i.title}</Link></td>
-            <td>{i.score}</td>
-            <td>{i.eligibility_verdict}</td>
-            <td><span className="badge gray">{i.status}</span></td>
+            <td data-label="Issue">{i.github_number}</td>
+            <td data-label="Title"><Link href={`/issues/${i.id}`} className="underline">{i.title}</Link></td>
+            <td data-label="Score">{i.score}</td>
+            <td data-label="Verdict">{i.eligibility_verdict}</td>
+            <td data-label="Status"><span className="badge gray">{i.status}</span></td>
           </tr>
         ))}
       </tbody>
-    </table>
+    </table></div>
   );
 }
 
@@ -234,20 +236,20 @@ function PRsTab({ id }: { id: string }) {
   if (q.isLoading) return <p>Loading…</p>;
   if (!q.data?.items?.length) return <p className="text-sm text-gray-500">No PRs yet.</p>;
   return (
-    <table>
+    <div className="table-wrap mobile-table"><table>
       <thead><tr><th>#</th><th>Title</th><th>Type</th><th>Status</th><th>Buffer until</th></tr></thead>
       <tbody>
         {q.data.items.map((p: any) => (
           <tr key={p.id}>
-            <td><Link href={`/prs/${p.id}`} className="underline">{p.upstream_pr_number ?? p.id}</Link></td>
-            <td>{p.title}</td>
-            <td>{p.type}</td>
-            <td>{p.status}</td>
-            <td className="font-mono text-xs">{p.buffer_until ?? "—"}</td>
+            <td data-label="Pull request"><Link href={`/prs/${p.id}`} className="underline">{p.upstream_pr_number ?? p.id}</Link></td>
+            <td data-label="Title">{p.title}</td>
+            <td data-label="Type">{p.type}</td>
+            <td data-label="Status">{p.status}</td>
+            <td data-label="Buffer" className="font-mono text-xs">{p.buffer_until ?? "—"}</td>
           </tr>
         ))}
       </tbody>
-    </table>
+    </table></div>
   );
 }
 
@@ -282,18 +284,18 @@ function LogsTab({ id }: { id: string }) {
   if (q.isLoading) return <p>Loading…</p>;
   if (!q.data?.items?.length) return <p className="text-sm text-gray-500">No runs yet.</p>;
   return (
-    <table>
+    <div className="table-wrap mobile-table"><table>
       <thead><tr><th>Run</th><th>Kind</th><th>Stage</th><th>Status</th></tr></thead>
       <tbody>
         {q.data.items.map((r: any) => (
           <tr key={r.id}>
-            <td><Link href={`/runs/${r.id}`} className="underline">{r.id}</Link></td>
-            <td>{r.kind}</td>
-            <td className="font-mono text-xs">{r.stage}</td>
-            <td>{r.status}</td>
+            <td data-label="Run"><Link href={`/runs/${r.id}`} className="underline">{r.id}</Link></td>
+            <td data-label="Kind">{r.kind}</td>
+            <td data-label="Stage" className="font-mono text-xs">{r.stage}</td>
+            <td data-label="Status">{r.status}</td>
           </tr>
         ))}
       </tbody>
-    </table>
+    </table></div>
   );
 }

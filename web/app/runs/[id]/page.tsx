@@ -53,7 +53,7 @@ export default function RunDetail() {
 
       <div className="card">
         <h3 className="font-serif text-lg mb-2">Live logs {done && <span className="text-xs text-gray-500">(stream ended)</span>}</h3>
-        <div ref={ref} className="font-mono text-xs whitespace-pre-wrap max-h-[60vh] overflow-auto bg-black/3">
+        <div ref={ref} className="max-h-[60vh] overflow-auto break-words bg-black/3 font-mono text-xs whitespace-pre-wrap">
           {logs.map((l, idx) => (
             <div key={idx} className="border-b border-edge/40 py-1">
               <span className="text-gray-500">{l.ts?.slice(11, 19)}</span>{" "}

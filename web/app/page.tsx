@@ -107,6 +107,7 @@ export default function Dashboard() {
           <Link href="/activity" className="text-sm underline">View all</Link>
         </div>
         {recent.data && recent.data.items.length ? (
+          <div className="table-wrap mobile-table">
           <table>
             <thead>
               <tr><th>ID</th><th>Kind</th><th>Stage</th><th>Status</th><th>Started</th></tr>
@@ -114,15 +115,16 @@ export default function Dashboard() {
             <tbody>
               {recent.data.items.map((r) => (
                 <tr key={r.id}>
-                  <td><Link href={`/runs/${r.id}`} className="underline">{r.id}</Link></td>
-                  <td>{r.kind}</td>
-                  <td className="font-mono text-xs">{r.stage ?? "-"}</td>
-                  <td><StatusBadge status={r.status} /></td>
-                  <td className="font-mono text-xs">{r.started_at ?? "-"}</td>
+                  <td data-label="Run"><Link href={`/runs/${r.id}`} className="underline">{r.id}</Link></td>
+                  <td data-label="Kind">{r.kind}</td>
+                  <td data-label="Stage" className="font-mono text-xs">{r.stage ?? "-"}</td>
+                  <td data-label="Status"><StatusBadge status={r.status} /></td>
+                  <td data-label="Started" className="font-mono text-xs">{r.started_at ?? "-"}</td>
                 </tr>
               ))}
             </tbody>
           </table>
+          </div>
         ) : (
           <p className="text-sm text-gray-500">No runs yet. Add a repo to begin.</p>
         )}

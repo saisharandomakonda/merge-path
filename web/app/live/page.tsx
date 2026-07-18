@@ -83,7 +83,7 @@ export default function LivePage() {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <h1 className="text-2xl">Live commentary</h1>
           <p className="text-sm text-gray-600 mt-1">
@@ -95,12 +95,12 @@ export default function LivePage() {
             )}
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:justify-end">
           <select
             className="input"
             value={filter}
             onChange={(e) => setFilter(e.target.value)}
-            style={{ width: 220 }}
+            style={{ width: "min(100%, 220px)" }}
           >
             <option value="">All repos</option>
             {repos.map((r) => (
@@ -135,13 +135,13 @@ export default function LivePage() {
             {shown.map((e, idx) => (
               <li
                 key={`${e.id ?? e.run_id}-${idx}`}
-                className={`text-sm leading-snug flex gap-3 ${CATEGORY_COLOR[e.category] || "text-ink"}`}
+                className={`min-w-0 flex flex-wrap gap-2 text-sm leading-snug sm:flex-nowrap sm:gap-3 ${CATEGORY_COLOR[e.category] || "text-ink"}`}
               >
                 <span className="text-xs text-gray-600 font-mono shrink-0" style={{ minWidth: 64 }}>
                   {e.ts ? new Date(e.ts).toLocaleTimeString() : ""}
                 </span>
                 <span className="shrink-0">{e.icon}</span>
-                <span className="flex-1">{e.text}</span>
+                <span className="min-w-0 flex-1 break-words">{e.text}</span>
                 {e.run_id ? (
                   <a
                     href={`/runs/${e.run_id}`}

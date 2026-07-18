@@ -32,7 +32,7 @@ export default function PRsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl">Pull requests</h1>
         <div className="flex gap-2">
           <button className={`btn ${view === "all" ? "" : "secondary"}`} onClick={() => setView("all")}>All</button>
@@ -41,38 +41,38 @@ export default function PRsPage() {
       </div>
 
       {view === "all" ? (
-        <table>
+        <div className="table-wrap mobile-table"><table>
           <thead><tr><th>#</th><th>Title</th><th>Type</th><th>Status</th><th>Score</th><th>Buffer</th></tr></thead>
           <tbody>
             {items.map((p) => (
               <tr key={p.id}>
-                <td><Link href={`/prs/${p.id}`} className="underline">{p.upstream_pr_number ?? p.id}</Link></td>
-                <td>{p.title}</td>
-                <td>{p.type}</td>
-                <td>{p.status}</td>
-                <td>{p.latest_traction?.traction_score ?? 0}</td>
-                <td className="font-mono text-xs">{p.buffer_until ?? "—"}</td>
+                <td data-label="Pull request"><Link href={`/prs/${p.id}`} className="underline">{p.upstream_pr_number ?? p.id}</Link></td>
+                <td data-label="Title">{p.title}</td>
+                <td data-label="Type">{p.type}</td>
+                <td data-label="Status">{p.status}</td>
+                <td data-label="Score">{p.latest_traction?.traction_score ?? 0}</td>
+                <td data-label="Buffer" className="font-mono text-xs">{p.buffer_until ?? "—"}</td>
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></div>
       ) : (
         <div className="space-y-6">
           {Object.entries(grouped).map(([repoId, list]) => (
             <div key={repoId}>
               <h3 className="font-serif text-lg mb-2">Repo {repoId}</h3>
-              <table>
+              <div className="table-wrap mobile-table"><table>
                 <thead><tr><th>#</th><th>Title</th><th>Status</th></tr></thead>
                 <tbody>
                   {list.map((p) => (
                     <tr key={p.id}>
-                      <td><Link href={`/prs/${p.id}`} className="underline">{p.upstream_pr_number ?? p.id}</Link></td>
-                      <td>{p.title}</td>
-                      <td>{p.status}</td>
+                      <td data-label="Pull request"><Link href={`/prs/${p.id}`} className="underline">{p.upstream_pr_number ?? p.id}</Link></td>
+                      <td data-label="Title">{p.title}</td>
+                      <td data-label="Status">{p.status}</td>
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </table></div>
             </div>
           ))}
         </div>

@@ -67,7 +67,7 @@ export default function DiscoveryPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl">Discovery</h1>
           <p className="text-sm text-gray-600 mt-1">
@@ -138,12 +138,12 @@ export default function DiscoveryPage() {
 
       {error && <p className="text-oxblood text-sm">{error}</p>}
 
-      <div className="flex gap-2 text-sm">
+      <div className="flex flex-wrap gap-2 text-sm">
         {(["pool", "promoted", "skipped"] as StatusTab[]).map((t) => (
           <button
             key={t}
             onClick={() => setTab(t)}
-            className={`px-3 py-1 rounded-sm border ${
+            className={`min-h-11 px-3 py-1 rounded-sm border ${
               tab === t ? "border-ink bg-ink text-cream" : "border-edge hover:bg-edge/40"
             }`}
           >
@@ -163,7 +163,7 @@ export default function DiscoveryPage() {
       )}
 
       {items.length > 0 && (
-        <table>
+        <div className="table-wrap mobile-table"><table>
           <thead>
             <tr>
               <th>Repo</th>
@@ -178,7 +178,7 @@ export default function DiscoveryPage() {
           <tbody>
             {items.map((r) => (
               <tr key={r.id}>
-                <td>
+                <td data-label="Repository">
                   <a
                     href={r.upstream_url}
                     target="_blank"
@@ -188,14 +188,14 @@ export default function DiscoveryPage() {
                     {r.upstream_owner}/{r.upstream_name}
                   </a>
                 </td>
-                <td>{r.language ?? "—"}</td>
-                <td>{r.stars ?? "—"}</td>
-                <td>{r.open_issues_count ?? "—"}</td>
-                <td>{r.pushed_at ? new Date(r.pushed_at).toLocaleDateString() : "—"}</td>
-                <td className="max-w-md truncate" title={r.description ?? ""}>
+                <td data-label="Language">{r.language ?? "—"}</td>
+                <td data-label="Stars">{r.stars ?? "—"}</td>
+                <td data-label="Open issues">{r.open_issues_count ?? "—"}</td>
+                <td data-label="Pushed">{r.pushed_at ? new Date(r.pushed_at).toLocaleDateString() : "—"}</td>
+                <td data-label="Description" className="max-w-md truncate" title={r.description ?? ""}>
                   {r.description ?? "—"}
                 </td>
-                <td>
+                <td data-label="Actions">
                   {tab === "pool" && (
                     <div className="flex gap-2">
                       <button
@@ -223,7 +223,7 @@ export default function DiscoveryPage() {
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></div>
       )}
     </div>
   );

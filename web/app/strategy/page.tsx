@@ -30,24 +30,24 @@ export default function StrategyPage() {
         </div>
       </div>
 
-      <table>
+      <div className="table-wrap mobile-table"><table>
         <thead><tr><th>Repo</th><th>Phase</th><th>Verdict</th><th>Cooldown until</th><th>Paused</th></tr></thead>
         <tbody>
           {items.map((r) => (
             <tr key={r.id}>
-              <td><Link href={`/repos/${r.id}`} className="underline">{r.upstream.owner}/{r.upstream.name}</Link></td>
-              <td>{r.current_phase}</td>
-              <td>
+              <td data-label="Repository"><Link href={`/repos/${r.id}`} className="underline">{r.upstream.owner}/{r.upstream.name}</Link></td>
+              <td data-label="Phase">{r.current_phase}</td>
+              <td data-label="Verdict">
                 <span className={`badge ${r.health_verdict === "alive" ? "green" : r.health_verdict === "stale" ? "red" : "gray"}`}>
                   {r.health_verdict ?? "—"}
                 </span>
               </td>
-              <td className="font-mono text-xs">—</td>
-              <td>{r.paused ? <span className="badge red">paused</span> : ""}</td>
+              <td data-label="Cooldown" className="font-mono text-xs">—</td>
+              <td data-label="Paused">{r.paused ? <span className="badge red">paused</span> : ""}</td>
             </tr>
           ))}
         </tbody>
-      </table>
+      </table></div>
     </div>
   );
 }

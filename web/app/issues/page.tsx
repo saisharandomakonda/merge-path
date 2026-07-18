@@ -30,21 +30,21 @@ export default function IssuesPage() {
       {rows.length === 0 ? (
         <p className="text-sm text-gray-500">No issues yet.</p>
       ) : (
-        <table>
+        <div className="table-wrap mobile-table"><table>
           <thead><tr><th>Repo</th><th>#</th><th>Title</th><th>Score</th><th>Verdict</th><th>Status</th></tr></thead>
           <tbody>
             {rows.sort((a, b) => (b.score ?? 0) - (a.score ?? 0)).map((i) => (
               <tr key={i.id}>
-                <td className="font-mono text-xs">{i.repo}</td>
-                <td>{i.github_number}</td>
-                <td><Link href={`/issues/${i.id}`} className="underline">{i.title}</Link></td>
-                <td>{i.score}</td>
-                <td>{i.eligibility_verdict}</td>
-                <td>{i.status}</td>
+                <td data-label="Repository" className="font-mono text-xs">{i.repo}</td>
+                <td data-label="Issue">{i.github_number}</td>
+                <td data-label="Title"><Link href={`/issues/${i.id}`} className="underline">{i.title}</Link></td>
+                <td data-label="Score">{i.score}</td>
+                <td data-label="Verdict">{i.eligibility_verdict}</td>
+                <td data-label="Status">{i.status}</td>
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></div>
       )}
     </div>
   );

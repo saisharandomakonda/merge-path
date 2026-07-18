@@ -19,7 +19,7 @@ export default function PRDetail() {
 
   return (
     <div className="space-y-6">
-      <h1 className="text-2xl">{p.title || `PR ${p.id}`}</h1>
+      <h1 className="break-words text-2xl">{p.title || `PR ${p.id}`}</h1>
       <p className="text-sm text-gray-600">
         {p.repo?.upstream?.owner}/{p.repo?.upstream?.name}
         {p.upstream_url && <> · <a className="underline" href={p.upstream_url} target="_blank">GitHub #{p.upstream_pr_number}</a></>}
@@ -29,7 +29,7 @@ export default function PRDetail() {
         <div className="card">
           <h3 className="font-serif text-lg mb-2">Status</h3>
           <p className="text-sm">{p.status}</p>
-          <p className="text-sm">Branch: <span className="font-mono">{p.fork_branch_name}</span></p>
+          <p className="break-words text-sm">Branch: <span className="font-mono">{p.fork_branch_name}</span></p>
           <p className="text-sm">Files: {p.files_changed_count} · +{p.loc_added}/-{p.loc_removed}</p>
           <p className="text-sm">Buffer until: <span className="font-mono text-xs">{p.buffer_until ?? "—"}</span></p>
           <p className="text-sm">Grace until: <span className="font-mono text-xs">{p.grace_until ?? "—"}</span></p>
@@ -58,7 +58,7 @@ export default function PRDetail() {
       {p.body && (
         <div className="card">
           <h3 className="font-serif text-lg mb-2">PR body</h3>
-          <pre className="font-mono text-xs whitespace-pre-wrap">{p.body}</pre>
+          <pre className="break-words font-mono text-xs whitespace-pre-wrap">{p.body}</pre>
         </div>
       )}
     </div>

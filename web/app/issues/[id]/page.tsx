@@ -37,15 +37,15 @@ export default function IssueDetail() {
 
   return (
     <div className="space-y-6">
-      <div className="flex justify-between items-start">
-        <div>
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+        <div className="min-w-0">
           <h1 className="text-2xl">#{i.github_number} — {i.title}</h1>
           <p className="text-sm text-gray-600">
             Status: <span className="badge gray">{i.status}</span>
             {i.github_url && <> · <a href={i.github_url} className="underline" target="_blank">GitHub</a></>}
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           {i.status === "detected" && (
             <button className="btn" onClick={() => engage.mutate()} disabled={engage.isPending}>
               {engage.isPending ? "Queuing…" : "Comment on issue"}
@@ -74,13 +74,13 @@ export default function IssueDetail() {
         <div className="card">
           <h3 className="font-serif text-lg mb-2">Score: {i.score}</h3>
           {i.score_breakdown && Object.keys(i.score_breakdown).length > 0 && (
-            <table>
+            <div className="table-wrap"><table>
               <tbody>
                 {Object.entries(i.score_breakdown).map(([k, v]) => (
                   <tr key={k}><td className="font-mono text-xs">{k}</td><td>{String(v)}</td></tr>
                 ))}
               </tbody>
-            </table>
+            </table></div>
           )}
           <p className="text-sm mt-2">Verdict: {i.eligibility_verdict}</p>
           {i.filter_reason && <p className="text-sm">Filter reason: {i.filter_reason}</p>}
@@ -130,7 +130,7 @@ export default function IssueDetail() {
 
       <div className="card">
         <h3 className="font-serif text-lg mb-2">Body</h3>
-        <pre className="font-mono text-xs whitespace-pre-wrap">{i.body}</pre>
+          <pre className="break-words font-mono text-xs whitespace-pre-wrap">{i.body}</pre>
       </div>
     </div>
   );

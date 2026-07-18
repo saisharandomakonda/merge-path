@@ -32,9 +32,9 @@ export default function ReposPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl">Repositories</h1>
-        <div className="flex gap-2">
+        <div className="flex w-full flex-wrap gap-2 sm:w-auto">
           <button
             className="btn secondary"
             onClick={() => refresh.mutate()}
@@ -58,7 +58,7 @@ export default function ReposPage() {
       )}
 
       {repos.data && repos.data.items.length > 0 && (
-        <table>
+        <div className="table-wrap mobile-table"><table>
           <thead>
             <tr>
               <th>Repo</th><th>Lang</th><th>Stars</th><th>Health</th>
@@ -68,29 +68,29 @@ export default function ReposPage() {
           <tbody>
             {repos.data.items.map((r) => (
               <tr key={r.id}>
-                <td>
+                <td data-label="Repository">
                   <Link href={`/repos/${r.id}`} className="underline">
                     {r.upstream.owner}/{r.upstream.name}
                   </Link>
                 </td>
-                <td>{r.language ?? "—"}</td>
-                <td>{r.stars ?? "—"}</td>
-                <td>
+                <td data-label="Language">{r.language ?? "—"}</td>
+                <td data-label="Stars">{r.stars ?? "—"}</td>
+                <td data-label="Health">
                   {r.health_score == null ? "—" : (
                     <span className={`badge ${r.health_verdict === "alive" ? "green" : r.health_verdict === "stale" ? "red" : "gray"}`}>
                       {r.health_score} · {r.health_verdict}
                     </span>
                   )}
                 </td>
-                <td>{r.current_phase}</td>
-                <td>{r.open_pr_count ?? 0}</td>
-                <td>{r.merged_pr_count ?? 0}</td>
-                <td>{r.merge_rate == null ? "—" : `${(r.merge_rate * 100).toFixed(0)}%`}</td>
-                <td>{r.paused ? <span className="badge red">paused</span> : ""}</td>
+                <td data-label="Phase">{r.current_phase}</td>
+                <td data-label="Open PRs">{r.open_pr_count ?? 0}</td>
+                <td data-label="Merged">{r.merged_pr_count ?? 0}</td>
+                <td data-label="Merge rate">{r.merge_rate == null ? "—" : `${(r.merge_rate * 100).toFixed(0)}%`}</td>
+                <td data-label="Paused">{r.paused ? <span className="badge red">paused</span> : ""}</td>
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></div>
       )}
 
       {open && <AddRepoModal onClose={() => setOpen(false)} />}
@@ -116,8 +116,8 @@ function AddRepoModal({ onClose }: { onClose: () => void }) {
   });
 
   return (
-    <div className="fixed inset-0 bg-black/30 flex items-center justify-center" onClick={onClose}>
-      <div className="card w-[440px]" onClick={(e) => e.stopPropagation()}>
+    <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/70 p-4 safe-modal" onClick={onClose}>
+      <div className="card max-h-[88dvh] w-full max-w-[440px] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
         <h2 className="font-serif text-xl mb-4">Add repository</h2>
         <p className="text-xs text-gray-600 mb-4">
           Enter both URLs. The agent verifies your fork is a fork of the upstream.

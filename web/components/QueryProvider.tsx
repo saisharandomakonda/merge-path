@@ -10,7 +10,9 @@ export function QueryProvider({ children }: { children: React.ReactNode }) {
         defaultOptions: {
           queries: {
             refetchInterval: 10_000,
-            refetchOnWindowFocus: false,
+            refetchIntervalInBackground: false,
+            refetchOnReconnect: true,
+            refetchOnWindowFocus: true,
             retry: 1,
             staleTime: 5_000,
           },
