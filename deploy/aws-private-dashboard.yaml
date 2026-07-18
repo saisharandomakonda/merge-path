@@ -1,5 +1,5 @@
 AWSTemplateFormatVersion: "2010-09-09"
-Description: Private HTTPS access to the Mergepath dashboard through CloudFront.
+Description: Configurable HTTPS access to the Mergepath dashboard through CloudFront.
 
 Parameters:
   InstancePublicDns:
@@ -15,11 +15,21 @@ Parameters:
     Type: String
     NoEcho: true
     Description: Base64 value of username:password.
+  BasicAuthEnabled:
+    Type: String
+    Default: "true"
+    AllowedValues:
+      - "true"
+      - "false"
+    Description: Set to false only when intentionally allowing public dashboard access.
   OriginSecret:
     Type: String
     NoEcho: true
     MinLength: 32
     Description: Secret header value shared by CloudFront and nginx.
+
+Conditions:
+  EnforceBasicAuth: !Equals [!Ref BasicAuthEnabled, "true"]
 
 Resources:
   CloudFrontToOriginIngress:
@@ -121,8 +131,11 @@ Resources:
           OriginRequestPolicyId: b689b0a8-53d0-40ab-baf2-68738e2966ac
           ResponseHeadersPolicyId: !Ref DashboardResponseHeaders
           FunctionAssociations:
-            - EventType: viewer-request
-              FunctionARN: !GetAtt DashboardAuthFunction.FunctionARN
+            Fn::If:
+              - EnforceBasicAuth
+              - - EventType: viewer-request
+                  FunctionARN: !GetAtt DashboardAuthFunction.FunctionARN
+              - !Ref AWS::NoValue
         Restrictions:
           GeoRestriction:
             RestrictionType: none
@@ -131,7 +144,10 @@ Resources:
 
 Outputs:
   DashboardUrl:
-    Description: HTTPS URL for the private Mergepath dashboard.
+    Description: HTTPS URL for the Mergepath dashboard.
     Value: !Sub https://${DashboardDistribution.DomainName}
   DistributionId:
     Value: !Ref DashboardDistribution
+  AccessMode:
+    Description: Whether CloudFront requires Basic Authentication.
+    Value: !If [EnforceBasicAuth, basic-auth, public]
