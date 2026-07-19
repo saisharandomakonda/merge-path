@@ -1,0 +1,412 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#020617">
+  <meta name="description" content="Visual data model for evidence, review, action, observation, and learning.">
+  <title>Mergepath Canonical Data Model</title>
+  <style>
+:root {
+  color-scheme: dark;
+  --bg: #020617;
+  --surface: #0f172a;
+  --surface-2: #111c31;
+  --surface-3: #17233a;
+  --text: #f8fafc;
+  --muted: #a8b3c6;
+  --border: #334155;
+  --blue: #60a5fa;
+  --blue-deep: #2563eb;
+  --cyan: #22d3ee;
+  --green: #4ade80;
+  --amber: #fbbf24;
+  --rose: #fb7185;
+  --violet: #a78bfa;
+  --max: 1180px;
+  --radius: 16px;
+  --shadow: 0 18px 50px rgba(0, 0, 0, .28);
+  font-family: "Fira Sans", "Segoe UI", system-ui, -apple-system, sans-serif;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; background: var(--bg); }
+body {
+  margin: 0;
+  min-width: 320px;
+  background:
+    radial-gradient(circle at 90% -10%, rgba(37, 99, 235, .18), transparent 34rem),
+    radial-gradient(circle at -8% 35%, rgba(34, 211, 238, .08), transparent 30rem),
+    var(--bg);
+  color: var(--text);
+  font-size: 16px;
+  line-height: 1.55;
+  overflow-x: hidden;
+}
+a { color: var(--blue); text-underline-offset: 3px; }
+a:hover { color: #93c5fd; }
+a:focus-visible, summary:focus-visible {
+  outline: 3px solid var(--amber);
+  outline-offset: 4px;
+  border-radius: 6px;
+}
+.skip-link {
+  position: fixed;
+  z-index: 50;
+  top: 10px;
+  left: 10px;
+  transform: translateY(-160%);
+  padding: 10px 14px;
+  color: #08111f;
+  background: var(--amber);
+  border-radius: 8px;
+  font-weight: 800;
+}
+.skip-link:focus { transform: translateY(0); }
+.topbar {
+  position: sticky;
+  z-index: 20;
+  top: 0;
+  border-bottom: 1px solid rgba(51, 65, 85, .78);
+  background: rgba(2, 6, 23, .88);
+  backdrop-filter: blur(16px);
+}
+.topbar-inner {
+  width: 100%;
+  max-width: var(--max);
+  min-height: 68px;
+  margin: 0 auto;
+  padding: 10px 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+}
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--text);
+  font-weight: 850;
+  text-decoration: none;
+  letter-spacing: -.02em;
+}
+.brandmark {
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  border: 1px solid #4f77dc;
+  border-radius: 10px;
+  color: #fff;
+  background: linear-gradient(145deg, #2563eb, #1d4ed8);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.2);
+  font-family: "Fira Code", Consolas, monospace;
+  font-weight: 900;
+}
+.nav { min-width: 0; max-width: 100%; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.nav a {
+  min-height: 44px;
+  padding: 10px 13px;
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  color: var(--muted);
+  text-decoration: none;
+  font-size: .9rem;
+  font-weight: 700;
+  transition: color .18s ease, border-color .18s ease, background .18s ease;
+}
+.nav a:hover { color: var(--text); border-color: var(--border); background: var(--surface); }
+.nav a[aria-current="page"] { color: var(--text); border-color: #3f5f9f; background: #172650; }
+.page { width: 100%; max-width: var(--max); margin: 0 auto; padding: 62px 24px 92px; }
+.hero {
+  width: 100%;
+  max-width: 100%;
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(280px, .65fr);
+  gap: 34px;
+  align-items: end;
+  padding: 34px;
+  border: 1px solid var(--border);
+  border-radius: 22px;
+  background: linear-gradient(135deg, rgba(15, 23, 42, .97), rgba(17, 28, 49, .88));
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+.hero > * { min-width: 0; }
+.hero::after {
+  content: "";
+  position: absolute;
+  right: -80px;
+  top: -110px;
+  width: 300px;
+  height: 300px;
+  border: 54px solid rgba(96, 165, 250, .06);
+  border-radius: 50%;
+  pointer-events: none;
+}
+.eyebrow {
+  margin: 0 0 12px;
+  color: var(--cyan);
+  font-family: "Fira Code", Consolas, monospace;
+  font-size: .76rem;
+  font-weight: 800;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+}
+h1, h2, h3 { margin-top: 0; line-height: 1.12; letter-spacing: -.035em; }
+h1 { max-width: 850px; margin-bottom: 18px; font-size: clamp(2.35rem, 6vw, 5.4rem); }
+h2 { margin-bottom: 14px; font-size: clamp(1.65rem, 3vw, 2.45rem); }
+h3 { margin-bottom: 9px; font-size: 1.08rem; }
+.lede { max-width: 760px; margin: 0; overflow-wrap: anywhere; color: #cad4e2; font-size: clamp(1.02rem, 1.8vw, 1.25rem); }
+.hero-aside { position: relative; z-index: 1; display: grid; gap: 10px; }
+.status-line { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px; background: rgba(2, 6, 23, .55); }
+.status-dot { width: 10px; height: 10px; flex: 0 0 auto; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 5px rgba(74, 222, 128, .11); }
+.status-dot.amber { background: var(--amber); box-shadow: 0 0 0 5px rgba(251, 191, 36, .11); }
+.status-line strong { display: block; font-size: .9rem; }
+.status-line span { display: block; color: var(--muted); font-size: .77rem; }
+.section { padding-top: 76px; }
+.section-head { max-width: 780px; margin-bottom: 24px; }
+.section-head p { margin: 0; color: var(--muted); }
+.badge-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 22px; }
+.badge { max-width: 100%; display: inline-flex; align-items: center; min-height: 34px; padding: 6px 11px; overflow-wrap: anywhere; border: 1px solid var(--border); border-radius: 999px; color: #d7e0ed; background: #0b1426; font-size: .78rem; font-weight: 760; }
+.badge.blue { border-color: #315caa; color: #bfdbfe; background: #102650; }
+.badge.green { border-color: #307a4d; color: #bbf7d0; background: #0b2b1d; }
+.badge.amber { border-color: #8a6820; color: #fde68a; background: #302408; }
+.badge.rose { border-color: #8e3549; color: #fecdd3; background: #32121a; }
+.grid { display: grid; gap: 16px; }
+.grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.grid-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.card {
+  position: relative;
+  min-width: 0;
+  padding: 20px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: rgba(15, 23, 42, .92);
+}
+.card.accent-blue { border-top: 4px solid var(--blue); }
+.card.accent-green { border-top: 4px solid var(--green); }
+.card.accent-amber { border-top: 4px solid var(--amber); }
+.card.accent-rose { border-top: 4px solid var(--rose); }
+.card.accent-violet { border-top: 4px solid var(--violet); }
+.card p { margin: 0; color: var(--muted); }
+.card ul { margin: 10px 0 0; padding-left: 18px; color: var(--muted); }
+.card li + li { margin-top: 6px; }
+.kicker { margin-bottom: 8px; color: var(--blue); font-family: "Fira Code", Consolas, monospace; font-size: .72rem; font-weight: 850; letter-spacing: .08em; text-transform: uppercase; }
+.metric-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.metric { padding: 18px; border: 1px solid var(--border); border-radius: 14px; background: rgba(15, 23, 42, .88); }
+.metric strong { display: block; font-family: "Fira Code", Consolas, monospace; font-size: clamp(1.7rem, 4vw, 2.8rem); line-height: 1; }
+.metric span { display: block; margin-top: 9px; color: var(--muted); font-size: .83rem; }
+.metric.blue strong { color: var(--blue); }
+.metric.green strong { color: var(--green); }
+.metric.amber strong { color: var(--amber); }
+.metric.rose strong { color: var(--rose); }
+.flow-panel { padding: 24px; border: 1px solid var(--border); border-radius: 20px; background: rgba(9, 16, 31, .86); overflow: hidden; }
+.flow { display: grid; grid-template-columns: repeat(7, minmax(110px, 1fr)); gap: 10px; align-items: stretch; }
+.flow.compact { grid-template-columns: repeat(6, minmax(105px, 1fr)); }
+.flow-step { min-height: 128px; padding: 15px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); }
+.flow-step .num { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 8px; color: #fff; background: var(--blue-deep); font-family: "Fira Code", Consolas, monospace; font-size: .76rem; font-weight: 900; }
+.flow-step strong { display: block; margin-top: 14px; }
+.flow-step small { display: block; margin-top: 5px; color: var(--muted); line-height: 1.4; }
+.flow-step.gate { border-color: #4b6db5; background: #102248; }
+.flow-step.good { border-color: #32784d; background: #0b291b; }
+.flow-step.learn { border-color: #7256af; background: #21173d; }
+.flow-note { margin: 16px 0 0; color: var(--muted); font-size: .82rem; }
+.plane-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.plane { position: relative; padding: 22px; border: 1px solid var(--border); border-radius: 18px; background: var(--surface); overflow: hidden; }
+.plane::before { content: ""; display: block; width: 42px; height: 5px; margin-bottom: 18px; border-radius: 99px; background: var(--blue); }
+.plane.control::before { background: var(--amber); }
+.plane.learning::before { background: var(--violet); }
+.plane ul { margin: 14px 0 0; padding-left: 18px; color: var(--muted); }
+.decision-paths { display: grid; grid-template-columns: 1.25fr .9fr .9fr .75fr; gap: 12px; }
+.decision { padding: 18px; border: 1px solid var(--border); border-radius: 15px; background: var(--surface); }
+.decision strong { display: block; margin-bottom: 6px; }
+.decision p { margin: 0; color: var(--muted); font-size: .88rem; }
+.decision.contribute { border-color: #347c50; }
+.decision.ask { border-color: #8f6d21; }
+.decision.reply { border-color: #315ca8; }
+.decision.skip { border-color: #894054; }
+.review-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.reviewer { padding: 15px; border: 1px solid var(--border); border-radius: 13px; background: #0b1426; }
+.reviewer strong { display: block; font-size: .92rem; }
+.reviewer span { display: block; margin-top: 4px; color: var(--muted); font-size: .78rem; }
+.reviewer.hard { border-left: 4px solid var(--rose); }
+.reviewer.advisory { border-left: 4px solid var(--amber); }
+.loop { display: grid; grid-template-columns: repeat(7, minmax(100px, 1fr)); gap: 9px; }
+.loop-step { padding: 15px; border: 1px solid var(--border); border-radius: 13px; background: var(--surface); text-align: center; }
+.loop-step strong { display: block; font-size: .86rem; }
+.loop-step span { display: block; margin-top: 5px; color: var(--muted); font-size: .74rem; }
+.loop-step.active { border-color: #32784d; background: #0b291b; }
+.loop-step.rollback { border-color: #8e3549; background: #32121a; }
+.callout { padding: 22px; border: 1px solid #3f5f9f; border-radius: 16px; background: #0f2247; }
+.callout strong { display: block; margin-bottom: 6px; color: #dbeafe; }
+.callout p { margin: 0; color: #b7c8e6; }
+.warning { border-color: #8a6820; background: #302408; }
+.warning strong { color: #fde68a; }
+.warning p { color: #ead9a4; }
+.danger { border-color: #8e3549; background: #32121a; }
+.danger strong { color: #fecdd3; }
+.danger p { color: #e8b7c0; }
+.timeline { position: relative; display: grid; gap: 14px; }
+.timeline::before { content: ""; position: absolute; left: 25px; top: 25px; bottom: 25px; width: 2px; background: #2d4e86; }
+.milestone { position: relative; display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 16px; align-items: start; }
+.milestone-num { z-index: 1; width: 52px; height: 52px; display: grid; place-items: center; border: 2px solid #4f77c8; border-radius: 14px; color: #dbeafe; background: #102248; font-family: "Fira Code", Consolas, monospace; font-weight: 900; }
+.milestone-body { padding: 18px 20px; border: 1px solid var(--border); border-radius: 15px; background: var(--surface); }
+.milestone-body p { margin: 0; color: var(--muted); }
+.milestone-body .exit { margin-top: 12px; color: #d1fae5; font-size: .84rem; }
+.entity-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.entity { padding: 18px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); }
+.entity code { color: var(--cyan); font-family: "Fira Code", Consolas, monospace; font-weight: 750; }
+.entity p { margin: 8px 0 0; color: var(--muted); font-size: .85rem; }
+.entity .fields { margin-top: 12px; color: #d8e1ef; font-family: "Fira Code", Consolas, monospace; font-size: .72rem; line-height: 1.7; }
+.table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 15px; }
+table { width: 100%; border-collapse: collapse; background: var(--surface); }
+th, td { padding: 14px 16px; border-bottom: 1px solid #29374d; text-align: left; vertical-align: top; }
+th { color: #dbeafe; background: #111f36; font-size: .77rem; letter-spacing: .06em; text-transform: uppercase; }
+td { color: var(--muted); }
+tr:last-child td { border-bottom: 0; }
+.link-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.link-card { min-height: 230px; display: flex; flex-direction: column; padding: 22px; border: 1px solid var(--border); border-radius: 18px; color: var(--text); background: var(--surface); text-decoration: none; transition: transform .18s ease, border-color .18s ease, background .18s ease; }
+.link-card:hover { transform: translateY(-2px); border-color: #4f77c8; color: var(--text); background: #111f36; }
+.link-card .icon { width: 48px; height: 48px; display: grid; place-items: center; margin-bottom: 26px; border: 1px solid #3e5f9e; border-radius: 13px; color: var(--blue); background: #102248; }
+.link-card svg { width: 25px; height: 25px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.link-card p { margin: 0; color: var(--muted); }
+.link-card .arrow { margin-top: auto; padding-top: 18px; color: var(--blue); font-family: "Fira Code", Consolas, monospace; font-size: .82rem; font-weight: 800; }
+.source-strip { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; padding: 18px; border: 1px solid var(--border); border-radius: 14px; background: #0a1222; }
+.source-strip p { margin: 0; color: var(--muted); }
+.source-strip a { min-height: 44px; display: inline-flex; align-items: center; padding: 8px 13px; border: 1px solid #3f5f9f; border-radius: 10px; color: #dbeafe; background: #102248; text-decoration: none; font-weight: 800; }
+.footer { max-width: var(--max); margin: 0 auto; padding: 0 24px 42px; color: #7f8da3; font-size: .8rem; }
+code { font-family: "Fira Code", Consolas, monospace; }
+details { border: 1px solid var(--border); border-radius: 14px; background: var(--surface); }
+summary { min-height: 48px; padding: 13px 16px; cursor: pointer; color: #dbeafe; font-weight: 800; }
+.details-body { padding: 0 16px 16px; color: var(--muted); }
+.details-body ul { margin: 0; padding-left: 20px; }
+@media (max-width: 980px) {
+  .hero { grid-template-columns: 1fr; }
+  .grid-4, .metric-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .grid-3, .plane-grid, .entity-grid, .link-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .flow, .flow.compact { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .decision-paths { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .loop { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@media (max-width: 720px) {
+  .topbar-inner { align-items: flex-start; flex-direction: column; gap: 8px; padding: 10px 16px; }
+  .nav { width: 100%; overflow-x: auto; flex-wrap: nowrap; padding-bottom: 2px; }
+  .nav a { flex: 0 0 auto; }
+  .page { padding: 34px 16px 72px; }
+  .hero { padding: 24px 20px; border-radius: 18px; }
+  h1 { font-size: clamp(2.2rem, 13vw, 3.5rem); }
+  .section { padding-top: 58px; }
+  .grid-2, .grid-3, .grid-4, .plane-grid, .entity-grid, .link-cards, .review-grid { grid-template-columns: 1fr; }
+  .flow, .flow.compact { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .flow-step { min-height: 114px; }
+  .decision-paths, .loop { grid-template-columns: 1fr 1fr; }
+  .metric-grid { grid-template-columns: 1fr 1fr; }
+  .source-strip { align-items: stretch; flex-direction: column; }
+  .source-strip a { justify-content: center; }
+}
+@media (max-width: 430px) {
+  .flow, .flow.compact, .decision-paths, .loop, .metric-grid { grid-template-columns: 1fr; }
+  .hero-aside { grid-template-columns: 1fr; }
+  .milestone { grid-template-columns: 44px minmax(0, 1fr); gap: 10px; }
+  .milestone-num { width: 44px; height: 44px; }
+  .timeline::before { left: 21px; }
+  .milestone-body { padding: 16px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; transition: none !important; animation: none !important; }
+}
+@media print {
+  :root { color-scheme: light; --bg: #fff; --surface: #fff; --surface-2: #f8fafc; --surface-3: #f1f5f9; --text: #0f172a; --muted: #475569; --border: #cbd5e1; }
+  body { background: #fff; color: #0f172a; }
+  .topbar { position: static; background: #fff; }
+  .nav { display: none; }
+  .hero, .card, .flow-panel, .flow-step, .plane, .decision, .reviewer, .loop-step, .milestone-body, .entity, table, .link-card, details { color: #0f172a; background: #fff !important; box-shadow: none; break-inside: avoid; }
+  .section { padding-top: 34px; }
+  a { color: #1d4ed8; }
+}
+</style>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="index.html" aria-label="Mergepath architecture overview"><span class="brandmark" aria-hidden="true">M</span><span>Mergepath Architecture</span></a>
+      <nav class="nav" aria-label="Architecture pack"><a href="index.html">Overview</a><a href="architecture.html">Architecture</a><a href="milestones.html">Milestones</a><a href="data-model.html" aria-current="page">Data model</a></nav>
+    </div>
+  </header>
+  <main class="page" id="main">
+<section class="hero">
+  <div><p class="eyebrow">Canonical target data model</p><h1>Store facts once.<br>Derive decisions safely.</h1><p class="lede">Evidence, proposals, reviews, actions, observations, labels, evaluations, and policy versions remain distinct so learning never rewrites history.</p><div class="badge-row"><span class="badge blue">Append-only evidence</span><span class="badge green">Idempotent actions</span><span class="badge amber">Versioned labels</span><span class="badge rose">Immutable rollback history</span></div></div>
+  <div class="hero-aside"><div class="status-line"><span class="status-dot"></span><div><strong>Existing schema preserved</strong><span>New records arrive through Alembic milestones</span></div></div><div class="status-line"><span class="status-dot amber"></span><div><strong>No migration implemented yet</strong><span>This HTML visualizes the accepted target</span></div></div></div>
+</section>
+
+<section class="section" aria-labelledby="domains-title">
+  <div class="section-head"><p class="eyebrow">Current foundation</p><h2 id="domains-title">Existing domains remain the source context</h2></div>
+  <div class="grid grid-4">
+    <article class="card"><p class="kicker">Repository</p><h3>Identity and understanding</h3><p>Two URLs, health, profile, scan, PR patterns, playbook input.</p></article>
+    <article class="card"><p class="kicker">Issue and fix</p><h3>Candidate and patch</h3><p>Issue lifecycle, fix plans, patches, validation results.</p></article>
+    <article class="card"><p class="kicker">Engagement</p><h3>Comments and replies</h3><p>Outbound comments, investigations, reply facts, snapshots.</p></article>
+    <article class="card"><p class="kicker">Operations</p><h3>Runs and outcomes</h3><p>Pipeline state, logs, PR traction, and repository strategy.</p></article>
+  </div>
+</section>
+
+<section class="section" aria-labelledby="lineage-title">
+  <div class="section-head"><p class="eyebrow">Data lineage</p><h2 id="lineage-title">A decision can always be traced backwards</h2><p>The chain separates facts from interpretation and interpretation from permission.</p></div>
+  <div class="flow-panel"><div class="flow">
+    <div class="flow-step"><span class="num">01</span><strong>Evidence bundle</strong><small>What was observed locally</small></div>
+    <div class="flow-step"><span class="num">02</span><strong>Proposal</strong><small>Exact intended action</small></div>
+    <div class="flow-step gate"><span class="num">03</span><strong>Reviews</strong><small>Versioned verdicts and hashes</small></div>
+    <div class="flow-step good"><span class="num">04</span><strong>Public action</strong><small>Outbox and GitHub receipt</small></div>
+    <div class="flow-step"><span class="num">05</span><strong>Observed event</strong><small>Immutable external fact</small></div>
+    <div class="flow-step learn"><span class="num">06</span><strong>Outcome label</strong><small>Versioned interpretation</small></div>
+    <div class="flow-step"><span class="num">07</span><strong>Evaluation</strong><small>Candidate versus baseline</small></div>
+  </div><p class="flow-note"><strong>Policy versions</strong> authorize proposals and canaries but never rewrite evidence, events, labels, or execution receipts.</p></div>
+</section>
+
+<section class="section" aria-labelledby="entities-title">
+  <div class="section-head"><p class="eyebrow">New durable records</p><h2 id="entities-title">Eleven tables create the safety boundary</h2></div>
+  <div class="entity-grid"><article class="entity"><code>evidence_bundles</code><p>Immutable repro, diagnosis, validation, diff, source, and content hashes.</p><div class="fields">repo_id · issue_id · upstream_sha · reproduction · diagnosis · content_hash</div></article><article class="entity"><code>repo_playbook_versions</code><p>Repository policy, commands, conventions, and voice facts tied to source state.</p><div class="fields">repo_id · version · source_hash · hard_rules · voice_profile · status</div></article><article class="entity"><code>policy_versions</code><p>Immutable bounded global policies with lineage, approval, and activation state.</p><div class="fields">parent_id · policy_type · content_hash · parameters · status · approved_by</div></article><article class="entity"><code>action_proposals</code><p>Exact intended external action or explicit silent skip.</p><div class="fields">action_type · evidence_id · policy_id · payload_hash · risk_tier · status</div></article><article class="entity"><code>review_decisions</code><p>Append-only reviewer verdict bound to proposal and evidence hashes.</p><div class="fields">reviewer_type · version · verdict · reason_codes · is_hard_gate</div></article><article class="entity"><code>public_actions</code><p>Transactional outbox and external execution receipt.</p><div class="fields">proposal_id · idempotency_key · status · github_resource_id · reconciled_at</div></article><article class="entity"><code>observed_events</code><p>Deduplicated raw GitHub and pipeline facts with current/history semantics.</p><div class="fields">source · event_type · external_id · payload_hash · occurred_at · is_current</div></article><article class="entity"><code>outcome_labels</code><p>Versioned interpretation with confidence and human override history.</p><div class="fields">event_id · taxonomy_version · classifier_version · label · human_override</div></article><article class="entity"><code>evaluation_corpora</code><p>Frozen input set for reproducible baseline-versus-candidate evaluation.</p><div class="fields">included_ids · filters · sampling_rules · split · content_hash</div></article><article class="entity"><code>evaluation_runs</code><p>Candidate replay result, denominators, safety violations, and decision.</p><div class="fields">candidate_policy · baseline_policy · corpus_hash · metrics · result</div></article><article class="entity"><code>canary_runs</code><p>Immutable budgets, live counters, status, and rollback audit.</p><div class="fields">policy_id · repo_budget · action_budget · warnings · violations · rollback_reason</div></article></div>
+</section>
+
+<section class="section" aria-labelledby="relations-title">
+  <div class="section-head"><p class="eyebrow">Relationship model</p><h2 id="relations-title">Core ownership and cardinality</h2></div>
+  <div class="table-wrap"><table><thead><tr><th>Parent</th><th>Child</th><th>Relationship</th><th>Safety reason</th></tr></thead><tbody>
+    <tr><td>Repository / Issue</td><td>Evidence bundles</td><td>One to many</td><td>Every attempt remains immutable and attributable.</td></tr>
+    <tr><td>Evidence bundle</td><td>Action proposals</td><td>One to many</td><td>Different safe actions can reference the same proof.</td></tr>
+    <tr><td>Action proposal</td><td>Review decisions</td><td>One to many</td><td>Independent reviewer history is append-only.</td></tr>
+    <tr><td>Action proposal</td><td>Public action</td><td>Zero or one executable receipt</td><td>Blocked/skipped proposals never produce writes.</td></tr>
+    <tr><td>Public action / GitHub</td><td>Observed events</td><td>One to many</td><td>External effects and later feedback remain facts.</td></tr>
+    <tr><td>Observed event</td><td>Outcome labels</td><td>One to many versions</td><td>Reclassification never edits the raw event.</td></tr>
+    <tr><td>Evaluation corpus</td><td>Evaluation runs</td><td>One to many</td><td>Candidate comparisons are reproducible.</td></tr>
+    <tr><td>Policy version</td><td>Canary runs</td><td>One to many</td><td>Each promotion attempt retains budget and rollback evidence.</td></tr>
+  </tbody></table></div>
+</section>
+
+<section class="section" aria-labelledby="invariants-title">
+  <div class="section-head"><p class="eyebrow">Cross-table invariants</p><h2 id="invariants-title">Database rules enforce the architecture</h2></div>
+  <div class="grid grid-2">
+    <article class="card accent-blue"><h3>Before execution</h3><ul><li>Allowed proposal</li><li>Current evidence and policy</li><li>Complete hard-gate reviews</li><li>Matching payload/evidence hashes</li><li>Unique idempotency key</li></ul></article>
+    <article class="card accent-rose"><h3>Never permitted</h3><ul><li>Rolled-back policy authorizes a new action</li><li>Review hash differs from execution payload</li><li>Raw event rewritten for a later label</li><li>Human override erases classifier output</li><li>Learning table contains credentials</li></ul></article>
+  </div>
+</section>
+
+<section class="section" aria-labelledby="indexes-title">
+  <div class="section-head"><p class="eyebrow">Operational indexes</p><h2 id="indexes-title">Fast queues, audits, and rollback</h2></div>
+  <div class="grid grid-3">
+    <article class="card"><h3>Operator queue</h3><p><code>proposals(status, risk_tier, created_at)</code><br><code>reviews(proposal_id, reviewer_type)</code></p></article>
+    <article class="card"><h3>Execution and recovery</h3><p><code>public_actions(idempotency_key UNIQUE)</code><br><code>public_actions(status, requested_at)</code></p></article>
+    <article class="card"><h3>Learning and policy</h3><p><code>events(repo_id, occurred_at)</code><br><code>labels(label, version)</code><br><code>policies(type, status)</code></p></article>
+  </div>
+</section>
+
+<section class="section"><div class="source-strip"><p><strong>Canonical source:</strong> current domains, target records, fields, relationships, and invariants.</p><a href="../data/DATA_MODEL.md">Open source Markdown</a></div></section>
+</main>
+  <footer class="footer">Mergepath architecture pack · Generated from the accepted July 19, 2026 architecture branch · Self-contained and offline-safe</footer>
+</body>
+</html>

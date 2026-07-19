@@ -2,6 +2,10 @@
 
 This folder contains everything Claude Code needs to build the agent. Hand it the whole folder.
 
+## Visual architecture pack
+
+Open [`html/index.html`](html/index.html) for the concise, infographic-first version of the accepted architecture, delivery milestones, and canonical data model. The four HTML pages are self-contained and can be read offline.
+
 ## Structure
 
 ```

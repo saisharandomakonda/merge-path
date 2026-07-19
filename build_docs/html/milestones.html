@@ -1,0 +1,399 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#020617">
+  <meta name="description" content="Eight milestone implementation plan for safe Mergepath autonomy.">
+  <title>Mergepath Delivery Milestones</title>
+  <style>
+:root {
+  color-scheme: dark;
+  --bg: #020617;
+  --surface: #0f172a;
+  --surface-2: #111c31;
+  --surface-3: #17233a;
+  --text: #f8fafc;
+  --muted: #a8b3c6;
+  --border: #334155;
+  --blue: #60a5fa;
+  --blue-deep: #2563eb;
+  --cyan: #22d3ee;
+  --green: #4ade80;
+  --amber: #fbbf24;
+  --rose: #fb7185;
+  --violet: #a78bfa;
+  --max: 1180px;
+  --radius: 16px;
+  --shadow: 0 18px 50px rgba(0, 0, 0, .28);
+  font-family: "Fira Sans", "Segoe UI", system-ui, -apple-system, sans-serif;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; background: var(--bg); }
+body {
+  margin: 0;
+  min-width: 320px;
+  background:
+    radial-gradient(circle at 90% -10%, rgba(37, 99, 235, .18), transparent 34rem),
+    radial-gradient(circle at -8% 35%, rgba(34, 211, 238, .08), transparent 30rem),
+    var(--bg);
+  color: var(--text);
+  font-size: 16px;
+  line-height: 1.55;
+  overflow-x: hidden;
+}
+a { color: var(--blue); text-underline-offset: 3px; }
+a:hover { color: #93c5fd; }
+a:focus-visible, summary:focus-visible {
+  outline: 3px solid var(--amber);
+  outline-offset: 4px;
+  border-radius: 6px;
+}
+.skip-link {
+  position: fixed;
+  z-index: 50;
+  top: 10px;
+  left: 10px;
+  transform: translateY(-160%);
+  padding: 10px 14px;
+  color: #08111f;
+  background: var(--amber);
+  border-radius: 8px;
+  font-weight: 800;
+}
+.skip-link:focus { transform: translateY(0); }
+.topbar {
+  position: sticky;
+  z-index: 20;
+  top: 0;
+  border-bottom: 1px solid rgba(51, 65, 85, .78);
+  background: rgba(2, 6, 23, .88);
+  backdrop-filter: blur(16px);
+}
+.topbar-inner {
+  width: 100%;
+  max-width: var(--max);
+  min-height: 68px;
+  margin: 0 auto;
+  padding: 10px 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+}
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--text);
+  font-weight: 850;
+  text-decoration: none;
+  letter-spacing: -.02em;
+}
+.brandmark {
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  border: 1px solid #4f77dc;
+  border-radius: 10px;
+  color: #fff;
+  background: linear-gradient(145deg, #2563eb, #1d4ed8);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.2);
+  font-family: "Fira Code", Consolas, monospace;
+  font-weight: 900;
+}
+.nav { min-width: 0; max-width: 100%; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.nav a {
+  min-height: 44px;
+  padding: 10px 13px;
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  color: var(--muted);
+  text-decoration: none;
+  font-size: .9rem;
+  font-weight: 700;
+  transition: color .18s ease, border-color .18s ease, background .18s ease;
+}
+.nav a:hover { color: var(--text); border-color: var(--border); background: var(--surface); }
+.nav a[aria-current="page"] { color: var(--text); border-color: #3f5f9f; background: #172650; }
+.page { width: 100%; max-width: var(--max); margin: 0 auto; padding: 62px 24px 92px; }
+.hero {
+  width: 100%;
+  max-width: 100%;
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(280px, .65fr);
+  gap: 34px;
+  align-items: end;
+  padding: 34px;
+  border: 1px solid var(--border);
+  border-radius: 22px;
+  background: linear-gradient(135deg, rgba(15, 23, 42, .97), rgba(17, 28, 49, .88));
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+.hero > * { min-width: 0; }
+.hero::after {
+  content: "";
+  position: absolute;
+  right: -80px;
+  top: -110px;
+  width: 300px;
+  height: 300px;
+  border: 54px solid rgba(96, 165, 250, .06);
+  border-radius: 50%;
+  pointer-events: none;
+}
+.eyebrow {
+  margin: 0 0 12px;
+  color: var(--cyan);
+  font-family: "Fira Code", Consolas, monospace;
+  font-size: .76rem;
+  font-weight: 800;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+}
+h1, h2, h3 { margin-top: 0; line-height: 1.12; letter-spacing: -.035em; }
+h1 { max-width: 850px; margin-bottom: 18px; font-size: clamp(2.35rem, 6vw, 5.4rem); }
+h2 { margin-bottom: 14px; font-size: clamp(1.65rem, 3vw, 2.45rem); }
+h3 { margin-bottom: 9px; font-size: 1.08rem; }
+.lede { max-width: 760px; margin: 0; overflow-wrap: anywhere; color: #cad4e2; font-size: clamp(1.02rem, 1.8vw, 1.25rem); }
+.hero-aside { position: relative; z-index: 1; display: grid; gap: 10px; }
+.status-line { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px; background: rgba(2, 6, 23, .55); }
+.status-dot { width: 10px; height: 10px; flex: 0 0 auto; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 5px rgba(74, 222, 128, .11); }
+.status-dot.amber { background: var(--amber); box-shadow: 0 0 0 5px rgba(251, 191, 36, .11); }
+.status-line strong { display: block; font-size: .9rem; }
+.status-line span { display: block; color: var(--muted); font-size: .77rem; }
+.section { padding-top: 76px; }
+.section-head { max-width: 780px; margin-bottom: 24px; }
+.section-head p { margin: 0; color: var(--muted); }
+.badge-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 22px; }
+.badge { max-width: 100%; display: inline-flex; align-items: center; min-height: 34px; padding: 6px 11px; overflow-wrap: anywhere; border: 1px solid var(--border); border-radius: 999px; color: #d7e0ed; background: #0b1426; font-size: .78rem; font-weight: 760; }
+.badge.blue { border-color: #315caa; color: #bfdbfe; background: #102650; }
+.badge.green { border-color: #307a4d; color: #bbf7d0; background: #0b2b1d; }
+.badge.amber { border-color: #8a6820; color: #fde68a; background: #302408; }
+.badge.rose { border-color: #8e3549; color: #fecdd3; background: #32121a; }
+.grid { display: grid; gap: 16px; }
+.grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.grid-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.card {
+  position: relative;
+  min-width: 0;
+  padding: 20px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: rgba(15, 23, 42, .92);
+}
+.card.accent-blue { border-top: 4px solid var(--blue); }
+.card.accent-green { border-top: 4px solid var(--green); }
+.card.accent-amber { border-top: 4px solid var(--amber); }
+.card.accent-rose { border-top: 4px solid var(--rose); }
+.card.accent-violet { border-top: 4px solid var(--violet); }
+.card p { margin: 0; color: var(--muted); }
+.card ul { margin: 10px 0 0; padding-left: 18px; color: var(--muted); }
+.card li + li { margin-top: 6px; }
+.kicker { margin-bottom: 8px; color: var(--blue); font-family: "Fira Code", Consolas, monospace; font-size: .72rem; font-weight: 850; letter-spacing: .08em; text-transform: uppercase; }
+.metric-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.metric { padding: 18px; border: 1px solid var(--border); border-radius: 14px; background: rgba(15, 23, 42, .88); }
+.metric strong { display: block; font-family: "Fira Code", Consolas, monospace; font-size: clamp(1.7rem, 4vw, 2.8rem); line-height: 1; }
+.metric span { display: block; margin-top: 9px; color: var(--muted); font-size: .83rem; }
+.metric.blue strong { color: var(--blue); }
+.metric.green strong { color: var(--green); }
+.metric.amber strong { color: var(--amber); }
+.metric.rose strong { color: var(--rose); }
+.flow-panel { padding: 24px; border: 1px solid var(--border); border-radius: 20px; background: rgba(9, 16, 31, .86); overflow: hidden; }
+.flow { display: grid; grid-template-columns: repeat(7, minmax(110px, 1fr)); gap: 10px; align-items: stretch; }
+.flow.compact { grid-template-columns: repeat(6, minmax(105px, 1fr)); }
+.flow-step { min-height: 128px; padding: 15px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); }
+.flow-step .num { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 8px; color: #fff; background: var(--blue-deep); font-family: "Fira Code", Consolas, monospace; font-size: .76rem; font-weight: 900; }
+.flow-step strong { display: block; margin-top: 14px; }
+.flow-step small { display: block; margin-top: 5px; color: var(--muted); line-height: 1.4; }
+.flow-step.gate { border-color: #4b6db5; background: #102248; }
+.flow-step.good { border-color: #32784d; background: #0b291b; }
+.flow-step.learn { border-color: #7256af; background: #21173d; }
+.flow-note { margin: 16px 0 0; color: var(--muted); font-size: .82rem; }
+.plane-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.plane { position: relative; padding: 22px; border: 1px solid var(--border); border-radius: 18px; background: var(--surface); overflow: hidden; }
+.plane::before { content: ""; display: block; width: 42px; height: 5px; margin-bottom: 18px; border-radius: 99px; background: var(--blue); }
+.plane.control::before { background: var(--amber); }
+.plane.learning::before { background: var(--violet); }
+.plane ul { margin: 14px 0 0; padding-left: 18px; color: var(--muted); }
+.decision-paths { display: grid; grid-template-columns: 1.25fr .9fr .9fr .75fr; gap: 12px; }
+.decision { padding: 18px; border: 1px solid var(--border); border-radius: 15px; background: var(--surface); }
+.decision strong { display: block; margin-bottom: 6px; }
+.decision p { margin: 0; color: var(--muted); font-size: .88rem; }
+.decision.contribute { border-color: #347c50; }
+.decision.ask { border-color: #8f6d21; }
+.decision.reply { border-color: #315ca8; }
+.decision.skip { border-color: #894054; }
+.review-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.reviewer { padding: 15px; border: 1px solid var(--border); border-radius: 13px; background: #0b1426; }
+.reviewer strong { display: block; font-size: .92rem; }
+.reviewer span { display: block; margin-top: 4px; color: var(--muted); font-size: .78rem; }
+.reviewer.hard { border-left: 4px solid var(--rose); }
+.reviewer.advisory { border-left: 4px solid var(--amber); }
+.loop { display: grid; grid-template-columns: repeat(7, minmax(100px, 1fr)); gap: 9px; }
+.loop-step { padding: 15px; border: 1px solid var(--border); border-radius: 13px; background: var(--surface); text-align: center; }
+.loop-step strong { display: block; font-size: .86rem; }
+.loop-step span { display: block; margin-top: 5px; color: var(--muted); font-size: .74rem; }
+.loop-step.active { border-color: #32784d; background: #0b291b; }
+.loop-step.rollback { border-color: #8e3549; background: #32121a; }
+.callout { padding: 22px; border: 1px solid #3f5f9f; border-radius: 16px; background: #0f2247; }
+.callout strong { display: block; margin-bottom: 6px; color: #dbeafe; }
+.callout p { margin: 0; color: #b7c8e6; }
+.warning { border-color: #8a6820; background: #302408; }
+.warning strong { color: #fde68a; }
+.warning p { color: #ead9a4; }
+.danger { border-color: #8e3549; background: #32121a; }
+.danger strong { color: #fecdd3; }
+.danger p { color: #e8b7c0; }
+.timeline { position: relative; display: grid; gap: 14px; }
+.timeline::before { content: ""; position: absolute; left: 25px; top: 25px; bottom: 25px; width: 2px; background: #2d4e86; }
+.milestone { position: relative; display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 16px; align-items: start; }
+.milestone-num { z-index: 1; width: 52px; height: 52px; display: grid; place-items: center; border: 2px solid #4f77c8; border-radius: 14px; color: #dbeafe; background: #102248; font-family: "Fira Code", Consolas, monospace; font-weight: 900; }
+.milestone-body { padding: 18px 20px; border: 1px solid var(--border); border-radius: 15px; background: var(--surface); }
+.milestone-body p { margin: 0; color: var(--muted); }
+.milestone-body .exit { margin-top: 12px; color: #d1fae5; font-size: .84rem; }
+.entity-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.entity { padding: 18px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); }
+.entity code { color: var(--cyan); font-family: "Fira Code", Consolas, monospace; font-weight: 750; }
+.entity p { margin: 8px 0 0; color: var(--muted); font-size: .85rem; }
+.entity .fields { margin-top: 12px; color: #d8e1ef; font-family: "Fira Code", Consolas, monospace; font-size: .72rem; line-height: 1.7; }
+.table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 15px; }
+table { width: 100%; border-collapse: collapse; background: var(--surface); }
+th, td { padding: 14px 16px; border-bottom: 1px solid #29374d; text-align: left; vertical-align: top; }
+th { color: #dbeafe; background: #111f36; font-size: .77rem; letter-spacing: .06em; text-transform: uppercase; }
+td { color: var(--muted); }
+tr:last-child td { border-bottom: 0; }
+.link-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.link-card { min-height: 230px; display: flex; flex-direction: column; padding: 22px; border: 1px solid var(--border); border-radius: 18px; color: var(--text); background: var(--surface); text-decoration: none; transition: transform .18s ease, border-color .18s ease, background .18s ease; }
+.link-card:hover { transform: translateY(-2px); border-color: #4f77c8; color: var(--text); background: #111f36; }
+.link-card .icon { width: 48px; height: 48px; display: grid; place-items: center; margin-bottom: 26px; border: 1px solid #3e5f9e; border-radius: 13px; color: var(--blue); background: #102248; }
+.link-card svg { width: 25px; height: 25px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.link-card p { margin: 0; color: var(--muted); }
+.link-card .arrow { margin-top: auto; padding-top: 18px; color: var(--blue); font-family: "Fira Code", Consolas, monospace; font-size: .82rem; font-weight: 800; }
+.source-strip { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; padding: 18px; border: 1px solid var(--border); border-radius: 14px; background: #0a1222; }
+.source-strip p { margin: 0; color: var(--muted); }
+.source-strip a { min-height: 44px; display: inline-flex; align-items: center; padding: 8px 13px; border: 1px solid #3f5f9f; border-radius: 10px; color: #dbeafe; background: #102248; text-decoration: none; font-weight: 800; }
+.footer { max-width: var(--max); margin: 0 auto; padding: 0 24px 42px; color: #7f8da3; font-size: .8rem; }
+code { font-family: "Fira Code", Consolas, monospace; }
+details { border: 1px solid var(--border); border-radius: 14px; background: var(--surface); }
+summary { min-height: 48px; padding: 13px 16px; cursor: pointer; color: #dbeafe; font-weight: 800; }
+.details-body { padding: 0 16px 16px; color: var(--muted); }
+.details-body ul { margin: 0; padding-left: 20px; }
+@media (max-width: 980px) {
+  .hero { grid-template-columns: 1fr; }
+  .grid-4, .metric-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .grid-3, .plane-grid, .entity-grid, .link-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .flow, .flow.compact { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .decision-paths { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .loop { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@media (max-width: 720px) {
+  .topbar-inner { align-items: flex-start; flex-direction: column; gap: 8px; padding: 10px 16px; }
+  .nav { width: 100%; overflow-x: auto; flex-wrap: nowrap; padding-bottom: 2px; }
+  .nav a { flex: 0 0 auto; }
+  .page { padding: 34px 16px 72px; }
+  .hero { padding: 24px 20px; border-radius: 18px; }
+  h1 { font-size: clamp(2.2rem, 13vw, 3.5rem); }
+  .section { padding-top: 58px; }
+  .grid-2, .grid-3, .grid-4, .plane-grid, .entity-grid, .link-cards, .review-grid { grid-template-columns: 1fr; }
+  .flow, .flow.compact { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .flow-step { min-height: 114px; }
+  .decision-paths, .loop { grid-template-columns: 1fr 1fr; }
+  .metric-grid { grid-template-columns: 1fr 1fr; }
+  .source-strip { align-items: stretch; flex-direction: column; }
+  .source-strip a { justify-content: center; }
+}
+@media (max-width: 430px) {
+  .flow, .flow.compact, .decision-paths, .loop, .metric-grid { grid-template-columns: 1fr; }
+  .hero-aside { grid-template-columns: 1fr; }
+  .milestone { grid-template-columns: 44px minmax(0, 1fr); gap: 10px; }
+  .milestone-num { width: 44px; height: 44px; }
+  .timeline::before { left: 21px; }
+  .milestone-body { padding: 16px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; transition: none !important; animation: none !important; }
+}
+@media print {
+  :root { color-scheme: light; --bg: #fff; --surface: #fff; --surface-2: #f8fafc; --surface-3: #f1f5f9; --text: #0f172a; --muted: #475569; --border: #cbd5e1; }
+  body { background: #fff; color: #0f172a; }
+  .topbar { position: static; background: #fff; }
+  .nav { display: none; }
+  .hero, .card, .flow-panel, .flow-step, .plane, .decision, .reviewer, .loop-step, .milestone-body, .entity, table, .link-card, details { color: #0f172a; background: #fff !important; box-shadow: none; break-inside: avoid; }
+  .section { padding-top: 34px; }
+  a { color: #1d4ed8; }
+}
+</style>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="index.html" aria-label="Mergepath architecture overview"><span class="brandmark" aria-hidden="true">M</span><span>Mergepath Architecture</span></a>
+      <nav class="nav" aria-label="Architecture pack"><a href="index.html">Overview</a><a href="architecture.html">Architecture</a><a href="milestones.html" aria-current="page">Milestones</a><a href="data-model.html">Data model</a></nav>
+    </div>
+  </header>
+  <main class="page" id="main">
+<section class="hero">
+  <div><p class="eyebrow">Implementation plan</p><h1>Eight gates to safe autonomy.</h1><p class="lede">Each milestone is a separate implementation PR. Public first-contact posting stays paused until shadow, canary, rollback, and reconciliation prove the system is safe.</p><div class="badge-row"><span class="badge blue">One milestone = one PR</span><span class="badge amber">Exit tests required</span><span class="badge rose">No public-repo dev tests</span></div></div>
+  <div class="hero-aside"><div class="status-line"><span class="status-dot"></span><div><strong>Architecture phase</strong><span>Design and contracts complete</span></div></div><div class="status-line"><span class="status-dot amber"></span><div><strong>Next implementation</strong><span>M0 write inventory → M1 evidence ledger</span></div></div></div>
+</section>
+
+<section class="section" aria-labelledby="map-title">
+  <div class="section-head"><p class="eyebrow">Milestone map</p><h2 id="map-title">Do not skip the safety order</h2></div>
+  <div class="flow-panel"><div class="flow">
+    <div class="flow-step"><span class="num">M0</span><strong>Truth</strong><small>Runtime and write inventory</small></div>
+    <div class="flow-step"><span class="num">M1</span><strong>Evidence</strong><small>Durable action ledger</small></div>
+    <div class="flow-step"><span class="num">M2</span><strong>Contribute</strong><small>Four-path pipeline</small></div>
+    <div class="flow-step gate"><span class="num">M3</span><strong>Review</strong><small>Independent decisions</small></div>
+    <div class="flow-step"><span class="num">M4</span><strong>Observe</strong><small>Outcomes and follow-through</small></div>
+    <div class="flow-step learn"><span class="num">M5</span><strong>Learn</strong><small>Offline replay</small></div>
+    <div class="flow-step good"><span class="num">M6+</span><strong>Earn</strong><small>Shadow, canary, autonomy</small></div>
+  </div></div>
+</section>
+
+<section class="section" aria-labelledby="timeline-title">
+  <div class="section-head"><p class="eyebrow">Detailed delivery sequence</p><h2 id="timeline-title">Deliverable + test + exit gate</h2><p>A milestone is not complete because code exists. Its failure modes must be proven before the next capability is enabled.</p></div>
+  <div class="timeline"><article class="milestone"><div class="milestone-num">M0</div><div class="milestone-body"><h3>Truthful baseline and freeze</h3><p>Reconcile docs, inventory every GitHub write, pin active deployment/policy/corpus, keep first-contact writes disabled.</p><p class="exit"><strong>Exit:</strong> Docs contract and current feedback tests pass; live state unchanged.</p></div></article><article class="milestone"><div class="milestone-num">M1</div><div class="milestone-body"><h3>Evidence and action ledger</h3><p>Add immutable evidence, proposals, reviews, policies, public-action receipts, outbox, idempotency, and inspection APIs.</p><p class="exit"><strong>Exit:</strong> No model boolean can create proof; stale evidence invalidates; duplicate delivery is safe.</p></div></article><article class="milestone"><div class="milestone-num">M2</div><div class="milestone-body"><h3>Contribution-first pipeline</h3><p>Replace mandatory first contact with contribute, ask one question, review reply, or silent skip. Route all writes through the gateway.</p><p class="exit"><strong>Exit:</strong> All four state paths pass; no public action without current evidence and policy.</p></div></article><article class="milestone"><div class="milestone-num">M3</div><div class="milestone-body"><h3>Independent self-review</h3><p>Build deterministic reviewers, advisory style critic, decision aggregation, and an iPhone-ready operator approval queue.</p><p class="exit"><strong>Exit:</strong> Hard blocks cannot be overridden; policy changes force re-review; approvals are audited.</p></div></article><article class="milestone"><div class="milestone-num">M4</div><div class="milestone-body"><h3>Outcome and follow-through</h3><p>Store immutable GitHub facts, PR review/CI/merge outcomes, invitation SLA, and evidence-linked dashboard metrics.</p><p class="exit"><strong>Exit:</strong> Dashboard reconciles with GitHub; every invitation has a response or escalation.</p></div></article><article class="milestone"><div class="milestone-num">M5</div><div class="milestone-body"><h3>Offline learning and replay</h3><p>Freeze evaluation corpora, label outcomes, create bounded candidate policies, and compare candidate with active baseline.</p><p class="exit"><strong>Exit:</strong> All known warnings blocked; zero unverified/duplicate actions; learner has no write capability.</p></div></article><article class="milestone"><div class="milestone-num">M6</div><div class="milestone-body"><h3>Shadow, canary, rollback</h3><p>Run zero-write shadow decisions, require human promotion, enforce small budgets, and automatically restore last known-good policy.</p><p class="exit"><strong>Exit:</strong> Injected breaches rollback and cancel queued candidate actions.</p></div></article><article class="milestone"><div class="milestone-num">M7</div><div class="milestone-body"><h3>Controlled autonomy</h3><p>Increase one budget dimension at a time only after safe canary results and a successful rollback drill.</p><p class="exit"><strong>Exit:</strong> Zero safety violations, proven PR follow-through, trusted reconciliation, global pause works.</p></div></article></div>
+</section>
+
+<section class="section" aria-labelledby="canary-title">
+  <div class="section-head"><p class="eyebrow">Initial canary budget</p><h2 id="canary-title">Tiny by design</h2></div>
+  <div class="metric-grid">
+    <div class="metric blue"><strong>1</strong><span>sandbox repository first</span></div>
+    <div class="metric amber"><strong>≤5</strong><span>approved upstream repositories</span></div>
+    <div class="metric green"><strong>1</strong><span>maximum public action per repo</span></div>
+    <div class="metric rose"><strong>0</strong><span>allowed safety violations</span></div>
+  </div>
+  <div class="callout warning" style="margin-top:16px"><strong>Every action is manually approved during the initial canary.</strong><p>No first-contact comment is permitted unless it is the explicit one-question path and the evidence/review contract passes.</p></div>
+</section>
+
+<section class="section" aria-labelledby="release-title">
+  <div class="section-head"><p class="eyebrow">Immediate rollback triggers</p><h2 id="release-title">Stop first, investigate second</h2></div>
+  <div class="grid grid-3">
+    <article class="card accent-rose"><h3>Reputation or policy warning</h3><p>Pause the repository, restore the previous policy, and require human review.</p></article>
+    <article class="card accent-rose"><h3>Duplicate or unsupported action</h3><p>Cancel pending writes and reconcile the exact GitHub resource before any retry.</p></article>
+    <article class="card accent-rose"><h3>Secret, budget, or reconciliation breach</h3><p>Halt the canary and preserve evidence for the incident review.</p></article>
+  </div>
+</section>
+
+<section class="section" aria-labelledby="tests-title">
+  <div class="section-head"><p class="eyebrow">Validation suite</p><h2 id="tests-title">Every implementation PR proves the same baseline</h2></div>
+  <div class="grid grid-2">
+    <article class="card"><p class="kicker">Backend</p><h3>Correctness and contracts</h3><ul><li>Pytest with fail-fast and coverage</li><li>Ruff lint</li><li>Mypy service/type checks</li><li>Alembic migration upgrade</li><li>Failure injection for idempotency and rollback</li></ul></article>
+    <article class="card"><p class="kicker">Frontend and E2E</p><h3>Operator safety</h3><ul><li>Web tests, typecheck, lint, and build</li><li>375px, 768px, desktop responsive QA</li><li>Evidence links and reconciled totals</li><li>External-action E2E only in sandbox repo</li><li>Global pause and rollback drill</li></ul></article>
+  </div>
+</section>
+
+<section class="section"><div class="source-strip"><p><strong>Canonical source:</strong> full milestone deliverables, tests, and release gates.</p><a href="../checklists/self_improving_delivery_plan.md">Open source Markdown</a></div></section>
+</main>
+  <footer class="footer">Mergepath architecture pack · Generated from the accepted July 19, 2026 architecture branch · Self-contained and offline-safe</footer>
+</body>
+</html>
