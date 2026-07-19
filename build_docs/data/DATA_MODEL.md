@@ -1,0 +1,196 @@
+# Data Model
+
+**Status:** Canonical domain map for the current schema plus the accepted
+self-improving architecture. Existing columns remain defined by SQLAlchemy and
+Alembic until each target table is implemented.
+
+## Current domain groups
+
+| Domain | Current tables | Purpose |
+|---|---|---|
+| User and settings | `users`, `settings` | Single operator identity, encrypted PAT, runtime controls |
+| Repository | `repositories`, `repository_health_signals`, `repository_profiles`, `repository_scans`, `repository_pr_patterns`, `repository_understanding` | Two-URL identity, health, code/test map, policy and PR culture |
+| Discovery | `discovery_candidates`, `no_brainer_opportunities`, `issues` | Candidate pool and issue lifecycle |
+| Fix production | `fix_plans`, `patches`, `validation_results` | Plan, diff, Codex result, and command outcomes |
+| Engagement | `issue_comments`, `issue_investigations`, `issue_engagement_replies`, `issue_engagement_snapshots` | Outbound comments, raw/derived replies, current aggregates |
+| Contribution outcome | `pull_requests`, `pr_traction`, `repo_strategy` | Fork-to-upstream PR lifecycle and repository strategy |
+| Operations | `pipeline_runs`, `log_events` | State-machine runs, cancellation, errors, and live logs |
+
+The two-URL model is load-bearing: `repositories.upstream_*` is the source of
+issues and PR targets; `repositories.fork_*` is the push target.
+
+## Target records for the self-improving architecture
+
+### `evidence_bundles`
+
+Immutable proof used by one or more action proposals.
+
+| Field | Type | Rule |
+|---|---|---|
+| `id` | integer PK | |
+| `repo_id`, `issue_id`, `run_id` | FK | Issue may be null for repo-level work |
+| `upstream_commit_sha` | string(40) | Required for code claims |
+| `issue_snapshot_hash`, `thread_snapshot_hash` | string(64) | Detect stale external state |
+| `repo_playbook_version_id` | FK | Exact policy/context used |
+| `reproduction` | JSON | Command, exit code, bounded output digest, repeats |
+| `diagnosis` | JSON | Inspected paths, symbols, source-backed claims |
+| `validation_summary` | JSON | Baseline, regression, lint/build/test results |
+| `diff_hash`, `files_changed`, `loc_added`, `loc_removed` | mixed | Patch scope |
+| `source_manifest` | JSON | Durable provenance identifiers |
+| `content_hash` | string(64), unique | Hash of canonical payload |
+| `created_at` | timestamp | Append-only |
+
+Verification is derived by deterministic code; there is no writable
+model-authored `verified` flag.
+
+### `repo_playbook_versions`
+
+Immutable repository-specific policy and conventions.
+
+| Field | Type | Rule |
+|---|---|---|
+| `id`, `repo_id` | PK/FK | |
+| `version` | integer | Unique per repo |
+| `source_commit_sha`, `source_hash` | string | Policy freshness |
+| `hard_rules` | JSON | AI rules, comment/PR policy, prohibited areas |
+| `commands`, `pr_conventions`, `voice_profile` | JSON | Verified repository facts |
+| `status` | enum | `candidate`, `active`, `retired` |
+| `created_at` | timestamp | Immutable |
+
+### `policy_versions`
+
+Global bounded behavior policy.
+
+| Field | Type | Rule |
+|---|---|---|
+| `id`, `parent_id` | PK/self FK | Immutable lineage |
+| `policy_type` | enum | selection, action, style, follow-through |
+| `version`, `content_hash` | string | Unique immutable identity |
+| `parameters` | JSON | Schema-validated and bounded |
+| `status` | enum | `candidate`, `shadow`, `canary`, `active`, `rolled_back`, `retired` |
+| `created_by` | enum | `human`, `learner` |
+| `approved_by`, `approved_at` | nullable | Required before canary/active |
+| `created_at` | timestamp | |
+
+Only one version per policy type may be active. Activation changes a pointer or
+status transactionally; it never mutates prior versions.
+
+### `action_proposals`
+
+One intended external action or explicit silent skip.
+
+| Field | Type | Rule |
+|---|---|---|
+| `id`, `repo_id`, `issue_id`, `pr_id`, `run_id` | keys | Context |
+| `action_type` | enum | `open_pr`, `ask_one_question`, `reply_to_review`, `silent_skip` |
+| `evidence_bundle_id`, `policy_version_id` | FK | Required except internal skip |
+| `payload` | JSON | Draft title/body/branch metadata, redacted |
+| `payload_hash` | string(64) | Review binds to exact content |
+| `risk_tier` | enum | `low`, `medium`, `high`, `prohibited` |
+| `status` | enum | `draft`, `reviewing`, `allowed`, `human_review`, `blocked`, `queued`, `executed`, `invalidated` |
+| `invalidated_reason` | string | Stale SHA, policy, issue, or thread |
+| `created_at`, `reviewed_at`, `expires_at` | timestamp | Freshness window |
+
+### `review_decisions`
+
+Append-only reviewer result for an exact proposal payload.
+
+| Field | Type | Rule |
+|---|---|---|
+| `id`, `proposal_id` | PK/FK | |
+| `reviewer_type`, `reviewer_version` | string | Deterministic or advisory reviewer |
+| `proposal_payload_hash`, `evidence_content_hash` | string(64) | Prevent time-of-check/time-of-use drift |
+| `verdict` | enum | `allow`, `human_review`, `block` |
+| `reason_codes`, `findings` | JSON | Auditable explanation |
+| `is_hard_gate` | boolean | Advisory reviewers cannot relax hard gates |
+| `created_at` | timestamp | Append-only |
+
+### `public_actions`
+
+Transactional outbox plus execution receipt.
+
+| Field | Type | Rule |
+|---|---|---|
+| `id`, `proposal_id` | PK/FK | One executable receipt per proposal |
+| `idempotency_key` | string, unique | Stable across retries |
+| `action_type` | enum | Mirrors allowed proposal |
+| `status` | enum | `requested`, `executing`, `succeeded`, `uncertain`, `failed`, `cancelled` |
+| `github_resource_id`, `github_url` | nullable | External identity after reconciliation |
+| `attempt_count`, `last_error_code` | mixed | Bounded retry audit |
+| `policy_version_id`, `evidence_content_hash` | keys/hash | Execution provenance |
+| `requested_at`, `executed_at`, `reconciled_at` | timestamp | |
+
+### `observed_events`
+
+Immutable, deduplicated external and pipeline facts.
+
+| Field | Type | Rule |
+|---|---|---|
+| `id` | integer PK | |
+| `source`, `event_type`, `external_id` | string | Unique source identity |
+| `repo_id`, `issue_id`, `pr_id`, `public_action_id` | nullable FK | Context |
+| `raw_payload_redacted`, `payload_hash` | JSON/string | Exact fact without secrets |
+| `occurred_at`, `first_seen_at`, `last_seen_at` | timestamp | |
+| `is_current` | boolean | Deleted/edited facts remain auditable |
+
+Unique constraint: `(source, event_type, external_id)`.
+
+### `outcome_labels`
+
+Versioned interpretation of observed facts.
+
+| Field | Type | Rule |
+|---|---|---|
+| `id`, `observed_event_id` | PK/FK | |
+| `taxonomy_version`, `classifier_version` | string | Reproducible label |
+| `label`, `reason_codes`, `action_required` | mixed | Feedback taxonomy |
+| `confidence` | numeric | Never authorizes a public write by itself |
+| `human_override`, `overridden_by`, `overridden_at` | nullable | Preserves original label |
+| `created_at` | timestamp | Append-only |
+
+### `evaluation_corpora` and `evaluation_runs`
+
+Freeze training/evaluation inputs and compare candidate policy to baseline.
+
+`evaluation_corpora` stores the included proposal/event/label IDs, filters,
+sampling rules, split, and content hash. `evaluation_runs` stores candidate and
+baseline policy IDs, code revision, corpus hash, metric denominators, safety
+violations, result, and created/finished timestamps.
+
+### `canary_runs`
+
+| Field | Type | Rule |
+|---|---|---|
+| `id`, `policy_version_id`, `baseline_policy_version_id` | keys | |
+| `repo_budget`, `action_budget`, `allowed_action_types` | JSON | Immutable limits |
+| `status` | enum | `planned`, `running`, `passed`, `failed`, `rolled_back`, `cancelled` |
+| `actions_used`, `warnings`, `violations` | integer | Live counters |
+| `rollback_reason`, `started_at`, `finished_at` | nullable | Audit |
+
+## Cross-table invariants
+
+1. A `public_actions` row requires an allowed proposal, current evidence,
+   complete hard-gate reviews, an active/canary policy, and an idempotency key.
+2. A proposal cannot execute when its payload or evidence hash differs from the
+   hashes in any required review decision.
+3. A rolled-back policy cannot authorize new outbox rows.
+4. Observed facts are never rewritten to match a later classification.
+5. Human override creates a new label or override record; it does not erase the
+   classifier output.
+6. Learning/evaluation tables have no credentials and no GitHub write path.
+7. All schema additions ship through new Alembic migrations; committed
+   migrations are never edited.
+
+## Required indexes
+
+- proposals by `(status, risk_tier, created_at)` and `(repo_id, status)`;
+- reviews by `(proposal_id, reviewer_type, created_at)`;
+- public actions by unique `idempotency_key` and `(status, requested_at)`;
+- observed events by unique source identity and `(repo_id, occurred_at)`;
+- labels by `(label, taxonomy_version, created_at)`;
+- policy versions by `(policy_type, status)`; and
+- canaries by `(status, started_at)`.
+
+Detailed column constraints are added to this document together with each
+implementation migration so code, Alembic, and the canonical model do not
+drift again.

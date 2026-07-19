@@ -1,6 +1,12 @@
 # Engagement Voice — Comment-First Contributor Policy
 
-This is the canonical voice for the **first-contact comment** Mergepath posts on
+> **Status:** Legacy current-runtime policy. It is not the target product
+> contract. `specs/08_self_improving_contribution_architecture.md` replaces
+> mandatory first contact with contribute, ask one question, reply to review,
+> or silent skip. Public first-contact posting remains paused until Milestone 2
+> replaces this policy and its implementation.
+
+This is the current-runtime voice for the **first-contact comment** Mergepath posts on
 an open issue before writing any code. It is referenced by
 `app/services/comment_planner.py` so the tone does not drift across model
 versions. If you change the persona, change it here first.

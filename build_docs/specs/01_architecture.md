@@ -3,6 +3,12 @@
 > **Status:** Reflects locked decisions in `DECISIONS.md`. Single-user, local
 > SQLite, ARQ workers (not Celery), no auth. Sync FastAPI by default; async
 > only at the SSE endpoint.
+>
+> **Target contribution architecture:**
+> `08_self_improving_contribution_architecture.md` governs the accepted
+> contribution, self-review, public-action, outcome, and learning design. The
+> pipeline shapes below describe the current implementation until the matching
+> delivery milestones replace them.
 
 ## Overview
 

@@ -9,9 +9,12 @@
 
 Picking and contributing to OSS repos manually is slow. Most contributors get ignored because they ship low-quality PRs, comment "can I work on this?", or pick dead repos.
 
-We're building a **fully autonomous agent** that behaves like a senior contributor: scores repos, learns merge culture, picks small reproducible issues, ships clean PRs, adapts based on traction.
+We're building an agent that behaves like a senior contributor: scores repos,
+learns merge culture, picks small reproducible issues, ships clean PRs, follows
+through on review, and improves from verified outcomes.
 
-**Zero human input after starting a repo.**
+**Autonomy is earned through replay, shadow, canary, and rollback gates.** Human
+approval remains part of policy promotion and early public-action canaries.
 
 ---
 
@@ -22,6 +25,7 @@ We're building a **fully autonomous agent** that behaves like a senior contribut
   execution to the configured concurrency
 - Skip what we can't reproduce — never engage without proof
 - Track every PR's traction and adapt strategy per repo
+- Learn from versioned GitHub outcomes without live self-modification
 - Full UI to monitor, override, and analyze
 
 ## 3. Non-Goals (v1)
@@ -38,12 +42,14 @@ We're building a **fully autonomous agent** that behaves like a senior contribut
 
 1. One PR = one problem
 2. Smallest possible diff
-3. Reproduce before code, comment with proof
+3. Verify before public action; comment only when it adds a new checkable fact
 4. Skip silently when confidence < 0.7
 5. Spread across repos in round-robin order, never spam one
 6. Tests added when relevant
 7. Maintainer-friendly PR template enforced
 8. No formatting noise, no opportunistic cleanup
+9. One audited gateway for every external write
+10. Learning may propose policy; it cannot bypass guardrails or deploy itself
 
 ---
 
@@ -51,11 +57,16 @@ We're building a **fully autonomous agent** that behaves like a senior contribut
 
 1. User adds a repo by entering **two URLs**: upstream (main repo) and fork (user's fork)
 2. Agent scores health → if green, scans repo, learns merge culture
-3. Agent detects no-brainer opportunities → opens 1–2 docs PRs from fork
-4. Agent waits buffer (`median_review × 2`, min 7d, max 21d) + 5d grace
-5. Agent scores traction → green/yellow/red/blacklist
-6. On green repos, agent picks reproducible issues, generates fix in fork branch, opens PR to upstream
-7. User views everything in dashboard
+3. Agent selects an issue and builds an immutable evidence bundle
+4. Agent chooses one path: contribute, ask one precise question, reply to
+   review, or skip silently
+5. Independent reviewers apply policy, evidence, scope, validation, security,
+   duplication, and reputation gates
+6. Approved work executes through the idempotent Public Action Gateway
+7. Agent follows PR review and maintainer requests through completion
+8. Outcome observer records GitHub truth and builds versioned labels
+9. Candidate policy changes pass replay → shadow → approval → canary → rollback
+10. User sees outcomes, evidence, action queue, and learning state in dashboard
 
 ---
 
@@ -74,22 +85,25 @@ We're building a **fully autonomous agent** that behaves like a senior contribut
     ↓
 [Layer 0: No-Brainer Scanner]       → docs/setup friction
     ↓
-[Issue Picker + Scorer]             → upstream issues only
+[Candidate Selector]                → upstream issues only
     ↓
-[Reproduction Engine]               → sandbox + Codex CLI + terminal
+[Evidence Engine]                   → repro/diagnosis + immutable bundle
     ↓
-[Confidence Gate ≥ 0.7]             → else skip silently
+[Contribution Builder]              → smallest patch + focused tests
     ↓
-[Codex Fix Generator]               → branch on fork, commit, push
+[Independent Self-Review]           → allow / human review / block
     ↓
-[PR Guardrails]
+[Public Action Gateway]             → idempotent fork/PR/comment/reply
     ↓
-[Issue Comment (upstream) + PR (fork → upstream)]
+[Outcome Observer + Follow-through]
     ↓
-[Buffer Wait + Traction Scorer]
+[Offline Learner]                   → candidate policy only
     ↓
-[Strategy Adapter]                  → continue / pause / cooldown / drop
+[Replay → Shadow → Approval → Canary → Rollback]
 ```
+
+See `specs/08_self_improving_contribution_architecture.md` for the component
+boundaries and guarded learning contract.
 
 ---
 
@@ -189,13 +203,17 @@ Top-level:
 1. Add repo → health + verdict shown within 60s
 2. Profile + code map + PR patterns within 5 minutes
 3. No-brainer opportunities listed
-4. Agent autonomously opens 1 no-brainer PR per green repo
+4. Agent opens work only after evidence, review, policy, and idempotency gates
 5. Buffer + traction tracking visible
 6. Strategy verdict updates automatically
 7. Results dashboard shows accurate 7-day, 30-day, and all-time comment outcomes
 8. Pause toggle works per repo
 9. All 12 specified pages functional
 10. Dark operations theme applied consistently
+11. Every external write resolves to an evidence bundle, reviewer decisions,
+    policy version, and public-action receipt
+12. Policy candidates cannot activate without replay, shadow, human approval,
+    canary budget, and rollback
 
 ---
 
@@ -205,7 +223,6 @@ Top-level:
 - Public deployment
 - Notifications (email, Slack)
 - Visual bug reproduction
-- Auto-following maintainer feedback on open PRs
 - Repo recommendation engine
 
 ---
@@ -217,6 +234,9 @@ Top-level:
 | GitHub rate limit | Authenticated PAT (5000/hr), aggressive caching, exponential backoff |
 | Codex generates bad code | Guardrails + 2 retries + abandon-and-log |
 | Flagged as spam | Spread repos, conservative buffers, never re-PR closed PR |
+| Reward hacking toward activity | Lexicographic safety/quality/outcome objective; activity is diagnostic only |
+| Unsafe self-modification | Learner proposes bounded immutable policy versions; human promotion and rollback required |
+| Duplicate or ambiguous GitHub writes | Transactional outbox, stable idempotency key, and external reconciliation |
 | Sandbox security | Subprocess with timeout in dev, Docker prod |
 | PAT compromise | Encrypted at rest, env var only |
 | Fork out of sync | Auto-rebase from upstream before each branch |

@@ -15,7 +15,10 @@ build_docs/
 │   ├── 02_pipeline_state_machine.md   ← run lifecycle, sync vs async, retries
 │   ├── 03_codex_integration.md        ← subprocess wrapper design
 │   ├── 04_fork_pr_strategy.md         ← upstream + fork URL flow
-│   └── 05_log_streaming.md            ← SSE + polling hybrid
+│   ├── 05_log_streaming.md            ← SSE + polling hybrid
+│   ├── 07_feedback_metrics.md          ← outcome and review metrics
+│   └── 08_self_improving_contribution_architecture.md
+│                                       ← accepted contribution + learning design
 ├── api/
 │   └── API_CONTRACT.md                ← every endpoint, request/response shapes
 ├── data/
@@ -32,6 +35,7 @@ build_docs/
 └── checklists/
     ├── acceptance_criteria.md         ← per-feature pass/fail
     ├── testing_requirements.md        ← what must be tested
+    ├── self_improving_delivery_plan.md← milestone and release gates
     └── done_checklist.md              ← final handoff checklist
 ```
 
@@ -44,9 +48,11 @@ build_docs/
 5. **specs/02_pipeline_state_machine.md** — implement run engine
 6. **specs/03_codex_integration.md** — wire Codex
 7. **specs/04_fork_pr_strategy.md** — wire GitHub flow
-8. **prompts/** — drop into Codex calls
-9. **policies/** — apply during validation/PR creation
-10. **checklists/** — verify before handoff
+8. **specs/07_feedback_metrics.md** — understand outcome truth
+9. **specs/08_self_improving_contribution_architecture.md** — target architecture
+10. **prompts/** — drop into Codex calls
+11. **policies/** — apply during validation/PR creation
+12. **checklists/** — verify before handoff
 
 ## Build order (phases)
 
@@ -60,17 +66,18 @@ build_docs/
 | 6 | Traction scorer + strategy adapter | specs/01 |
 | 7 | Frontend (all pages) + log streaming | specs/05, PRD §9 |
 | 8 | Testing + checklists | checklists/ |
+| 9 | Self-review, action gateway, learning, canary | specs/08, data, self-improving delivery plan |
 
 ## Tech stack (locked)
 
 - **Backend:** Python + FastAPI
-- **DB:** PostgreSQL
-- **Queue:** Celery + Redis
-- **GitHub:** PyGithub + raw REST for things PyGithub doesn't cover
+- **DB:** SQLite with WAL mode and Alembic
+- **Queue:** ARQ + Redis
+- **GitHub:** `httpx` REST wrapper in `app/services/github_client.py`
 - **Codex:** subprocess wrapper around Codex CLI
 - **Frontend:** Next.js + React + TypeScript + Tailwind
 - **Charts:** Recharts
-- **Auth:** Single-user JWT (PAT stored encrypted)
+- **Auth:** Single-user local API; deployment protection is an infrastructure concern
 - **Sandbox:** Python `subprocess` with timeout in dev; Docker later
 
 ## Hard rule for handoff

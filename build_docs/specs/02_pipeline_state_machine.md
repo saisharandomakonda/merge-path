@@ -1,10 +1,16 @@
 # Pipeline State Machine
 
+> **Migration status:** this file describes the current comment-first runtime.
+> The accepted target removes mandatory first contact and uses the four-path
+> contribution decision plus Public Action Gateway in
+> `08_self_improving_contribution_architecture.md`. Public first-contact posting
+> remains paused until the migration milestones pass.
+
 ## PipelineRun
 
 A `PipelineRun` represents one execution of the **Onboarding**, **Engagement**, **Issue Fix**, or **No-Brainer Fix** pipeline.
 
-## Comment-first strategy (Engagement before Fix)
+## Current legacy strategy: Comment-first (Engagement before Fix)
 
 Substantive issues are **not fixed directly**. The flow is two-phase:
 

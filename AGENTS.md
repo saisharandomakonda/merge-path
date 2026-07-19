@@ -18,37 +18,37 @@ Read order: `prd/PRD.md` → `specs/01_architecture.md` → `data/DATA_MODEL.md`
 
 | Layer | Tech |
 |---|---|
-| Backend | Python 3.11+, FastAPI, SQLAlchemy async, Alembic |
-| Queue | Celery + Redis |
-| DB | PostgreSQL 15+ |
+| Backend | Python 3.11+, FastAPI, synchronous SQLAlchemy, Alembic |
+| Queue | ARQ + Redis |
+| DB | SQLite with WAL mode |
 | Frontend | Next.js, React, TypeScript, Tailwind, Recharts |
 | Code agent | Codex CLI (subprocess) |
-| GitHub | PyGithub + raw REST |
+| GitHub | `httpx` REST wrapper in `services/github_client.py` |
 
 ## Commands
 
 ```bash
 # Backend
-poetry install
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
 alembic upgrade head
 uvicorn app.main:app --reload --port 8000
-celery -A app.pipeline.tasks worker --loglevel=info
-celery -A app.pipeline.tasks beat --loglevel=info
+arq app.pipeline.worker.WorkerSettings
 pytest -x
 pytest --cov=app --cov-report=term-missing
 ruff check .
 mypy app/
 
 # Frontend
-pnpm install
-pnpm dev
-pnpm test
-pnpm typecheck
-pnpm lint
-pnpm build
+npm --prefix web install
+npm --prefix web run dev
+npm --prefix web test
+npm --prefix web run typecheck
+npm --prefix web run lint
+npm --prefix web run build
 
 # Full stack
-docker compose up
+npm run dev
 ```
 
 ## Layout
@@ -65,7 +65,8 @@ tests/           # pytest
 - **One PR = one problem.** No unrelated cleanup.
 - **No new dependencies** without explicit justification.
 - **Match existing style.** No drive-by reformatting.
-- **Backend is async.** No sync DB calls in request handlers.
+- **Backend DB/service flow is synchronous.** Keep long-running work in ARQ;
+  only the SSE route and ARQ entrypoints are async.
 - **GitHub calls** go through `services/github_client.py` only.
 - **Secrets** (PATs, JWT secret) never logged, never committed. Use `app/utils/crypto.py` for at-rest encryption.
 - **Migrations** ship with every schema change. Never edit a committed migration.

@@ -1,0 +1,185 @@
+# Self-Improving Architecture Delivery Plan
+
+**Branch:** `codex/self-improving-contribution-architecture`
+
+**Rule:** each milestone is a separate implementation PR. Public first-contact
+posting remains paused until Milestone 6 passes.
+
+## Milestone map
+
+```mermaid
+flowchart LR
+    M0[M0 Truthful baseline] --> M1[M1 Evidence and action ledger]
+    M1 --> M2[M2 Contribution-first pipeline]
+    M2 --> M3[M3 Independent self-review]
+    M3 --> M4[M4 Outcome dashboard and follow-through]
+    M4 --> M5[M5 Offline learning and replay]
+    M5 --> M6[M6 Shadow, canary, rollback]
+    M6 --> M7[M7 Controlled autonomy]
+```
+
+## M0 — Truthful baseline and freeze
+
+Deliver:
+
+- reconcile stack, product, pipeline, and deployment documentation;
+- inventory every GitHub write call and current bypass;
+- keep global first-contact writes disabled;
+- record the active deployed commit, policy, prompts, and historical corpus;
+- define baseline PR, reply, warning, and follow-through metrics.
+
+Exit tests:
+
+- documentation contract test passes;
+- current feedback tests pass;
+- no audit/report artifacts or secrets enter the branch;
+- live state is unchanged by the architecture work.
+
+## M1 — Evidence and action ledger
+
+Deliver:
+
+- immutable evidence bundles with deterministic verification;
+- action proposals, reviewer decisions, policy versions, and public-action rows;
+- transactional outbox and stable idempotency keys;
+- migration and read-only API endpoints for evidence/proposal inspection.
+
+Exit tests:
+
+- an LLM-supplied boolean cannot create verified evidence;
+- stale SHA, issue, thread, or repository policy invalidates a proposal;
+- duplicate queue delivery creates at most one external-action record;
+- secrets are redacted from evidence and logs.
+
+## M2 — Contribution-first pipeline
+
+Deliver:
+
+- replace the mandatory `first_comment` stage with four explicit decisions:
+  contribute, ask one question, reply to review, or silent skip;
+- build and test before proposing a direct PR;
+- route every external mutation through the Public Action Gateway;
+- remove duplicate prompt definitions, forced phrases, fixed word bands, and
+  automatic PR promises.
+
+Exit tests:
+
+- all four paths have state-machine coverage;
+- no public action occurs without current evidence and policy;
+- assigned, duplicated, prohibited, unsupported, or low-confidence issues skip;
+- focused patch, baseline, regression, scope, and idempotency tests pass.
+
+## M3 — Independent self-review and operator approval
+
+Deliver:
+
+- deterministic policy, evidence, scope, validation, duplication, security,
+  reputation, and follow-through reviewers;
+- separate advisory maintainer-style critic;
+- allow, human-review, and block decision aggregation;
+- iPhone-friendly operator queue with evidence and reviewer reasons.
+
+Exit tests:
+
+- advisory critique cannot override a deterministic block;
+- reviewer disagreement on a hard invariant blocks;
+- policy changes between review and execution force re-review;
+- approve/reject/pause actions are authenticated and audited.
+
+## M4 — Outcome observer, follow-through, and dashboard
+
+Deliver:
+
+- immutable GitHub facts plus versioned derived classifications;
+- PR review, CI, merge/close, tags, invitations, and unanswered requests;
+- priority queue for maintainer invitations and review requests;
+- outcome-first dashboard with exact GitHub evidence links.
+
+Exit tests:
+
+- totals reconcile against fresh GitHub reads;
+- bots, contributors, and maintainers remain separate;
+- deleted/edited events preserve history and current-state semantics;
+- every invitation either produces a timely PR/reply or an explicit operator
+  escalation.
+
+## M5 — Offline learning and historical replay
+
+Deliver:
+
+- immutable evaluation-corpus snapshots;
+- outcome labeler with human override and classifier version;
+- bounded policy-candidate builder;
+- baseline-versus-candidate replay report over the full historical corpus.
+
+Exit tests:
+
+- all known warning-producing cases are blocked;
+- zero unverified public actions and zero duplicates in replay;
+- safety never regresses against the active policy;
+- sparse or uncertain data keeps the active policy unchanged;
+- learner has no code, deployment, secret, or GitHub write capability.
+
+## M6 — Shadow, canary, and rollback
+
+Deliver:
+
+- shadow decisions on live candidates without public writes;
+- human promotion approval;
+- canary budgets by repo and action type;
+- automatic rollback to the last known-good immutable policy.
+
+Initial canary:
+
+- sandbox repository first;
+- then at most five approved upstream repositories;
+- maximum one public action per repository;
+- every action manually approved;
+- no first-contact comment unless it is the approved one-question path.
+
+Immediate rollback triggers:
+
+- any policy or reputation warning;
+- duplicate action;
+- unsupported or unverified public claim;
+- secret exposure;
+- action-budget breach; or
+- missing GitHub reconciliation.
+
+Exit tests:
+
+- injected trigger restores the previous policy and pauses writes;
+- queued actions under the rolled-back policy cannot execute;
+- canary dashboard shows denominator, budget, reviewer decision, and evidence.
+
+## M7 — Controlled autonomy
+
+Deliver only after a successful canary:
+
+- increase autonomous budget one dimension at a time;
+- keep policy promotion human-approved in v1;
+- keep question comments manual until enough labeled examples exist;
+- review outcome and safety metrics after every budget change.
+
+Exit gate:
+
+- zero safety violations;
+- demonstrated PR follow-through;
+- trustworthy GitHub reconciliation;
+- operator can pause globally in one action; and
+- rollback drill has been completed successfully.
+
+## Validation suite for every implementation PR
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest -x
+.\.venv\Scripts\python.exe -m ruff check .
+.\.venv\Scripts\python.exe -m mypy app
+npm --prefix web test
+npm --prefix web run typecheck
+npm --prefix web run lint
+npm --prefix web run build
+```
+
+Run external-action E2E tests only in a dedicated sandbox repository. Never use
+an upstream public repository as a development fixture.

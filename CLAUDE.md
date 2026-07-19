@@ -23,25 +23,25 @@ If a request conflicts with the spec, **flag it before changing code**. Do not s
 
 ## Stack
 
-- **Backend:** Python 3.11+, FastAPI, SQLAlchemy (async), Alembic
-- **Queue:** Celery + Redis
-- **DB:** PostgreSQL 15+
+- **Backend:** Python 3.11+, FastAPI, synchronous SQLAlchemy, Alembic
+- **Queue:** ARQ + Redis
+- **DB:** SQLite with WAL mode
 - **Frontend:** Next.js + React + TypeScript + Tailwind
 - **Charts:** Recharts
 - **Code agent:** Codex CLI (subprocess wrapper, see `specs/03`)
-- **GitHub:** PyGithub + raw REST where needed
+- **GitHub:** `httpx` REST wrapper in `services/github_client.py`
 
 ## Commands
 
 ```bash
-# Backend (from /app)
-poetry install
+# Backend
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
 alembic upgrade head
 uvicorn app.main:app --reload --port 8000
 
 # Worker
-celery -A app.pipeline.tasks worker --loglevel=info
-celery -A app.pipeline.tasks beat --loglevel=info
+arq app.pipeline.worker.WorkerSettings
 
 # Tests
 pytest -x
@@ -51,16 +51,16 @@ pytest --cov=app --cov-report=term-missing
 ruff check .
 mypy app/
 
-# Frontend (from /web)
-pnpm install
-pnpm dev
-pnpm test
-pnpm typecheck
-pnpm lint
-pnpm build
+# Frontend
+npm --prefix web install
+npm --prefix web run dev
+npm --prefix web test
+npm --prefix web run typecheck
+npm --prefix web run lint
+npm --prefix web run build
 
 # Full stack
-docker compose up
+npm run dev
 ```
 
 ## Repo layout
@@ -71,7 +71,7 @@ app/                 # FastAPI backend
   schemas/           # Pydantic req/res
   db/                # models, session
   services/          # business logic (one module per concern)
-  pipeline/          # Celery tasks + state machine
+  pipeline/          # ARQ worker + state machine
   sandbox/           # subprocess + per-stack validators
   utils/
 web/                 # Next.js frontend
@@ -87,7 +87,8 @@ tests/               # pytest
 1. **One PR = one problem.** No drive-by changes. No "while I was here" cleanup.
 2. **No new deps without justification.** If you need one, pause and explain why.
 3. **Match existing style.** Don't reformat lines you didn't need to touch.
-4. **Async everywhere on backend.** No sync DB calls inside FastAPI handlers.
+4. **Sync DB/service flow.** Keep long-running work in ARQ; only SSE and ARQ
+   entrypoints are async.
 5. **All external calls go through `services/github_client.py`.** Never call PyGithub directly elsewhere.
 6. **PAT and secrets:** never log, never commit. Use `app/utils/crypto.py` for at-rest encryption.
 7. **Migrations:** every schema change ships with an Alembic migration. Never edit a committed migration.
