@@ -81,7 +81,7 @@ After retries → abandon issue with `abandon_reason='codex_failed:<error>'`.
 | PR already exists for this branch | Update existing instead of creating; persist same `pull_requests` row |
 | PR refused (e.g., upstream archived) | Mark repo `red` |
 | Maintainer-blocked author (banned) | Mark repo `blacklist` for this user |
-| Comment posting failed | Continue to PR creation; comment is best-effort |
+| Optional coordination comment failed | Keep the proposal local; re-review before any later gateway execution |
 | Rate limit hit between comment and PR | Wait, retry PR open |
 
 ## Reproduction failures
@@ -121,8 +121,8 @@ After retries → abandon issue with `abandon_reason='codex_failed:<error>'`.
 | Failure | Action |
 |---|---|
 | Working dir > 10GB | GC oldest first, halt new clones until below 5GB |
-| Process count exceeded | Drop new Celery tasks (queue depth limit), surface backpressure |
-| Postgres disk full | Halt all writes, alert |
+| Process count exceeded | Stop enqueueing new ARQ jobs, surface backpressure |
+| SQLite volume full | Halt all writes, alert |
 
 ## User-side errors
 
@@ -138,9 +138,9 @@ After retries → abandon issue with `abandon_reason='codex_failed:<error>'`.
 
 | Failure | Action |
 |---|---|
-| Two onboarding runs enqueued for same repo | Postgres advisory lock by `repo_id`; second waits, no-ops if first succeeded recently |
+| Two onboarding runs enqueued for same repo | Redis lock by `repo_id`; second waits, no-ops if first succeeded recently |
 | Two issue-fix runs for same issue | Lock by `issue_id`; second is rejected with `409 already_running` |
-| Strategy adapter recomputes during PR state change | Use `SELECT ... FOR UPDATE` on `repo_strategy` row |
+| Strategy adapter recomputes during PR state change | Re-read current state inside a short SQLite transaction and reject stale input |
 
 ## Surfacing failures in UI
 

@@ -189,11 +189,8 @@ def health_check(self) -> bool:
 
 Result surfaces in `/settings` UI.
 
-## Future swap path
+## Extension path
 
-To replace Codex with another tool (e.g., Aider), implement the same interface in `aider_runner.py` and swap via env var:
-```
-CODE_AGENT=codex|aider|claude_cli
-```
-
-Pipeline code only depends on the abstract `CodeAgentRunner` interface.
+Pipeline code depends on the single `CodexRunner` service boundary. Add model
+routing, telemetry, or retry policy inside that boundary; do not add a parallel
+code-agent execution path.

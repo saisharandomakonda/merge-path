@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from app.db.models import PRTraction, PullRequest, RepoStrategy, Repository, User
+from app.db.models import PRTraction, PullRequest, Repository, RepoStrategy, User
 from app.db.session import session_scope
 from app.pipeline.traction_worker import poll_traction_sync
 from app.services.strategy_adapter import update_for_repo

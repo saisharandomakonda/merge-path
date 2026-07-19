@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "baseline_base_commit": "b88a4b632a669c77277d8650061c74fc6bf7a5a8",
+  "scope": "Milestone 0 final prompt sources",
+  "algorithm": "sha256",
+  "files": [
+    {"path": "app/services/codex_pipeline.py", "sha256": "db356eeef03feb2ea733013cda1e27e7b29abad9a247b4188507fd1719def82a"},
+    {"path": "app/services/comment_planner.py", "sha256": "8c5d70518f3e5fa661ae654b65705bbd5540dfa0479260b56fb1779705decba0"},
+    {"path": "app/services/discussion_engager.py", "sha256": "05d02ed5fba94479d04275f877a40c7a486f937298b52e832469170b3403aefd"},
+    {"path": "app/services/no_brainer_scanner.py", "sha256": "201b0f2da411e4211bc18c969380693aff2a702a0a014cdbc4db4280cf015823"},
+    {"path": "app/services/openai_client.py", "sha256": "d6f1ec2792de276f427393dc94f028092d3f52c98a16d7e6adc21b2e09167886"},
+    {"path": "app/services/pr_writer.py", "sha256": "f9ad172cc60ee4e82f55762e554038ae23cf6ee6b79fade5ea458d2bb17ff67d"},
+    {"path": "app/services/repro_engine.py", "sha256": "52cc3b25855c0337df9f3f424fc5df95aea559cdeec8fc1a364f937965a4d398"},
+    {"path": "build_docs/prompts/01_fix_planner.md", "sha256": "4f4b921bbf727e5d211960bf51490897e1aba7620c8e28a18aea564ad4daab29"},
+    {"path": "build_docs/prompts/02_patch_generator.md", "sha256": "8654d1299fce79f55312e28dedee2fc8aab20eb2820d9f0c001e70af2240e3ed"},
+    {"path": "build_docs/prompts/03_issue_comment.md", "sha256": "e1c27c414c527cf09b21e0d4799130a87f4cde522590aa9148fe0d944767dc45"},
+    {"path": "build_docs/prompts/04_pr_description.md", "sha256": "b4ec8b4395c31e730ec503306e89fa16adea08ae2eca3450d063c57b1e9b5ace"}
+  ]
+}

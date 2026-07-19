@@ -563,7 +563,8 @@ def architecture_body() -> str:
     <tr><td>Queue</td><td>ARQ + Redis</td><td>Bounded development fallback only</td></tr>
     <tr><td>Database</td><td>SQLite WAL + Alembic</td><td>Single application writer/node</td></tr>
     <tr><td>GitHub</td><td><code>httpx</code> REST wrapper</td><td>Writes only through the gateway</td></tr>
-    <tr><td>Code agent</td><td>Codex CLI subprocess</td><td>Single <code>CodeAgentRunner</code> interface</td></tr>
+    <tr><td>Code agent</td><td>Codex CLI subprocess</td><td>Single <code>CodexRunner</code> boundary</td></tr>
+    <tr><td>Model routing</td><td>Spark for bounded routine work; stronger configured model for complexity</td><td>Evidence and validation never depend on model choice</td></tr>
     <tr><td>Frontend</td><td>Next.js + React + TypeScript</td><td>Read surface separated from authenticated control surface</td></tr>
   </tbody></table></div>
 </section>
@@ -580,7 +581,7 @@ def milestones_body() -> str:
         ("M3", "Independent self-review", "Build deterministic reviewers, advisory style critic, decision aggregation, and an iPhone-ready operator approval queue.", "Hard blocks cannot be overridden; policy changes force re-review; approvals are audited."),
         ("M4", "Outcome and follow-through", "Store immutable GitHub facts, PR review/CI/merge outcomes, invitation SLA, and evidence-linked dashboard metrics.", "Dashboard reconciles with GitHub; every invitation has a response or escalation."),
         ("M5", "Offline learning and replay", "Freeze evaluation corpora, label outcomes, create bounded candidate policies, and compare candidate with active baseline.", "All known warnings blocked; zero unverified/duplicate actions; learner has no write capability."),
-        ("M6", "Shadow, canary, rollback", "Run zero-write shadow decisions, require human promotion, enforce small budgets, and automatically restore last known-good policy.", "Injected breaches rollback and cancel queued candidate actions."),
+        ("M6", "Shadow, canary, rollback", "Complete a 48–72 hour local shadow soak, route bounded routine work to GPT-5.3-Codex-Spark when available, require human promotion, enforce public-action budgets, and automatically restore the last known-good policy.", "Injected breaches rollback and cancel queued candidate actions."),
         ("M7", "Controlled autonomy", "Increase one budget dimension at a time only after safe canary results and a successful rollback drill.", "Zero safety violations, proven PR follow-through, trusted reconciliation, global pause works."),
     )
     timeline = "".join(

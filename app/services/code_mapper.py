@@ -137,6 +137,7 @@ def build(repo_id: int, run_id: int) -> None:
             return
         user = db.query(User).filter(User.id == repo.user_id).first()
 
+        tree: dict[str, Any] | None
         with repo_lock(repo_id):
             target = _try_clone(repo, run_id)
             if target:
@@ -148,6 +149,7 @@ def build(repo_id: int, run_id: int) -> None:
                     emit_log(run_id, "warn", "no code map: clone+API both failed", stage="build_code_map")
                     return
 
+        assert tree is not None
         cls = _classify(tree["files"])
         existing = db.query(RepositoryScan).filter(RepositoryScan.repo_id == repo.id).first()
         if existing is None:

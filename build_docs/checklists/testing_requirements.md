@@ -27,7 +27,7 @@ Coverage target: **≥ 80% line coverage** on `services/`.
 
 ## 2. Integration Tests
 
-Run against a test Postgres + mocked GitHub responses (use `responses` library or VCR).
+Run against an isolated SQLite database plus mocked GitHub responses.
 
 - Add repo → verifies row, enqueues run, run completes
 - Onboarding pipeline end-to-end with fixtures
@@ -62,7 +62,7 @@ For **every** endpoint in `api/API_CONTRACT.md`, produce:
 **Curl example:**
 ```bash
 curl -X POST http://localhost:8000/api/v1/repos \
-  -H "Authorization: Bearer $JWT" \
+  -H "Content-Type: application/json" \
   -d '{...}'
 ```
 ```

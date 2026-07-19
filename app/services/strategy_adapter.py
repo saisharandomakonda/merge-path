@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 
-from app.db.models import PRTraction, PullRequest, RepoStrategy, Repository
+from app.db.models import PRTraction, PullRequest, Repository, RepoStrategy
 from app.db.session import session_scope
 
 

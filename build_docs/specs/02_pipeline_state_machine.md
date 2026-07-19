@@ -140,7 +140,7 @@ User clicks "Stop" on a running pipeline:
 
 1. Frontend → `POST /runs/:id/stop`
 2. Backend writes `runs.cancel_requested = true` in DB
-3. Celery worker checks `cancel_requested` flag **between every stage and at every safe point inside long stages**
+3. ARQ worker checks `cancel_requested` flag **between every stage and at every safe point inside long stages**
 4. On detection: cleanup (kill subprocess, close git ops), set `status = cancelled`, emit final log
 
 **Safe-point checks inside long stages:**

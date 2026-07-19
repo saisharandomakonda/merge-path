@@ -209,6 +209,7 @@ def patch(repo_id: int, issue_id: int, run_id: int) -> None:
                 break
             attempt += 1
 
+        assert last_res is not None
         loc_added = len(re.findall(r"^\+(?!\+\+)", last_res.diff or "", re.MULTILINE))
         loc_removed = len(re.findall(r"^-(?!--)", last_res.diff or "", re.MULTILINE))
         p = Patch(

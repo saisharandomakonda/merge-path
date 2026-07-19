@@ -26,7 +26,6 @@ from app.log_bus import emit_log
 from app.services import openai_client
 from app.services.github_client import GitHubClient, GitHubError
 
-
 _BANNED_BODY = ("thanks", "please", "I will", "I have", "in this PR I")
 _HYPE_TITLE = ("amazing", "improved", "better", "comprehensive")
 
@@ -98,7 +97,8 @@ def _draft_with_openai(
         f"Root cause: {(plan.root_cause if plan else '') or ''}\n"
         f"Approach: {(plan.approach if plan else '') or ''}\n"
         f"Files modified: {(patch.files_modified or []) if patch else []}\n"
-        f"LOC: +{patch.loc_added or 0} / -{patch.loc_removed or 0}\n"
+        f"LOC: +{(patch.loc_added if patch else 0) or 0} / "
+        f"-{(patch.loc_removed if patch else 0) or 0}\n"
     )
     stub = json.dumps({
         "title": "fix: address the issue",
@@ -150,7 +150,7 @@ def open_for_issue(repo_id: int, issue_id: int, run_id: int) -> None:
         if not repo or not issue or not pr:
             return
 
-        title_pattern = (patterns.title_pattern if patterns else "plain")
+        title_pattern = (patterns.title_pattern if patterns else None) or "plain"
         test_command = ""
         if repo.profile and repo.profile.test_commands:
             test_command = repo.profile.test_commands[0]
@@ -219,7 +219,7 @@ def open_for_no_brainer(repo_id: int, nb_id: int, run_id: int) -> None:
         if not repo or not nb or not pr:
             return
 
-        title = f"docs: {nb.summary[:60].lower()}"
+        title = f"docs: {(nb.summary or 'documentation update')[:60].lower()}"
         body = (
             f"## What changed\n\n"
             f"{nb.proposed_change}\n\n"

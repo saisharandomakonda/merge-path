@@ -33,6 +33,9 @@ class Settings(BaseSettings):
     workdir: Path = Path("./workspace")
 
     github_token: str | None = Field(default=None, repr=False)
+    # Environment-only master switch. External GitHub mutations stay disabled
+    # throughout local development, replay, and shadow operation.
+    github_writes_enabled: bool = False
     git_commit_name: str = "Mergepath"
     git_commit_email: str = "mergepath@local"
     encryption_key: str | None = Field(default=None, repr=False)
@@ -54,7 +57,8 @@ class Settings(BaseSettings):
     max_concurrent_runs: int = 3
     min_health_score: int = 40
 
-    # Comment-first engagement strategy
+    # Legacy comment-first settings retained for historical replay. New local
+    # installations do not enqueue or publish first-contact work.
     engagement_response_days: int = 10
     engagement_nudge_days: int = 5
     # Aggressive-but-bounded comment cadence. "Outstanding" = posted but no
@@ -75,11 +79,11 @@ class Settings(BaseSettings):
     # auto_kickoff_engagement cron queue engagement (first-contact comment) runs
     # for eligible issues. Posts to real GitHub. Blast radius is bounded by the
     # outstanding-comments caps above + the LLM engageability gate (>=0.7).
-    auto_engage_after_onboarding: bool = True
+    auto_engage_after_onboarding: bool = False
 
     # Discussion engager: auto-reply to other contributors' comments on issues
     # we're already in (status commented / engaged). Strict caps below.
-    discussion_engager_enabled: bool = True
+    discussion_engager_enabled: bool = False
     discussion_max_per_day: int = 5
     discussion_min_days_between_replies_per_issue: int = 7
     discussion_window_days: int = 7  # only react to comments newer than this

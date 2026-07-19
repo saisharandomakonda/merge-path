@@ -1,0 +1,76 @@
+{
+  "schema_version": 1,
+  "captured_at": "2026-07-19T21:58:04Z",
+  "capture_mode": "read_only",
+  "local": {
+    "implementation_branch": "codex/m0-truthful-baseline",
+    "base_commit": "b88a4b632a669c77277d8650061c74fc6bf7a5a8",
+    "github_writes_enabled_default": false,
+    "auto_engage_after_onboarding_default": false,
+    "discussion_engager_enabled_default": false,
+    "runtime": {
+      "api": "FastAPI with synchronous SQLAlchemy",
+      "queue": "ARQ and Redis",
+      "database": "SQLite WAL and Alembic",
+      "frontend": "Next.js, React, TypeScript, Tailwind, Recharts",
+      "code_agent": "Codex CLI through CodexRunner"
+    }
+  },
+  "deployed": {
+    "aws_profile": "codex-cli",
+    "configured_profile_region": "ap-south-1",
+    "deployment_region": "us-east-1",
+    "stack": "mergepath-private-dashboard",
+    "stack_status": "UPDATE_COMPLETE",
+    "distribution_id": "E16NSOWTNUWWH7",
+    "distribution_status": "Deployed",
+    "dashboard_url": "https://d2i37wkyvc676i.cloudfront.net",
+    "access_mode": "public",
+    "dashboard_http_status": 200,
+    "health_http_status": 200,
+    "operations_health_http_status": 200,
+    "instance_id": "i-046dbc872519fad8b",
+    "repository_path": "/opt/mergepath",
+    "branch": "codex/comment-mode-hardening",
+    "commit": "337476e2e5ea930509fa1d399d5e27f31454392c",
+    "worktree_notes": [
+      "modified generated web/tsconfig.tsbuildinfo",
+      "untracked backups directory"
+    ],
+    "services": {
+      "mergepath-api": "active",
+      "mergepath-web": "active",
+      "mergepath-worker": "active",
+      "nginx": "active",
+      "redis-server": "active"
+    },
+    "active_runtime_policy": {
+      "operating_mode": "commenting",
+      "auto_engage_after_onboarding": true,
+      "max_concurrent_runs": 3,
+      "max_outstanding_comments_per_repo": 5,
+      "max_outstanding_comments_global": 500,
+      "comment_global_min_interval_minutes": 5,
+      "outstanding_comment_window_hours": 6
+    },
+    "outcome_baseline": {
+      "repositories_total": 149,
+      "repositories_unpaused": 138,
+      "repositories_paused": 11,
+      "first_contacts": 700,
+      "conversations_started": 161,
+      "human_engaged_comments": 157,
+      "maintainer_engaged_comments": 83,
+      "maintainer_positive": 80,
+      "declined": 19,
+      "unanswered": 539,
+      "comments_last_24h": 10,
+      "pull_requests_total": 0,
+      "pull_requests_merged": 0,
+      "usable_candidates": 0,
+      "operations_status": "degraded"
+    }
+  },
+  "secrets_included": false,
+  "live_state_mutated": false
+}

@@ -139,6 +139,7 @@ export type DiscoveryRefreshResult = {
 
 export type SettingsOut = {
   github_pat_set: boolean;
+  github_writes_enabled: boolean;
   github_username?: string | null;
   git_commit_email?: string | null;
   git_commit_name?: string | null;

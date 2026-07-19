@@ -742,6 +742,7 @@ Metrics supported: `prs_opened`, `prs_merged`, `prs_closed`, `issues_detected`, 
 ```json
 {
   "github_pat_set": true,
+  "github_writes_enabled": false,
   "github_username": "myname",
   "git_commit_email": "you@x.com",
   "git_commit_name": "You",
@@ -752,7 +753,7 @@ Metrics supported: `prs_opened`, `prs_merged`, `prs_closed`, `issues_detected`, 
   "codex_binary": "codex",
   "codex_healthy": true,
   "operating_mode": "commenting",
-  "auto_engage_after_onboarding": true,
+  "auto_engage_after_onboarding": false,
   "max_outstanding_comments_per_repo": 2,
   "max_outstanding_comments_global": 100,
   "comment_global_min_interval_minutes": 5,
@@ -796,7 +797,6 @@ Returns the same shape as `GET /runs` but typically used for the global activity
 
 | Code | When |
 |---|---|
-| `unauthorized` | missing/invalid JWT |
 | `pat_missing` | endpoint needs PAT, not set |
 | `pat_invalid` | GitHub rejected our PAT |
 | `repo_not_found` | URL doesn't resolve on GitHub |
@@ -808,3 +808,4 @@ Returns the same shape as `GET /runs` but typically used for the global activity
 | `rate_limit` | upstream GitHub rate limit hit |
 | `validation_failed` | request body bad (Pydantic) |
 | `internal_error` | unhandled |
+| `github_writes_disabled` | process-level external-write switch blocked a mutation |

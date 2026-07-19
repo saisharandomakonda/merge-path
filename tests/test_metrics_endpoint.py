@@ -8,8 +8,8 @@ from app.db.models import (
     Issue,
     PipelineRun,
     PullRequest,
-    RepoStrategy,
     Repository,
+    RepoStrategy,
     User,
 )
 from app.db.session import session_scope

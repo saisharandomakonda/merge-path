@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from unittest.mock import patch
 
-
 _UPSTREAM = {
     "name": "react", "full_name": "facebook/react", "default_branch": "main",
     "language": "javascript", "stargazers_count": 200000, "archived": False,

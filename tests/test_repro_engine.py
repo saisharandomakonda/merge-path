@@ -15,7 +15,6 @@ from unittest.mock import patch
 
 from app.db.models import Issue, Repository, User
 from app.db.session import session_scope
-from app.services import repro_engine
 from app.services.repro_engine import _coerce_confidence, _regex_fallback
 from app.services.repro_engine import run as repro_run
 

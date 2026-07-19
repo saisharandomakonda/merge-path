@@ -37,7 +37,7 @@ Every box in `acceptance_criteria.md` sections A through V is checked.
 - [ ] Section I — Codex Integration
 - [ ] Section J — Validation
 - [ ] Section K — Guardrails
-- [ ] Section L — Issue Comment
+- [ ] Section L — Question and Review-Reply Actions
 - [ ] Section M — PR Creation
 - [ ] Section N — Fork Operations
 - [ ] Section O — Buffer + Traction
@@ -50,7 +50,7 @@ Every box in `acceptance_criteria.md` sections A through V is checked.
 
 ## Observability
 
-- [ ] Every Celery task logs start, end, duration, errors
+- [ ] Every ARQ job logs start, end, duration, errors
 - [ ] Every API endpoint logs request method, path, user_id, status, duration
 - [ ] Errors include enough context for debugging (no bare `except Exception: pass`)
 
@@ -81,7 +81,8 @@ Every box in `acceptance_criteria.md` sections A through V is checked.
 ## Final
 
 - [ ] User can clone the repo, follow README, and have a working agent within 30 minutes
-- [ ] User can add a real GitHub repo and watch a no-brainer PR be opened end-to-end without intervention
+- [ ] User can add a repository and watch evidence, patch, validation, independent review, and proposal generation complete locally
+- [ ] A dedicated sandbox can execute one approved proposal through the idempotent gateway and reconcile the resulting PR
 - [ ] User can pause, resume, stop, retry through the UI
 
 ## Artifacts to attach

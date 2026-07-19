@@ -6,7 +6,6 @@ from app.config import settings
 from app.db.models import Patch, RepositoryPRPatterns
 from app.db.session import session_scope
 
-
 _BLOCKED_FILES = {
     "package-lock.json",
     "yarn.lock",

@@ -303,14 +303,24 @@ Milestone 0 keeps the implementation that actually exists:
 | Database | SQLite WAL + Alembic on a single application node |
 | Frontend | Next.js + React + TypeScript + Tailwind + Recharts |
 | GitHub | `httpx` REST wrapper in `services/github_client.py` |
-| Code agent | Codex CLI through the single `CodeAgentRunner` boundary |
+| Code agent | Codex CLI through the single `CodexRunner` boundary |
 
 This architecture does not introduce Celery, PyGithub, or a second code-agent
 path. PostgreSQL becomes a separate migration decision only when one of these
 triggers is real: multiple application writers, sustained SQLite lock
 contention, high-availability requirements, a multi-user product, or an event
 corpus too large for bounded single-node evaluation. Ports and repositories in
-this design keep that migration possible without changing product policy.
+this design keeps that migration possible without changing product policy.
+
+### Model routing
+
+All model execution continues through `CodexRunner`; model selection does not
+create a second agent path. The runtime may route small, well-bounded generation
+tasks to `gpt-5.3-codex-spark` after the installed Codex CLI confirms access.
+Complex diagnosis, architecture, or recovery uses an operator-configured
+stronger model. Model output never replaces evidence, deterministic review, or
+validation, and an unavailable preferred model fails over to a configured
+known-good model rather than silently skipping those gates.
 
 ## 13. Observability and dashboard contract
 

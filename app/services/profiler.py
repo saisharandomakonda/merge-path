@@ -13,13 +13,11 @@ from __future__ import annotations
 
 import json
 import re
-from typing import Any
 
 from app.db.models import Repository, RepositoryProfile, User
 from app.db.session import session_scope
 from app.log_bus import emit_log
 from app.services.github_client import GitHubClient
-
 
 _STACK_FILES = {
     "javascript": ["package.json"],

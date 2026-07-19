@@ -52,6 +52,21 @@ export default function SettingsPage() {
       <OperatingModeCard current={s.operating_mode} />
 
       <div className="card">
+        <h3 className="font-serif text-lg mb-1">External write safety</h3>
+        <p className="text-sm mb-2">
+          GitHub mutations: {" "}
+          <span className={`badge ${s.github_writes_enabled ? "red" : "green"}`}>
+            {s.github_writes_enabled ? "enabled" : "blocked"}
+          </span>
+        </p>
+        <p className="text-xs text-gray-600">
+          This environment-only kill switch cannot be changed from the dashboard.
+          Local evidence, patching, tests, replay, and shadow decisions continue while
+          comments, forks, PRs, and branch pushes remain blocked.
+        </p>
+      </div>
+
+      <div className="card">
         <h3 className="font-serif text-lg mb-3">GitHub PAT</h3>
         <p className="text-sm mb-2">
           PAT is set: <span className="badge gray">{s.github_pat_set ? "yes" : "no"}</span>{" "}
@@ -79,7 +94,11 @@ export default function SettingsPage() {
       </div>
 
       <div className="card">
-        <h3 className="font-serif text-lg mb-3">Comment cadence</h3>
+        <h3 className="font-serif text-lg mb-1">Legacy comment pipeline</h3>
+        <p className="text-xs text-gray-600 mb-3">
+          Retained for historical replay during migration. It cannot publish while
+          external writes are blocked.
+        </p>
         <label className="text-sm flex items-center gap-2 mb-3">
           <input
             type="checkbox"
@@ -328,9 +347,9 @@ function OperatingModeCard({ current }: { current?: string }) {
     <div className="card">
       <h3 className="font-serif text-lg mb-1">Operating mode</h3>
       <p className="text-xs text-gray-600 mb-4">
-        <strong>Commenting</strong> = the bot only comments on issues (safe, no PRs).{" "}
-        <strong>Dev</strong> = full pipeline; engaged issues turn into PRs on your fork.
-        See <span className="font-mono">build_docs/policies/engagement_voice.md</span>.
+        Legacy pipeline selector used during migration. <strong>Commenting</strong> schedules
+        the historical engagement path; <strong>Dev</strong> allows local fix stages. Neither
+        mode bypasses the environment-only external-write switch.
       </p>
       <div className="flex gap-2">
         <button

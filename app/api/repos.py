@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
@@ -239,7 +239,7 @@ def _dump(obj, fields: list[str]) -> dict | None:
     out = {}
     for f in fields:
         v = getattr(obj, f, None)
-        if hasattr(v, "isoformat"):
+        if isinstance(v, (date, datetime)):
             v = v.isoformat()
         elif v is not None and not isinstance(v, (str, int, float, bool, list, dict)):
             v = float(v)  # Numeric types

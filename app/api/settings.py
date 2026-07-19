@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Annotated
+
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
@@ -17,13 +19,16 @@ from app.services.runtime_settings import get_runtime_setting, set_runtime_setti
 from app.utils.crypto import encrypt
 
 router = APIRouter()
+DbSession = Annotated[Session, Depends(get_db)]
+CurrentUser = Annotated[User, Depends(current_user)]
 
 
 @router.get("/settings")
-def get_settings(db: Session = Depends(get_db), user: User = Depends(current_user)) -> dict:
+def get_settings(db: DbSession, user: CurrentUser) -> dict:
     codex_healthy = CodexRunner().health_check()
     return SettingsOut(
         github_pat_set=user.github_pat_encrypted is not None,
+        github_writes_enabled=app_settings.github_writes_enabled,
         github_username=user.github_username,
         git_commit_email=user.git_commit_email,
         git_commit_name=user.git_commit_name,
@@ -55,8 +60,8 @@ def get_settings(db: Session = Depends(get_db), user: User = Depends(current_use
 @router.put("/settings")
 def update_settings(
     body: SettingsUpdate,
-    db: Session = Depends(get_db),
-    user: User = Depends(current_user),
+    db: DbSession,
+    user: CurrentUser,
 ) -> dict:
     if body.git_commit_email is not None:
         user.git_commit_email = body.git_commit_email
@@ -91,7 +96,7 @@ def update_settings(
 
 
 @router.put("/settings/pat")
-def set_pat(body: PATSet, db: Session = Depends(get_db), user: User = Depends(current_user)) -> dict:
+def set_pat(body: PATSet, db: DbSession, user: CurrentUser) -> dict:
     pat = body.github_pat.strip()
     if not pat:
         raise HTTPException(status_code=400, detail={"error": "pat_invalid", "message": "empty PAT"})

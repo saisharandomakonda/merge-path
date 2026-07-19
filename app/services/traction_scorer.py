@@ -12,7 +12,7 @@ Spec point system (per PRD):
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 
 from app.db.models import PRTraction, PullRequest, Repository, User
 from app.db.session import session_scope

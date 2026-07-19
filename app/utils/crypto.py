@@ -32,7 +32,7 @@ def _load_key() -> bytes:
         raw = base64.b64decode(_KEY_FALLBACK_PATH.read_text().strip())
         if len(raw) == 32:
             return raw
-    raw = AESGCM.generate_key(bit_length=256)
+    raw = os.urandom(32)
     _KEY_FALLBACK_PATH.write_text(base64.b64encode(raw).decode())
     return raw
 

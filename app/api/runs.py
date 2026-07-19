@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
-from typing import AsyncIterator
+from collections.abc import AsyncIterator
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy.orm import Session
@@ -97,14 +97,14 @@ def run_logs(
     return {
         "items": [
             LogRow(
-                id=l.id,
-                ts=l.ts,
-                level=l.level,
-                stage=l.stage,
-                message=l.message,
-                meta=l.meta or {},
+                id=log.id,
+                ts=log.ts,
+                level=log.level,
+                stage=log.stage,
+                message=log.message,
+                meta=log.meta or {},
             ).model_dump()
-            for l in rows
+            for log in rows
         ],
         "total": total,
         "page": page,

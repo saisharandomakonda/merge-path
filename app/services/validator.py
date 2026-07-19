@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from pathlib import Path
-
 from app.config import settings
 from app.db.models import Patch, RepositoryProfile, ValidationResult
 from app.db.session import session_scope
@@ -35,7 +33,7 @@ def run(repo_id: int, issue_id: int, run_id: int) -> None:
         if not cwd.exists():
             cwd.mkdir(parents=True, exist_ok=True)
 
-        stack = detect_stack(cwd) if cwd.exists() else (prof.primary_language if prof else "other")
+        stack = detect_stack(cwd)
         timeout = DEFAULT_TIMEOUTS.get(stack, 600)
         # Prefer profile-derived commands; fall back to defaults.
         test_cmds = (prof.test_commands if prof and prof.test_commands else commands_for(stack, "test"))

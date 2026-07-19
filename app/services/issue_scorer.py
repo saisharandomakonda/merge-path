@@ -7,7 +7,6 @@ persists. Hard filters set `eligibility_verdict = 'filtered'` with a
 
 from __future__ import annotations
 
-import re
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
@@ -15,7 +14,6 @@ from app.db.models import Issue, Repository, User
 from app.db.session import session_scope
 from app.log_bus import emit_log
 from app.services.github_client import GitHubClient
-
 
 _BANNED_LABELS = {"wontfix", "duplicate", "invalid", "discussion", "question", "needs-info"}
 _UI_HINTS = ["css", "ui", "layout", "mobile", "browser", "design", "tailwind", "style"]
@@ -39,8 +37,11 @@ def _score_issue(item: dict[str, Any], merged_recently: bool) -> tuple[int, dict
     """Return (score, breakdown, filter_reason_or_None)."""
     title = item.get("title") or ""
     body = item.get("body") or ""
-    labels = [l.get("name", "") if isinstance(l, dict) else str(l) for l in (item.get("labels") or [])]
-    label_set = {l.lower() for l in labels}
+    labels = [
+        label.get("name", "") if isinstance(label, dict) else str(label)
+        for label in (item.get("labels") or [])
+    ]
+    label_set = {label.lower() for label in labels}
 
     # Hard filters
     if label_set & _BANNED_LABELS:
@@ -148,7 +149,10 @@ def detect(repo_id: int, run_id: int) -> None:
             verdict = "filtered" if filt else "eligible"
             if not filt and score < 40:
                 verdict = "low_score"
-            labels = [l.get("name", "") if isinstance(l, dict) else str(l) for l in (item.get("labels") or [])]
+            labels = [
+                label.get("name", "") if isinstance(label, dict) else str(label)
+                for label in (item.get("labels") or [])
+            ]
 
             if existing is None:
                 db.add(

@@ -8,6 +8,7 @@ what we actually use (``publish``, ``set``, ``get``, ``delete``, ``lock``).
 from __future__ import annotations
 
 import contextlib
+import importlib
 import threading
 import time
 from typing import Any
@@ -15,7 +16,7 @@ from typing import Any
 from app.config import settings
 
 try:
-    import redis as _redis_pkg
+    _redis_pkg: Any = importlib.import_module("redis")
 except Exception:  # pragma: no cover
     _redis_pkg = None
 

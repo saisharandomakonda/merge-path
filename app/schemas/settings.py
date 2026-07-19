@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field
 
 class SettingsOut(BaseModel):
     github_pat_set: bool
+    github_writes_enabled: bool
     github_username: str | None = None
     git_commit_email: str | None = None
     git_commit_name: str | None = None

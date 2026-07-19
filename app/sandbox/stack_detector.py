@@ -25,4 +25,4 @@ def detect(root: Path) -> str:
         return "other"
     if "javascript" in counts and (root / "tsconfig.json").exists():
         return "typescript"
-    return max(counts, key=counts.get)
+    return max(counts, key=lambda stack: counts[stack])

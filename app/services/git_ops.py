@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import shutil
 import subprocess
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 from app.config import settings
@@ -22,6 +22,7 @@ from app.db.models import (
 )
 from app.db.session import session_scope
 from app.log_bus import emit_log
+from app.services.write_controls import github_writes_enabled
 from app.utils.crypto import decrypt
 from app.utils.redis_client import repo_lock
 from app.utils.slug import slugify
@@ -80,33 +81,38 @@ def _branch_for_issue(issue: Issue) -> str:
 
 
 def _branch_for_no_brainer(nb: NoBrainerOpportunity) -> str:
-    ts = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M")
+    ts = datetime.now(UTC).strftime("%Y%m%d-%H%M")
     type_slug = (nb.type or "docs").replace("_", "-")
     return f"mergepath/no-brainer-{type_slug}-{ts}"
 
 
-def _commit_and_push(target: Path, branch: str, message: str, push: bool, run_id: int) -> str | None:
-    """Returns the commit SHA (or None on failure)."""
+def _commit_and_push(
+    target: Path, branch: str, message: str, push: bool, run_id: int
+) -> tuple[str | None, bool]:
+    """Return the local commit SHA and whether the remote push succeeded."""
     _git(target, "checkout", "-B", branch)
     _git(target, "add", "-A")
     rc, _, _ = _git(target, "diff", "--cached", "--quiet")
     if rc == 0:
         # no changes staged; nothing to commit
         emit_log(run_id, "warn", "no changes to commit", stage="push_branch")
-        return None
+        return None, False
     rc, _, err = _git(target, "-c", "user.email=mergepath@local",
                       "-c", "user.name=Mergepath",
                       "commit", "-m", message)
     if rc != 0:
         emit_log(run_id, "warn", f"commit failed: {err[:200]}", stage="push_branch")
-        return None
+        return None, False
     rc, sha, _ = _git(target, "rev-parse", "HEAD")
     sha = sha.strip()
+    pushed = False
     if push and shutil.which("git"):
         rc, _, err = _git(target, "push", "-u", "origin", branch, "--force-with-lease")
         if rc != 0:
             emit_log(run_id, "warn", f"push failed (continuing locally): {err[:200]}", stage="push_branch")
-    return sha or None
+        else:
+            pushed = True
+    return sha or None, pushed
 
 
 def push_for_issue(repo_id: int, issue_id: int, run_id: int) -> None:
@@ -131,7 +137,13 @@ def push_for_issue(repo_id: int, issue_id: int, run_id: int) -> None:
             target = ensure_clone(repo, pat=pat)
             branch = _branch_for_issue(issue)
             commit_msg = f"fix: address #{issue.github_number} - {issue.title}\n\nCloses #{issue.github_number}"
-            sha = _commit_and_push(target, branch, commit_msg, push=bool(pat), run_id=run_id)
+            sha, pushed = _commit_and_push(
+                target,
+                branch,
+                commit_msg,
+                push=bool(pat) and github_writes_enabled(),
+                run_id=run_id,
+            )
 
         # Persist PR row scaffold (PR not yet opened — pr_writer handles that)
         patch = (
@@ -164,7 +176,8 @@ def push_for_issue(repo_id: int, issue_id: int, run_id: int) -> None:
             pr.fork_branch_name = branch
             pr.fork_branch_sha = sha or pr.fork_branch_sha
         db.commit()
-        emit_log(run_id, "info", f"pushed branch {branch}", stage="push_branch")
+        outcome = "pushed" if pushed else "prepared locally"
+        emit_log(run_id, "info", f"{outcome}: branch {branch}", stage="push_branch")
     finally:
         db.close()
 
@@ -190,7 +203,13 @@ def push_for_no_brainer(repo_id: int, nb_id: int, run_id: int) -> None:
             target = ensure_clone(repo, pat=pat)
             branch = _branch_for_no_brainer(nb)
             commit_msg = f"docs({nb.type}): {nb.summary}\n"
-            sha = _commit_and_push(target, branch, commit_msg, push=bool(pat), run_id=run_id)
+            sha, pushed = _commit_and_push(
+                target,
+                branch,
+                commit_msg,
+                push=bool(pat) and github_writes_enabled(),
+                run_id=run_id,
+            )
 
         patch = db.query(Patch).filter(Patch.no_brainer_id == nb.id).order_by(Patch.id.desc()).first()
         pr = (
@@ -214,6 +233,7 @@ def push_for_no_brainer(repo_id: int, nb_id: int, run_id: int) -> None:
             pr.fork_branch_name = branch
             pr.fork_branch_sha = sha or pr.fork_branch_sha
         db.commit()
-        emit_log(run_id, "info", f"pushed branch {branch}", stage="push_branch")
+        outcome = "pushed" if pushed else "prepared locally"
+        emit_log(run_id, "info", f"{outcome}: branch {branch}", stage="push_branch")
     finally:
         db.close()

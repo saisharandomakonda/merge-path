@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
 from app.api.auth import current_user
-from app.db.models import RepoStrategy, Repository, User
+from app.db.models import Repository, RepoStrategy, User
 from app.db.session import get_db
 
 router = APIRouter()

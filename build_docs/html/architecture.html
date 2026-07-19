@@ -439,7 +439,8 @@ summary { min-height: 48px; padding: 13px 16px; cursor: pointer; color: #dbeafe;
     <tr><td>Queue</td><td>ARQ + Redis</td><td>Bounded development fallback only</td></tr>
     <tr><td>Database</td><td>SQLite WAL + Alembic</td><td>Single application writer/node</td></tr>
     <tr><td>GitHub</td><td><code>httpx</code> REST wrapper</td><td>Writes only through the gateway</td></tr>
-    <tr><td>Code agent</td><td>Codex CLI subprocess</td><td>Single <code>CodeAgentRunner</code> interface</td></tr>
+    <tr><td>Code agent</td><td>Codex CLI subprocess</td><td>Single <code>CodexRunner</code> boundary</td></tr>
+    <tr><td>Model routing</td><td>Spark for bounded routine work; stronger configured model for complexity</td><td>Evidence and validation never depend on model choice</td></tr>
     <tr><td>Frontend</td><td>Next.js + React + TypeScript</td><td>Read surface separated from authenticated control surface</td></tr>
   </tbody></table></div>
 </section>

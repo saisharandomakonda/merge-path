@@ -51,10 +51,13 @@ addopts = "-q"
 [tool.ruff]
 line-length = 110
 target-version = "py311"
+extend-exclude = ["alembic/versions", "audit_artifacts"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP"]
-ignore = ["E501"]
+# FastAPI intentionally evaluates Depends/Query in signatures. UP017/UP038 are
+# optional syntax preferences, not correctness gates for the Python 3.11 runtime.
+ignore = ["E501", "B008", "UP017", "UP038"]
 
 [tool.mypy]
 python_version = "3.11"

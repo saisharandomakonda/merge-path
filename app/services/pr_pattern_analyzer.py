@@ -5,7 +5,6 @@ from __future__ import annotations
 import re
 import statistics
 from datetime import datetime
-from typing import Any
 
 from app.db.models import (
     Repository,
@@ -86,6 +85,8 @@ def analyze(repo_id: int, run_id: int) -> None:
 
         for p in prs[:20]:
             number = p.get("number")
+            if not isinstance(number, int):
+                continue
             sample_numbers.append(number)
             try:
                 files_resp = gh._request("GET", f"/repos/{full}/pulls/{number}/files",

@@ -68,7 +68,7 @@ tests/           # pytest
 - **Backend DB/service flow is synchronous.** Keep long-running work in ARQ;
   only the SSE route and ARQ entrypoints are async.
 - **GitHub calls** go through `services/github_client.py` only.
-- **Secrets** (PATs, JWT secret) never logged, never committed. Use `app/utils/crypto.py` for at-rest encryption.
+- **Secrets** (PATs, API keys, encryption keys) never logged, never committed. Use `app/utils/crypto.py` for at-rest encryption.
 - **Migrations** ship with every schema change. Never edit a committed migration.
 - **Type hints required** on all public functions in `services/`.
 - **Tests required** for new service modules, bug fixes, new endpoints.
@@ -99,5 +99,5 @@ Catalogued in `build_docs/policies/failure_modes.md`. Use those documented actio
 - Commit `.env` or any PAT
 - Post real GitHub comments/PRs from local dev (use a sandbox repo)
 - Change buffer/traction math without updating the spec
-- Add a parallel code-agent path; extend `CodeAgentRunner` interface instead
+- Add a parallel code-agent path; extend the existing `CodexRunner` boundary instead
 - Break the classic theme on frontend (PRD §9 tokens)

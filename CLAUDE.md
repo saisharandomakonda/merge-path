@@ -126,5 +126,5 @@ A change isn't done until:
 - Don't commit `.env` or any PAT
 - Don't post real GitHub comments/PRs from local dev unless explicitly testing E2E (use a sandbox repo)
 - Don't change buffer/traction math without updating spec
-- Don't add a code agent alternative (Aider etc.) without going through the `CodeAgentRunner` interface
+- Don't add a parallel code-agent path; extend the existing `CodexRunner` boundary
 - Don't break the classic theme on frontend (see PRD §9)

@@ -30,7 +30,6 @@ from app.db.session import session_scope
 from app.log_bus import emit_log
 from app.services import openai_client
 
-
 # Regex fallback used when no LLM is available (CI / tests / offline).
 # More permissive than the old 5-check: we just look for ANY evidence that
 # the issue body has enough material to engage with.

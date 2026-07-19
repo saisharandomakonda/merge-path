@@ -8,6 +8,7 @@ def test_get_settings_default(client, monkeypatch):
     r = client.get("/api/v1/settings")
     j = r.json()
     assert j["github_pat_set"] is False
+    assert j["github_writes_enabled"] is False
     assert j["pause_all"] is False
     assert j["codex_healthy"] is True
     assert j["auto_engage_after_onboarding"] is True

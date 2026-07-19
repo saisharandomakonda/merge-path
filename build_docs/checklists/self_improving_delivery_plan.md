@@ -1,6 +1,9 @@
 # Self-Improving Architecture Delivery Plan
 
-**Branch:** `codex/self-improving-contribution-architecture`
+**Reference branch:** `codex/self-improving-contribution-architecture`
+
+**Implementation branches:** one `codex/mN-*` branch and implementation PR per
+milestone, based on the accepted reference plus every completed predecessor.
 
 **Rule:** each milestone is a separate implementation PR. Public first-contact
 posting remains paused until Milestone 6 passes.
@@ -125,12 +128,17 @@ Exit tests:
 Deliver:
 
 - shadow decisions on live candidates without public writes;
+- configurable model routing through the existing `CodexRunner` boundary:
+  routine generation may use `gpt-5.3-codex-spark` after an availability check,
+  while complex work uses an operator-configured stronger model;
+- deterministic validation remains mandatory regardless of model choice;
 - human promotion approval;
 - canary budgets by repo and action type;
 - automatic rollback to the last known-good immutable policy.
 
 Initial canary:
 
+- first complete a 48–72 hour local shadow soak with GitHub writes disabled;
 - sandbox repository first;
 - then at most five approved upstream repositories;
 - maximum one public action per repository;
@@ -157,6 +165,8 @@ Exit tests:
 Deliver only after a successful canary:
 
 - increase autonomous budget one dimension at a time;
+- keep local read-only discovery, replay, and shadow operation free of any
+  artificial daily action quota; machine concurrency remains bounded;
 - keep policy promotion human-approved in v1;
 - keep question comments manual until enough labeled examples exist;
 - review outcome and safety metrics after every budget change.

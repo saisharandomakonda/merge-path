@@ -8,7 +8,7 @@ for a confidence score per candidate.
 from __future__ import annotations
 
 import re
-from typing import Any
+from collections.abc import Callable
 
 from app.db.models import (
     NoBrainerOpportunity,
@@ -117,7 +117,11 @@ def _detect_broken_readme_command(readme: str | None, profile: RepositoryProfile
     return None
 
 
-_HEURISTICS: list[tuple[str, callable]] = [
+Heuristic = Callable[
+    [str | None, RepositoryProfile | None], dict[str, str] | None
+]
+
+_HEURISTICS: list[tuple[str, Heuristic]] = [
     ("missing_env_docs", lambda readme, prof: _detect_missing_env_docs(readme)),
     ("broken_link", lambda readme, prof: _detect_broken_link(readme)),
     ("missing_test_command", lambda readme, prof: _detect_missing_test_command(prof, readme)),

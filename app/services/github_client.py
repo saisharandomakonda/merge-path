@@ -21,6 +21,7 @@ import httpx
 
 from app.config import settings
 from app.db.models import User
+from app.services.write_controls import GitHubWritesDisabledError, require_github_write
 from app.utils.crypto import decrypt
 from app.utils.logging import get_logger
 
@@ -69,7 +70,7 @@ class GitHubClient:
     # -- factories --------------------------------------------------------
 
     @classmethod
-    def for_user(cls, user: User | None) -> "GitHubClient":
+    def for_user(cls, user: User | None) -> GitHubClient:
         pat: str | None = None
         if user and user.github_pat_encrypted:
             try:
@@ -98,6 +99,17 @@ class GitHubClient:
         return httpx.Client(base_url=_BASE, timeout=self.timeout)
 
     def _request(self, method: str, path: str, *, params: dict | None = None, json: Any = None) -> _Resp:
+        normalized_method = method.upper()
+        if normalized_method not in {"GET", "HEAD", "OPTIONS"}:
+            try:
+                require_github_write(f"{normalized_method} {path}")
+            except GitHubWritesDisabledError as exc:
+                raise GitHubError(
+                    "github_writes_disabled",
+                    "External GitHub writes are disabled for this process",
+                    status=409,
+                    details={"action": exc.action},
+                ) from None
         client = self._client_or_new()
         owns = self._client is None
         backoffs = [2, 8, 30]

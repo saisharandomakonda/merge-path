@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 import httpx
-import pytest
 
-from app.services.github_client import GitHubClient, GitHubError
+from app.config import settings
+from app.services.github_client import GitHubClient
 
 
 def _make(handler, **kw) -> GitHubClient:
@@ -49,14 +49,16 @@ def test_list_workflow_runs_handles_404():
     assert out == []
 
 
-def test_create_issue_comment_returns_body():
+def test_create_issue_comment_returns_body(monkeypatch):
+    monkeypatch.setattr(settings, "github_writes_enabled", True)
     def h(req):
         return httpx.Response(201, json={"id": 7, "html_url": "https://x"})
     body = _make(h).create_issue_comment("a/b", 1, "hi")
     assert body["id"] == 7
 
 
-def test_create_pull_returns_body():
+def test_create_pull_returns_body(monkeypatch):
+    monkeypatch.setattr(settings, "github_writes_enabled", True)
     def h(req):
         return httpx.Response(201, json={"number": 100, "html_url": "https://x"})
     body = _make(h).create_pull(

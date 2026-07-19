@@ -2,14 +2,15 @@
 
 Concrete pass/fail criteria per feature. Each item must be demonstrable. Used as the QA gate during handoff.
 
-## A. Auth & Settings
+## A. Local identity & Settings
 
-- [ ] User can log in via `POST /auth/login` and receive a valid JWT
-- [ ] All other endpoints reject requests without `Authorization: Bearer <jwt>` (401)
+- [ ] `GET /auth/me` returns the seeded single local operator; `POST /auth/login` remains a documented no-op
+- [ ] The local API binds only to the trusted local/private deployment boundary; authentication is an infrastructure concern for any remote control surface
 - [ ] User can set GitHub PAT via `PUT /settings/pat`; PAT is encrypted at rest in `users.github_pat_encrypted`
 - [ ] After PAT is set, `GET /auth/me` returns `has_pat: true` and the resolved `github_username`
 - [ ] If PAT is invalid, save returns `400 pat_invalid`
 - [ ] `GET /settings` returns codex healthy status reflecting actual binary presence
+- [ ] `GET /settings` reports the environment-only GitHub write switch without exposing a mutable API control
 
 ## B. Add Repo
 
@@ -47,7 +48,7 @@ Concrete pass/fail criteria per feature. Each item must be demonstrable. Used as
 - [ ] Each item has `type`, `file`, `summary`, `proposed_change`, `confidence`
 - [ ] Detected types include: `missing_env_docs`, `broken_link`, `missing_test_command`, `missing_prerequisites`, `no_windows_notes`, `no_troubleshooting`, `broken_readme_command`
 - [ ] `POST /no-brainers/:id/approve` enqueues a `no_brainer_fix` pipeline run
-- [ ] On approval, agent creates branch, commits, pushes to fork, opens PR; resulting `pull_requests` row links to no-brainer
+- [ ] Approval creates a proposal and local branch/patch; any sandbox push or PR requires current evidence, review, policy, idempotency, and the Public Action Gateway
 
 ## G. Issue Detection + Scoring
 
@@ -91,13 +92,13 @@ Concrete pass/fail criteria per feature. Each item must be demonstrable. Used as
 - [ ] Patch touching `package-lock.json` or similar → reject
 - [ ] Patch with empty diff → reject
 
-## L. Issue Comment
+## L. Question and Review-Reply Actions
 
-- [ ] Comment generation only invoked when reproducibility ≥ 0.7
-- [ ] Generated comment posted to upstream issue via API
-- [ ] `issue_comments` row has `posted_url` and `github_comment_id`
-- [ ] Comment passes validation (no "Can I work on this?", word count ≤ 100)
-- [ ] If issue already has a comment from us → not posted twice (idempotent)
+- [ ] First-contact comments are never mandatory; silence is the default
+- [ ] `ask_one_question` requires current evidence and exactly one unresolved decision that materially changes the solution
+- [ ] `reply_to_review` resolves to an existing PR/comment and the exact maintainer request
+- [ ] Every comment/reply proposal passes policy, evidence, duplication, reputation, and maintainer-style review
+- [ ] Gateway execution persists the GitHub resource identity and cannot post twice for the same idempotency key
 
 ## M. PR Creation
 
@@ -107,6 +108,7 @@ Concrete pass/fail criteria per feature. Each item must be demonstrable. Used as
 - [ ] PR title matches repo title pattern
 - [ ] `pull_requests` row created with `upstream_pr_number`, `upstream_url`, `opened_at`, `buffer_until`, `grace_until`
 - [ ] If PR for same branch already open → updated instead of duplicated
+- [ ] PR execution resolves to immutable evidence, complete hard-gate reviews, an allowed policy, and one public-action receipt
 
 ## N. Fork Operations
 
@@ -120,7 +122,7 @@ Concrete pass/fail criteria per feature. Each item must be demonstrable. Used as
 
 - [ ] After PR open, `buffer_until = now + median_review_hours * 2`, min 7d, max 21d
 - [ ] After buffer with zero response, `grace_until` extends 5 more days
-- [ ] Traction polling runs every 30 minutes (Celery beat) and updates `pr_traction`
+- [ ] Traction polling runs every 30 minutes through the ARQ cron worker and updates `pr_traction`
 - [ ] Traction score correctly applies points per spec
 - [ ] PR closed without merge → `−5`; merged → `+10`; etc.
 
@@ -177,15 +179,19 @@ Concrete pass/fail criteria per feature. Each item must be demonstrable. Used as
 
 ## U. Multi-language E2E
 
-Run full pipeline against 5 real repos, one per stack:
+Run onboarding, evidence, patch, validation, review, and proposal generation
+against five read-only public fixtures, one per stack. Run external-action E2E
+only in a dedicated sandbox repository.
 
-- [ ] Python repo: onboarding → no-brainer PR opens
-- [ ] JS/TS repo: onboarding → no-brainer PR opens
-- [ ] Go repo: onboarding → no-brainer PR opens
-- [ ] Rust repo: onboarding → no-brainer PR opens
-- [ ] Java repo (Maven): onboarding → no-brainer PR opens
+- [ ] Python fixture: candidate → evidence → patch → validation → proposal
+- [ ] JS/TS fixture: candidate → evidence → patch → validation → proposal
+- [ ] Go fixture: candidate → evidence → patch → validation → proposal
+- [ ] Rust fixture: candidate → evidence → patch → validation → proposal
+- [ ] Java/Maven fixture: candidate → evidence → patch → validation → proposal
+- [ ] Dedicated sandbox repository: idempotent gateway execution and reconciliation
 
-For each, document in `E2E_RESULTS.md` the repo URL, run ID, and PR URL.
+For each, document the repository, run ID, evidence hash, proposal ID, and
+validation result in `E2E_RESULTS.md`; include a PR URL only for the sandbox.
 
 ## V. Done flag
 

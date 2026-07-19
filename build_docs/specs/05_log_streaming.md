@@ -5,13 +5,13 @@
 Simplest approach that doesn't suck:
 - **Server-Sent Events (SSE)** for the run detail page (live tailing)
 - **Plain REST polling** (every 5–10s) for list views like `/runs`, `/prs`, `/dashboard`
-- Logs are persisted to Postgres (so reload doesn't lose history)
+- Logs are persisted to SQLite (so reload doesn't lose history)
 
 No WebSockets. No GraphQL subscriptions. Just SSE which is HTTP and trivial in FastAPI.
 
 ## How it works
 
-### Producer side (Celery worker)
+### Producer side (ARQ worker)
 
 Worker emits log events to two places simultaneously:
 
@@ -32,7 +32,7 @@ def emit_log(run_id: int, level: str, message: str, stage: str = None):
     }
     # 1. publish to redis pubsub for live SSE subscribers
     r.publish(f"runs:{run_id}", json.dumps(event))
-    # 2. async insert into Postgres for history
+    # 2. bounded insert into SQLite for history
     db_insert_log_event(event)
 ```
 

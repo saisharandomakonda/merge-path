@@ -137,4 +137,4 @@ pr = github.get_repo(upstream_full_name).create_pull(
 
 Persist to `pull_requests` table with `upstream_pr_number`, `upstream_url`,
 `opened_at = now()`, compute `buffer_until` and `grace_until` from repo's
-median review time. Schedule traction check Celery beat job.
+median review time. Schedule the traction check through the ARQ cron worker.

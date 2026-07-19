@@ -1,3 +1,5 @@
+import hashlib
+import json
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -58,3 +60,67 @@ def test_delivery_plan_covers_all_release_stages() -> None:
 
     for gate in ("Historical replay", "Shadow", "canary", "rollback"):
         assert gate.lower() in text.lower()
+
+
+def test_canonical_operational_docs_do_not_reintroduce_retired_runtime() -> None:
+    operational_docs = (
+        "build_docs/api/API_CONTRACT.md",
+        "build_docs/checklists/acceptance_criteria.md",
+        "build_docs/checklists/done_checklist.md",
+        "build_docs/policies/failure_modes.md",
+    )
+    retired_claims = (
+        "Celery",
+        "Postgres",
+        "receive a valid JWT",
+        "Authorization: Bearer <jwt>",
+        "mandatory first-contact",
+    )
+
+    for relative_path in operational_docs:
+        text = _read(relative_path)
+        found = [claim for claim in retired_claims if claim in text]
+        assert not found, f"retired runtime claims in {relative_path}: {found}"
+
+
+def test_local_external_write_defaults_are_fail_closed() -> None:
+    config = _read("app/config.py")
+    env_example = _read(".env.example")
+
+    assert "github_writes_enabled: bool = False" in config
+    assert "auto_engage_after_onboarding: bool = False" in config
+    assert "discussion_engager_enabled: bool = False" in config
+    assert "GITHUB_WRITES_ENABLED=false" in env_example
+    assert "AUTO_ENGAGE_AFTER_ONBOARDING=false" in env_example
+    assert "DISCUSSION_ENGAGER_ENABLED=false" in env_example
+
+
+def test_m0_prompt_manifest_matches_frozen_sources() -> None:
+    manifest = json.loads(_read("build_docs/baselines/m0_prompt_manifest.json"))
+    assert manifest["algorithm"] == "sha256"
+    assert manifest["files"]
+
+    for entry in manifest["files"]:
+        content = (ROOT / entry["path"]).read_bytes()
+        assert hashlib.sha256(content).hexdigest() == entry["sha256"], entry["path"]
+
+
+def test_m0_runtime_snapshot_is_read_only_and_secret_free() -> None:
+    snapshot = json.loads(_read("build_docs/baselines/m0_runtime_snapshot.json"))
+
+    assert snapshot["capture_mode"] == "read_only"
+    assert snapshot["live_state_mutated"] is False
+    assert snapshot["secrets_included"] is False
+    assert snapshot["local"]["github_writes_enabled_default"] is False
+    assert snapshot["deployed"]["commit"]
+    assert snapshot["deployed"]["outcome_baseline"]["pull_requests_total"] == 0
+
+
+def test_remote_git_push_is_isolated_to_git_ops() -> None:
+    callers: list[str] = []
+    for path in (ROOT / "app").rglob("*.py"):
+        text = path.read_text(encoding="utf-8")
+        if '"push", "-u", "origin"' in text or "'push', '-u', 'origin'" in text:
+            callers.append(path.relative_to(ROOT).as_posix())
+
+    assert callers == ["app/services/git_ops.py"]
