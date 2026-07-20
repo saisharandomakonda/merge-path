@@ -9,6 +9,7 @@ import { api } from "@/lib/api";
 
 const NAV: { href: string; label: string }[] = [
   { href: "/results", label: "Results" },
+  { href: "/outcomes", label: "Outcomes" },
   { href: "/", label: "Operations" },
   { href: "/live", label: "Live" },
   { href: "/repos", label: "Repos" },
@@ -26,6 +27,7 @@ const NAV: { href: string; label: string }[] = [
 export function Sidebar() {
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [isHydrated, setIsHydrated] = useState(false);
   const settings = useQuery({
     queryKey: ["settings"],
     queryFn: () => api<{ operating_mode: string }>("/settings"),
@@ -35,6 +37,10 @@ export function Sidebar() {
   useEffect(() => {
     setMobileOpen(false);
   }, [pathname]);
+
+  useEffect(() => {
+    setIsHydrated(true);
+  }, []);
 
   useEffect(() => {
     if (!mobileOpen) return;
@@ -84,7 +90,7 @@ export function Sidebar() {
             <p className="font-mono text-xs uppercase text-forest">Private dashboard</p>
             <p className="mt-1 text-sm text-gray-600">Live Mergepath operations and outcomes.</p>
           </div>
-          <NavLinks pathname={pathname} mobile onNavigate={() => setMobileOpen(false)} />
+          <NavLinks pathname={isHydrated ? pathname : ""} mobile onNavigate={() => setMobileOpen(false)} />
         </aside>
       )}
 
@@ -99,7 +105,7 @@ export function Sidebar() {
         <div className="mb-6 mt-6">
         <ModeBadge mode={mode} />
         </div>
-        <NavLinks pathname={pathname} />
+        <NavLinks pathname={isHydrated ? pathname : ""} />
       </aside>
     </>
   );

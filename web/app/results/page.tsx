@@ -58,6 +58,7 @@ export default function ResultsPage() {
           <p className="mt-1 text-sm text-gray-600">
             Current replies and maintainer signals for comments posted in this window.
           </p>
+          <Link href="/outcomes" className="mt-2 inline-block min-h-11 content-center text-sm text-navy underline">Open immutable outcome observer</Link>
         </div>
         <div
           className="inline-flex w-fit rounded-sm border border-edge bg-surface p-1"

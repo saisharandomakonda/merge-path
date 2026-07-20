@@ -25,6 +25,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     event,
+    inspect,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -671,6 +672,106 @@ class IssueEngagementReply(Base):
     last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
 
 
+class ObservedEvent(Base):
+    """An append-only, redacted fact observed from GitHub or the local pipeline.
+
+    ``external_id`` identifies an immutable revision. ``subject_external_id``
+    groups revisions of the same GitHub resource so a later edit can make an
+    older fact non-current without overwriting the original payload.
+    """
+
+    __tablename__ = "observed_events"
+    __table_args__ = (
+        UniqueConstraint("source", "event_type", "external_id", name="uq_observed_event_identity"),
+        Index("ix_observed_event_repo_time", "repo_id", "occurred_at"),
+        Index("ix_observed_event_subject_current", "subject_external_id", "is_current"),
+        Index("ix_observed_event_type_current", "event_type", "is_current"),
+        CheckConstraint("source in ('github', 'pipeline')", name="ck_observed_event_source"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    source: Mapped[str] = mapped_column(String(24), nullable=False)
+    event_type: Mapped[str] = mapped_column(String(48), nullable=False)
+    external_id: Mapped[str] = mapped_column(String(200), nullable=False)
+    subject_external_id: Mapped[str] = mapped_column(String(160), nullable=False)
+    repo_id: Mapped[int | None] = mapped_column(ForeignKey("repositories.id", ondelete="CASCADE"))
+    issue_id: Mapped[int | None] = mapped_column(ForeignKey("issues.id", ondelete="SET NULL"))
+    pr_id: Mapped[int | None] = mapped_column(ForeignKey("pull_requests.id", ondelete="SET NULL"))
+    public_action_id: Mapped[int | None] = mapped_column(
+        ForeignKey("public_actions.id", ondelete="SET NULL")
+    )
+    raw_payload_redacted: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
+    payload_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    first_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+    last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+    is_current: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+
+
+class OutcomeLabel(Base):
+    """A versioned interpretation of exactly one immutable observed fact."""
+
+    __tablename__ = "outcome_labels"
+    __table_args__ = (
+        UniqueConstraint(
+            "observed_event_id", "taxonomy_version", "classifier_version",
+            name="uq_outcome_label_revision",
+        ),
+        Index("ix_outcome_label_kind_created", "label", "created_at"),
+        Index("ix_outcome_label_action", "action_required", "created_at"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    observed_event_id: Mapped[int] = mapped_column(
+        ForeignKey("observed_events.id", ondelete="RESTRICT"), nullable=False
+    )
+    taxonomy_version: Mapped[str] = mapped_column(String(40), nullable=False)
+    classifier_version: Mapped[str] = mapped_column(String(40), nullable=False)
+    label: Mapped[str] = mapped_column(String(48), nullable=False)
+    reason_codes: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
+    action_required: Mapped[str] = mapped_column(String(24), default="none", nullable=False)
+    confidence: Mapped[float] = mapped_column(Numeric(5, 4), default=1.0, nullable=False)
+    human_override: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    overridden_by: Mapped[str | None] = mapped_column(String(120))
+    overridden_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+
+
+class FollowThroughTask(Base):
+    """Current local SLA state derived from an invitation or review request."""
+
+    __tablename__ = "follow_through_tasks"
+    __table_args__ = (
+        UniqueConstraint("source_event_id", "action_type", name="uq_follow_through_source_action"),
+        Index("ix_follow_through_status_due", "status", "due_at"),
+        Index("ix_follow_through_repo_status", "repo_id", "status"),
+        CheckConstraint(
+            "action_type in ('open_pr', 'reply_to_review', 'pause_repo')",
+            name="ck_follow_through_action",
+        ),
+        CheckConstraint(
+            "status in ('pending', 'fulfilled', 'escalated')",
+            name="ck_follow_through_status",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    source_event_id: Mapped[int] = mapped_column(
+        ForeignKey("observed_events.id", ondelete="RESTRICT"), nullable=False
+    )
+    repo_id: Mapped[int] = mapped_column(ForeignKey("repositories.id", ondelete="CASCADE"), nullable=False)
+    issue_id: Mapped[int | None] = mapped_column(ForeignKey("issues.id", ondelete="SET NULL"))
+    pr_id: Mapped[int | None] = mapped_column(ForeignKey("pull_requests.id", ondelete="SET NULL"))
+    action_type: Mapped[str] = mapped_column(String(24), nullable=False)
+    status: Mapped[str] = mapped_column(String(16), default="pending", nullable=False)
+    reason_codes: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
+    due_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    fulfilled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    escalated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_evaluated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+
+
 class IssueInvestigation(Base):
     __tablename__ = "issue_investigations"
     __table_args__ = (Index("ix_issue_investigations_issue_time", "issue_id", "created_at"),)
@@ -851,3 +952,17 @@ def _reject_immutable_ledger_change(_mapper, _connection, target) -> None:
 for _immutable_model in (EvidenceBundle, ReviewDecision, OperatorControlAudit):
     event.listen(_immutable_model, "before_update", _reject_immutable_ledger_change)
     event.listen(_immutable_model, "before_delete", _reject_immutable_ledger_change)
+
+
+def _reject_observed_fact_rewrite(_mapper, _connection, target) -> None:
+    """Permit reconciliation metadata, never a rewrite of the observed fact."""
+
+    changed = {attribute.key for attribute in inspect(target).attrs if attribute.history.has_changes()}
+    if not changed.issubset({"is_current", "last_seen_at"}):
+        raise RuntimeError("ObservedEvent facts are append-only")
+
+
+event.listen(ObservedEvent, "before_update", _reject_observed_fact_rewrite)
+event.listen(ObservedEvent, "before_delete", _reject_immutable_ledger_change)
+event.listen(OutcomeLabel, "before_update", _reject_immutable_ledger_change)
+event.listen(OutcomeLabel, "before_delete", _reject_immutable_ledger_change)

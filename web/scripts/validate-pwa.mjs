@@ -44,6 +44,7 @@ const serviceWorker = await readFile(path.join(root, "public", "sw.js"), "utf8")
 assert.match(serviceWorker, /request\.mode === "navigate"/, "Navigations must use an explicit strategy");
 assert.match(serviceWorker, /url\.pathname\.startsWith\("\/api\/"\)/, "API requests must be bypassed");
 assert.match(serviceWorker, /url\.pathname\.startsWith\("\/_next\/static\/"\)/, "Hashed static assets must be cacheable");
+assert.match(serviceWorker, /fetch\(request, \{ cache: "no-store" \}\)/, "Static assets must refresh from the network before cache fallback");
 assert.doesNotMatch(serviceWorker, /cache\.put\(request,[\s\S]{0,180}request\.mode === "navigate"/, "Navigation HTML must not be cached");
 
 const layout = await readFile(path.join(root, "app", "layout.tsx"), "utf8");

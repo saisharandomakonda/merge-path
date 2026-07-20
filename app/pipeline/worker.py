@@ -34,6 +34,7 @@ try:
     from app.services.engagement_poller import auto_kickoff_engagement, poll_engagement
     from app.services.engagement_results import sync_engagement_results
     from app.services.operations_health import record_worker_heartbeat
+    from app.services.outcome_observer import sync_outcome_observer
     from app.services.pipeline_maintenance import maintain_working_pool
 
     class WorkerSettings:
@@ -41,6 +42,7 @@ try:
             run_pipeline_arq, poll_traction, discover_repos,
             poll_engagement, run_discussion_engager, auto_kickoff_engagement,
             sync_engagement_results, record_worker_heartbeat, maintain_working_pool,
+            sync_outcome_observer,
         ]
         on_startup = startup
         on_shutdown = shutdown
@@ -54,6 +56,11 @@ try:
                 sync_engagement_results,
                 minute=set(range(4, 60, 5)),
                 run_at_startup=True,
+            ),
+            cron(
+                sync_outcome_observer,
+                minute={9, 24, 39, 54},
+                run_at_startup=False,
             ),
             cron(record_worker_heartbeat, minute=set(range(60)), run_at_startup=True),
             cron(

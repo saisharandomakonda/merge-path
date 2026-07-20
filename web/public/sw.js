@@ -1,5 +1,5 @@
 /* Mergepath PWA service worker. Dashboard HTML and API data are never cached. */
-const CACHE_VERSION = "mergepath-static-2026-07-18-1";
+const CACHE_VERSION = "mergepath-static-2026-07-20-1";
 const STATIC_CACHE = `${CACHE_VERSION}-assets`;
 const OFFLINE_URL = "/offline.html";
 const PRECACHE_URLS = [
@@ -83,15 +83,26 @@ self.addEventListener("fetch", (event) => {
 
   if (!isStaticAsset) return;
 
+  // Use fresh production chunks whenever we are online.  Next.js fingerprints
+  // production assets, but network-first also prevents a page and an older
+  // runtime chunk from being mixed during an update. Cache remains an offline
+  // fallback only.
   event.respondWith(
-    caches.match(request).then(async (cached) => {
-      if (cached) return cached;
-      const response = await fetch(request);
+    fetch(request, { cache: "no-store" })
+      .then(async (response) => {
       if (response.ok && response.type === "basic") {
         const cache = await caches.open(STATIC_CACHE);
         await cache.put(request, response.clone());
       }
       return response;
-    }),
+      })
+      .catch(async () => {
+        const cached = await caches.match(request);
+        if (cached) return cached;
+        return new Response("Mergepath static asset unavailable while offline.", {
+          status: 503,
+          headers: { "content-type": "text/plain; charset=utf-8" },
+        });
+      }),
   );
 });

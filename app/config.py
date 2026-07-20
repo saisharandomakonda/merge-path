@@ -91,6 +91,9 @@ class Settings(BaseSettings):
     discussion_min_days_between_replies_per_issue: int = 7
     discussion_window_days: int = 7  # only react to comments newer than this
     results_sync_batch_size: int = 40
+    # M4: a maintainer invitation or review request must be fulfilled from
+    # current evidence or escalated to the operator within this local SLA.
+    follow_through_sla_hours: int = 24
 
     seed_user_email: str = "local@mergepath"
     seed_user_name: str = "Local User"

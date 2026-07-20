@@ -16,6 +16,7 @@ from app.api import (
     nobrainers,
     operations,
     operator,
+    outcomes,
     prs,
     repos,
     runs,
@@ -31,6 +32,7 @@ api_router.include_router(repos.router, tags=["repos"])
 api_router.include_router(issues.router, tags=["issues"])
 api_router.include_router(ledger.router, tags=["ledger"])
 api_router.include_router(operator.router, tags=["operator"])
+api_router.include_router(outcomes.router, tags=["outcomes"])
 api_router.include_router(nobrainers.router, tags=["no-brainers"])
 api_router.include_router(prs.router, tags=["prs"])
 api_router.include_router(runs.router, tags=["runs"])
