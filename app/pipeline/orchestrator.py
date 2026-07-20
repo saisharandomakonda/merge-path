@@ -22,7 +22,7 @@ from app.db.models import (
 from app.db.session import session_scope
 from app.log_bus import emit_log
 from app.pipeline.stages import (
-    ENGAGEMENT_STAGES,
+    CONTRIBUTION_STAGES,
     ISSUE_FIX_STAGES,
     NO_BRAINER_STAGES,
     ONBOARDING_STAGES,
@@ -83,8 +83,8 @@ def run_pipeline_sync(run_id: int) -> None:
     try:
         if run_kind in ("onboarding", "rescan"):
             _execute_stages(run_id, repo_id, ONBOARDING_STAGES, _onboarding_stage)
-        elif run_kind == "engagement":
-            _execute_stages(run_id, repo_id, ENGAGEMENT_STAGES, _engagement_stage)
+        elif run_kind in {"contribution", "engagement"}:
+            _execute_stages(run_id, repo_id, CONTRIBUTION_STAGES, _contribution_stage)
         elif run_kind == "issue_fix":
             _execute_stages(run_id, repo_id, ISSUE_FIX_STAGES, _issue_fix_stage)
         elif run_kind == "no_brainer_fix":
@@ -234,11 +234,20 @@ def _onboarding_stage(run_id: int, repo_id: int, stage: str) -> None:
         engagement_poller.kickoff_for_repo(repo_id, run_id)
 
 
-def _engagement_stage(run_id: int, repo_id: int, stage: str) -> None:
-    """Comment-first contact pipeline: reproduce → post first-contact comment →
-    move the issue to `commented`. No code is written here. See
-    build_docs/policies/engagement_voice.md and specs/02."""
-    from app.services import comment_planner, issue_investigation, issue_preflight, repro_engine
+def _contribution_stage(run_id: int, repo_id: int, stage: str) -> None:
+    """Prepare a local evidence-backed contribution proposal, never a comment."""
+    from app.services import (
+        codex_pipeline,
+        contribution_decider,
+        contribution_proposer,
+        git_ops,
+        guardrails,
+        issue_investigation,
+        issue_preflight,
+        pr_writer,
+        repro_engine,
+        validator,
+    )
 
     db = session_scope()
     try:
@@ -248,9 +257,9 @@ def _engagement_stage(run_id: int, repo_id: int, stage: str) -> None:
         db.close()
 
     if issue_id is None:
-        raise _Abandon("no issue attached to engagement run")
+        raise _Abandon("no issue attached to contribution run")
 
-    if stage == "reproduce":
+    if stage == "preflight":
         db = session_scope()
         try:
             repo = db.query(Repository).filter(Repository.id == repo_id).first()
@@ -259,7 +268,7 @@ def _engagement_stage(run_id: int, repo_id: int, stage: str) -> None:
                 raise _Abandon("preflight_missing_repo_or_issue")
             user = db.query(User).filter(User.id == repo.user_id).first()
             gh = GitHubClient.for_user(user)
-            decision = issue_preflight.preflight_issue(
+            preflight_decision = issue_preflight.preflight_issue(
                 db,
                 repo=repo,
                 issue=issue,
@@ -267,34 +276,80 @@ def _engagement_stage(run_id: int, repo_id: int, stage: str) -> None:
                 our_logins=issue_preflight.user_logins(db, gh),
                 run_id=run_id,
             )
-            if not decision.ok:
-                raise _Abandon(decision.reason or "issue_preflight_failed")
+            if not preflight_decision.ok:
+                raise _Abandon(preflight_decision.reason or "issue_preflight_failed")
         finally:
             db.close()
-        ok = repro_engine.run(repo_id, issue_id, run_id)
-        if not ok:
-            raise _Abandon("repro_confidence_below_threshold")
+    elif stage == "reproduce":
+        # A failed reproduction is evidence for a later silent skip or one
+        # question; it is not permission to manufacture a first comment.
+        repro_engine.run(repo_id, issue_id, run_id)
     elif stage == "investigate_issue":
-        ok = issue_investigation.build(repo_id, issue_id, run_id)
-        if not ok:
-            raise _Abandon("issue_investigation_decision_skip")
-    elif stage == "first_comment":
-        posted = comment_planner.run_first_contact(repo_id, issue_id, run_id)
-        if not posted:
-            # No comment went out (low confidence, validation failed, GH error).
-            # Stop retrying this candidate until a rescan rediscovers it.
-            _abandon_issue(issue_id, "first_contact_comment_not_posted")
-            raise _Abandon("first_contact_comment_not_posted")
-    elif stage == "mark_commented":
+        issue_investigation.build(repo_id, issue_id, run_id)
+    elif stage == "decide_contribution_path":
         db = session_scope()
         try:
-            issue = db.query(Issue).filter(Issue.id == issue_id).first()
-            if issue:
-                issue.status = "commented"
-                db.commit()
-            emit_log(run_id, "info", "issue marked commented; awaiting maintainer signal", stage="mark_commented")
+            contribution_decision = contribution_decider.decide_for_run(db, run_id=run_id)
+            db.commit()
+            emit_log(
+                run_id,
+                "info",
+                f"contribution path: {contribution_decision.path}",
+                stage=stage,
+            )
         finally:
             db.close()
+    else:
+        db = session_scope()
+        try:
+            saved_decision = contribution_decider.current_decision(db, run_id=run_id)
+            if saved_decision is None:
+                raise _Abandon("contribution_path_not_selected")
+            if saved_decision.path != "contribute":
+                if stage == "draft_proposal":
+                    contribution_proposer.prepare_proposal(db, run_id=run_id)
+                    db.commit()
+                else:
+                    emit_log(
+                        run_id,
+                        "info",
+                        f"skipped {stage}: path={saved_decision.path}",
+                        stage=stage,
+                    )
+                return
+        finally:
+            db.close()
+
+        if stage == "plan_fix":
+            codex_pipeline.plan(repo_id, issue_id, run_id)
+        elif stage == "generate_patch":
+            codex_pipeline.patch(repo_id, issue_id, run_id)
+        elif stage == "validate":
+            validator.run(repo_id, issue_id, run_id)
+        elif stage == "guardrail":
+            ok, reason = guardrails.check_for_issue(repo_id, issue_id, run_id)
+            if not ok:
+                db = session_scope()
+                try:
+                    contribution_decider.downgrade_to_silent_skip(
+                        db, run_id=run_id, reason=f"guardrail:{reason}"
+                    )
+                    db.commit()
+                finally:
+                    db.close()
+        elif stage == "prepare_branch":
+            git_ops.prepare_for_issue(repo_id, issue_id, run_id)
+        elif stage == "draft_proposal":
+            pr_writer.draft_for_issue(repo_id, issue_id, run_id)
+            db = session_scope()
+            try:
+                proposal = contribution_proposer.prepare_proposal(db, run_id=run_id)
+                issue = db.get(Issue, issue_id)
+                if issue is not None and proposal.action_type != "silent_skip":
+                    issue.status = "proposal_ready"
+                db.commit()
+            finally:
+                db.close()
 
 
 def _issue_fix_stage(run_id: int, repo_id: int, stage: str) -> None:

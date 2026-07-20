@@ -22,7 +22,6 @@ from app.db.models import (
 )
 from app.db.session import session_scope
 from app.log_bus import emit_log
-from app.services.write_controls import github_writes_enabled
 from app.utils.crypto import decrypt
 from app.utils.redis_client import repo_lock
 from app.utils.slug import slugify
@@ -86,36 +85,27 @@ def _branch_for_no_brainer(nb: NoBrainerOpportunity) -> str:
     return f"mergepath/no-brainer-{type_slug}-{ts}"
 
 
-def _commit_and_push(
-    target: Path, branch: str, message: str, push: bool, run_id: int
-) -> tuple[str | None, bool]:
-    """Return the local commit SHA and whether the remote push succeeded."""
+def _commit_local(target: Path, branch: str, message: str, run_id: int) -> str | None:
+    """Return a local commit SHA without mutating any remote."""
     _git(target, "checkout", "-B", branch)
     _git(target, "add", "-A")
     rc, _, _ = _git(target, "diff", "--cached", "--quiet")
     if rc == 0:
         # no changes staged; nothing to commit
         emit_log(run_id, "warn", "no changes to commit", stage="push_branch")
-        return None, False
+        return None
     rc, _, err = _git(target, "-c", "user.email=mergepath@local",
                       "-c", "user.name=Mergepath",
                       "commit", "-m", message)
     if rc != 0:
         emit_log(run_id, "warn", f"commit failed: {err[:200]}", stage="push_branch")
-        return None, False
+        return None
     rc, sha, _ = _git(target, "rev-parse", "HEAD")
     sha = sha.strip()
-    pushed = False
-    if push and shutil.which("git"):
-        rc, _, err = _git(target, "push", "-u", "origin", branch, "--force-with-lease")
-        if rc != 0:
-            emit_log(run_id, "warn", f"push failed (continuing locally): {err[:200]}", stage="push_branch")
-        else:
-            pushed = True
-    return sha or None, pushed
+    return sha or None
 
 
-def push_for_issue(repo_id: int, issue_id: int, run_id: int) -> None:
+def prepare_for_issue(repo_id: int, issue_id: int, run_id: int) -> None:
     db = session_scope()
     try:
         repo = db.query(Repository).filter(Repository.id == repo_id).first()
@@ -137,11 +127,10 @@ def push_for_issue(repo_id: int, issue_id: int, run_id: int) -> None:
             target = ensure_clone(repo, pat=pat)
             branch = _branch_for_issue(issue)
             commit_msg = f"fix: address #{issue.github_number} - {issue.title}\n\nCloses #{issue.github_number}"
-            sha, pushed = _commit_and_push(
+            sha = _commit_local(
                 target,
                 branch,
                 commit_msg,
-                push=bool(pat) and github_writes_enabled(),
                 run_id=run_id,
             )
 
@@ -176,13 +165,18 @@ def push_for_issue(repo_id: int, issue_id: int, run_id: int) -> None:
             pr.fork_branch_name = branch
             pr.fork_branch_sha = sha or pr.fork_branch_sha
         db.commit()
-        outcome = "pushed" if pushed else "prepared locally"
-        emit_log(run_id, "info", f"{outcome}: branch {branch}", stage="push_branch")
+        emit_log(run_id, "info", f"prepared locally: branch {branch}", stage="prepare_branch")
     finally:
         db.close()
 
 
-def push_for_no_brainer(repo_id: int, nb_id: int, run_id: int) -> None:
+def push_for_issue(repo_id: int, issue_id: int, run_id: int) -> None:
+    """Compatibility alias retained during the M2 migration."""
+
+    prepare_for_issue(repo_id, issue_id, run_id)
+
+
+def prepare_for_no_brainer(repo_id: int, nb_id: int, run_id: int) -> None:
     db = session_scope()
     try:
         repo = db.query(Repository).filter(Repository.id == repo_id).first()
@@ -203,11 +197,10 @@ def push_for_no_brainer(repo_id: int, nb_id: int, run_id: int) -> None:
             target = ensure_clone(repo, pat=pat)
             branch = _branch_for_no_brainer(nb)
             commit_msg = f"docs({nb.type}): {nb.summary}\n"
-            sha, pushed = _commit_and_push(
+            sha = _commit_local(
                 target,
                 branch,
                 commit_msg,
-                push=bool(pat) and github_writes_enabled(),
                 run_id=run_id,
             )
 
@@ -233,7 +226,12 @@ def push_for_no_brainer(repo_id: int, nb_id: int, run_id: int) -> None:
             pr.fork_branch_name = branch
             pr.fork_branch_sha = sha or pr.fork_branch_sha
         db.commit()
-        outcome = "pushed" if pushed else "prepared locally"
-        emit_log(run_id, "info", f"{outcome}: branch {branch}", stage="push_branch")
+        emit_log(run_id, "info", f"prepared locally: branch {branch}", stage="prepare_branch")
     finally:
         db.close()
+
+
+def push_for_no_brainer(repo_id: int, nb_id: int, run_id: int) -> None:
+    """Compatibility alias retained during the M2 migration."""
+
+    prepare_for_no_brainer(repo_id, nb_id, run_id)

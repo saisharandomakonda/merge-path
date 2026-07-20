@@ -1,16 +1,48 @@
 # Pipeline State Machine
 
-> **Migration status:** this file describes the current comment-first runtime.
-> The accepted target removes mandatory first contact and uses the four-path
-> contribution decision plus Public Action Gateway in
-> `08_self_improving_contribution_architecture.md`. Public first-contact posting
-> remains paused until the migration milestones pass.
+> **Migration status:** M2 implements the contribution-first runtime locally.
+> `engagement` is a compatibility alias for `contribution`; neither path posts
+> a first-contact comment. Public GitHub mutation remains paused until M3 review
+> and the later shadow/canary gates pass.
 
 ## PipelineRun
 
-A `PipelineRun` represents one execution of the **Onboarding**, **Engagement**, **Issue Fix**, or **No-Brainer Fix** pipeline.
+A `PipelineRun` represents one execution of the **Onboarding**,
+**Contribution**, **Issue Fix**, or **No-Brainer Fix** pipeline. Contribution
+runs persist `decision_path`, `decision_reason`, and redacted
+`decision_context` so the operator can inspect why a public action was not
+attempted.
 
-## Current legacy strategy: Comment-first (Engagement before Fix)
+## Current M2 strategy: Contribution-first, local proposal only
+
+Every issue that reaches investigation selects exactly one path:
+
+1. `contribute`: only after evidence supports a small patch, a local commit,
+   persisted passing validation, and a prepared local PR draft. The output is
+   an evidence-bound `open_pr` proposal, not a GitHub PR.
+2. `ask_one_question`: one material unresolved decision with alternatives. The
+   output is a local question proposal.
+3. `reply_to_review`: an existing PR, exact maintainer request, and a prepared
+   evidence-backed answer. The output is a local reply proposal.
+4. `silent_skip`: insufficient, assigned, linked/duplicate, stale, prohibited,
+   low-confidence, or unsafe work. The output is an internal reason only.
+
+```
+preflight -> reproduce -> investigate_issue -> decide_contribution_path
+  -> [contribute only: plan_fix -> generate_patch -> validate -> guardrail
+      -> prepare_branch -> draft_proposal]
+  -> [question/reply/skip: draft_proposal]
+  -> done
+```
+
+`draft_proposal` creates immutable evidence and a shadow action policy. The
+Public Action Gateway is intentionally non-executing in M2: no comment, fork,
+remote push, or PR mutation is allowed from a pipeline service.
+
+## Historical legacy strategy: Comment-first (Engagement before Fix)
+
+The remainder of this section records the replaced design so historical runs
+and reports remain interpretable. It is not an allowed path for new work.
 
 Substantive issues are **not fixed directly**. The flow is two-phase:
 

@@ -211,7 +211,9 @@ def skip_issue(
 
 # Issue statuses from which a fix run may legitimately start (i.e. the
 # maintainer signal already happened — see build_docs/policies/engagement_voice.md).
-_FIX_ELIGIBLE_STATUSES = {"engaged", "fixing", "pr_open", "abandoned", "failed"}
+_CONTRIBUTION_ELIGIBLE_STATUSES = {
+    "detected", "engaged", "fixing", "proposal_ready", "abandoned", "failed"
+}
 
 
 def _issue_and_repo(db: Session, issue_id: int, user: User) -> tuple[Issue, Repository]:
@@ -233,20 +235,20 @@ def retry_issue(
     i, repo = _issue_and_repo(db, issue_id, user)
     if repo.paused:
         raise HTTPException(status_code=409, detail={"error": "repo_paused", "message": "repo is paused"})
-    if i.status not in _FIX_ELIGIBLE_STATUSES:
+    if i.status not in _CONTRIBUTION_ELIGIBLE_STATUSES:
         raise HTTPException(
             status_code=409,
             detail={
-                "error": "issue_not_engaged",
+                "error": "issue_not_contribution_eligible",
                 "message": (
                     "issue has not been engaged yet — comment first via /engage, "
                     "or skip the wait via /fast-track"
                 ),
             },
         )
-    run_id = _enqueue_or_409(db, repo_id=repo.id, kind="issue_fix", issue_id=i.id)
+    run_id = _enqueue_or_409(db, repo_id=repo.id, kind="contribution", issue_id=i.id)
     db.commit()
-    return {"run_id": run_id, "kind": "issue_fix", "status": "pending"}
+    return {"run_id": run_id, "kind": "contribution", "status": "pending"}
 
 
 @router.post("/issues/{issue_id}/engage", status_code=202)
@@ -268,9 +270,33 @@ def engage_issue(
                 "message": f"issue is in status '{i.status}', not 'detected'",
             },
         )
-    run_id = enqueue_run(db, repo_id=repo.id, kind="engagement", issue_id=i.id)  # engagement allowed in both modes
+    run_id = enqueue_run(db, repo_id=repo.id, kind="contribution", issue_id=i.id)
     db.commit()
-    return {"run_id": run_id, "kind": "engagement", "status": "pending"}
+    return {"run_id": run_id, "kind": "contribution", "status": "pending"}
+
+
+@router.post("/issues/{issue_id}/contribute", status_code=202)
+def contribute_issue(
+    issue_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(current_user),
+) -> dict:
+    """Start one local evidence-first contribution proposal run."""
+
+    i, repo = _issue_and_repo(db, issue_id, user)
+    if repo.paused:
+        raise HTTPException(status_code=409, detail={"error": "repo_paused", "message": "repo is paused"})
+    if i.status not in _CONTRIBUTION_ELIGIBLE_STATUSES:
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "error": "issue_not_contribution_eligible",
+                "message": f"issue is in status '{i.status}', not eligible for contribution",
+            },
+        )
+    run_id = _enqueue_or_409(db, repo_id=repo.id, kind="contribution", issue_id=i.id)
+    db.commit()
+    return {"run_id": run_id, "kind": "contribution", "status": "pending"}
 
 
 @router.post("/issues/{issue_id}/fast-track", status_code=202)
@@ -286,12 +312,11 @@ def fast_track_issue(
         raise HTTPException(status_code=409, detail={"error": "repo_paused", "message": "repo is paused"})
     # Queue the fix first; if mode blocks it, don't bump the issue status.
     try:
-        run_id = enqueue_run(db, repo_id=repo.id, kind="issue_fix", issue_id=i.id)
+        run_id = enqueue_run(db, repo_id=repo.id, kind="contribution", issue_id=i.id)
     except ModeGateError as exc:
         raise HTTPException(
             status_code=409,
             detail={"error": "mode_blocked", "message": str(exc)},
         ) from None
-    i.status = "engaged"
     db.commit()
-    return {"run_id": run_id, "kind": "issue_fix", "status": "pending", "issue_status": "engaged"}
+    return {"run_id": run_id, "kind": "contribution", "status": "pending", "issue_status": i.status}

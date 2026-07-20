@@ -37,21 +37,38 @@ def _promote_one(
     *,
     gh: GitHubClient,
 ) -> Repository | None:
+    """Promote only an already-existing fork discovered by a read request.
+
+    Fork creation is a GitHub mutation and therefore belongs to the future
+    Public Action Gateway.  M2 deliberately leaves an entry awaiting a fork
+    instead of silently creating one during a local/shadow run.
+    """
     full_name = f"{entry.upstream_owner}/{entry.upstream_name}"
+    username = (user.github_username or "").strip()
+    if not username:
+        entry.status = "awaiting_fork"
+        return None
     try:
-        fork = gh.fork_repo(full_name)
+        fork = gh.get_repo(f"{username}/{entry.upstream_name}")
     except GitHubError as exc:
-        _log.warning("promote: fork failed for %s: %s", full_name, exc.message)
+        entry.status = "awaiting_fork"
+        _log.info("promote: fork unavailable for %s: %s", full_name, exc.code)
         return None
 
     fork_full = fork.get("full_name") or ""
     fork_url = fork.get("html_url") or ""
     if "/" not in fork_full or not fork_url:
-        _log.warning("promote: fork response missing data for %s", full_name)
+        entry.status = "awaiting_fork"
+        _log.info("promote: no matching fork metadata for %s", full_name)
+        return None
+
+    parent = fork.get("parent") or {}
+    if parent.get("full_name") and parent.get("full_name") != full_name:
+        entry.status = "awaiting_fork"
+        _log.info("promote: %s is not a fork of %s", fork_full, full_name)
         return None
 
     fork_owner, _, fork_name = fork_full.partition("/")
-    parent = fork.get("parent") or {}
     default_branch = parent.get("default_branch") or fork.get("default_branch") or "main"
 
     repo = Repository(

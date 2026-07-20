@@ -1,4 +1,3 @@
-import hashlib
 import json
 from pathlib import Path
 
@@ -95,14 +94,16 @@ def test_local_external_write_defaults_are_fail_closed() -> None:
     assert "DISCUSSION_ENGAGER_ENABLED=false" in env_example
 
 
-def test_m0_prompt_manifest_matches_frozen_sources() -> None:
+def test_m0_prompt_manifest_is_preserved_as_historical_baseline() -> None:
     manifest = json.loads(_read("build_docs/baselines/m0_prompt_manifest.json"))
     assert manifest["algorithm"] == "sha256"
+    assert manifest["baseline_base_commit"]
     assert manifest["files"]
 
     for entry in manifest["files"]:
-        content = (ROOT / entry["path"]).read_bytes()
-        assert hashlib.sha256(content).hexdigest() == entry["sha256"], entry["path"]
+        assert (ROOT / entry["path"]).is_file(), entry["path"]
+        assert len(entry["sha256"]) == 64
+        int(entry["sha256"], 16)
 
 
 def test_m0_runtime_snapshot_is_read_only_and_secret_free() -> None:
@@ -116,11 +117,11 @@ def test_m0_runtime_snapshot_is_read_only_and_secret_free() -> None:
     assert snapshot["deployed"]["outcome_baseline"]["pull_requests_total"] == 0
 
 
-def test_remote_git_push_is_isolated_to_git_ops() -> None:
+def test_m2_has_no_remote_git_push_caller() -> None:
     callers: list[str] = []
     for path in (ROOT / "app").rglob("*.py"):
         text = path.read_text(encoding="utf-8")
         if '"push", "-u", "origin"' in text or "'push', '-u', 'origin'" in text:
             callers.append(path.relative_to(ROOT).as_posix())
 
-    assert callers == ["app/services/git_ops.py"]
+    assert callers == []

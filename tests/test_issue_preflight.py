@@ -88,7 +88,7 @@ def test_preflight_closed_issue_abandons(tmp_env):
         db.close()
 
 
-def test_preflight_existing_github_comment_abandons(tmp_env):
+def test_preflight_existing_github_comment_allows_new_evidence_review(tmp_env):
     repo_id, issue_id = _seed_issue()
     gh = _FakeGH(
         payload={"state": "open", "locked": False, "assignees": [], "labels": [], "comments": 1},
@@ -99,14 +99,14 @@ def test_preflight_existing_github_comment_abandons(tmp_env):
         repo = db.query(Repository).filter(Repository.id == repo_id).first()
         issue = db.query(Issue).filter(Issue.id == issue_id).first()
         decision = preflight_issue(db, repo=repo, issue=issue, gh=gh, our_logins={"me"})
-        assert decision.reason == "preflight_existing_github_comment"
+        assert decision.ok
         db.refresh(issue)
-        assert issue.status == "abandoned"
+        assert issue.status == "detected"
     finally:
         db.close()
 
 
-def test_preflight_existing_local_attempt_abandons(tmp_env):
+def test_preflight_existing_local_attempt_allows_new_evidence_review(tmp_env):
     repo_id, issue_id = _seed_issue()
     db = session_scope()
     try:
@@ -115,9 +115,9 @@ def test_preflight_existing_local_attempt_abandons(tmp_env):
         repo = db.query(Repository).filter(Repository.id == repo_id).first()
         issue = db.query(Issue).filter(Issue.id == issue_id).first()
         decision = preflight_issue(db, repo=repo, issue=issue, gh=_FakeGH(), our_logins={"me"})
-        assert decision.reason == "preflight_existing_first_contact_attempt"
+        assert decision.ok
         db.refresh(issue)
-        assert issue.status == "abandoned"
+        assert issue.status == "detected"
     finally:
         db.close()
 

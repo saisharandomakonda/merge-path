@@ -131,10 +131,11 @@ def test_full_issue_fix(tmp_env, monkeypatch):
         assert pr is not None
         assert pr.title
         assert pr.body
-        assert "Fixes #" in (pr.body or "")
-        assert pr.upstream_pr_number == 4242
-        # comment was attempted
+        assert "Evidence:" in (pr.body or "")
+        assert pr.upstream_pr_number is None
+        assert pr.status == "draft"
+        # A compatibility comment can be drafted locally but never posted.
         comment = s.query(IssueComment).filter(IssueComment.issue_id == issue_id).first()
-        assert comment is not None
+        assert comment is not None and comment.status in {"draft", "skipped"}
     finally:
         s.close()

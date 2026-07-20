@@ -15,7 +15,7 @@ Alembic until each target table is implemented.
 | Engagement | `issue_comments`, `issue_investigations`, `issue_engagement_replies`, `issue_engagement_snapshots` | Outbound comments, raw/derived replies, current aggregates |
 | Contribution outcome | `pull_requests`, `pr_traction`, `repo_strategy` | Fork-to-upstream PR lifecycle and repository strategy |
 | Evidence and action ledger | `repo_playbook_versions`, `policy_versions`, `evidence_bundles`, `action_proposals`, `review_decisions`, `public_actions` | Versioned proof, exact-content review, and non-executing transactional outbox |
-| Operations | `pipeline_runs`, `log_events` | State-machine runs, cancellation, errors, and live logs |
+| Operations | `pipeline_runs`, `log_events` | State-machine runs, cancellation, errors, local contribution decisions, and live logs |
 
 The two-URL model is load-bearing: `repositories.upstream_*` is the source of
 issues and PR targets; `repositories.fork_*` is the push target.
@@ -125,7 +125,7 @@ Transactional outbox plus execution receipt.
 | `policy_version_id`, `evidence_content_hash` | keys/hash | Execution provenance |
 | `requested_at`, `executed_at`, `reconciled_at` | timestamp | |
 
-### M1 enforcement details
+### M1 and M2 enforcement details
 
 - Evidence input uses a strict schema with no `verified` field. Verification is
   recomputed from content hashes, repository/playbook ownership, exact SHA
@@ -144,6 +144,12 @@ Transactional outbox plus execution receipt.
   Queueing records `requested` state only; M1 contains no GitHub executor.
 - Stale upstream SHA, issue hash, thread hash, or playbook version changes the
   proposal to `invalidated` before it can enter the outbox.
+- M2 adds nullable `pipeline_runs.decision_path`, `decision_reason`, and
+  `decision_context` through `0009_add_contribution_decisions`. They make one
+  of the four contribution paths auditable without storing sensitive raw data.
+- A non-skip M2 proposal is created only after deterministic evidence checks.
+  Missing SHA, missing validated patch, or failed guardrail downgrades to the
+  same run's idempotent internal `silent_skip` record.
 
 ### `observed_events`
 

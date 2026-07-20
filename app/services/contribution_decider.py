@@ -1,0 +1,251 @@
+"""Deterministic selection of the only four contribution-first paths."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Any
+
+from sqlalchemy.orm import Session
+
+from app.db.models import (
+    ActionProposal,
+    Issue,
+    IssueEngagementSnapshot,
+    IssueInvestigation,
+    PipelineRun,
+    PullRequest,
+    Repository,
+)
+from app.schemas.ledger import ProposalDraft
+from app.services.action_ledger import create_action_proposal, redact_for_storage
+
+CONTRIBUTION_PATHS = frozenset(
+    {"contribute", "ask_one_question", "reply_to_review", "silent_skip"}
+)
+
+
+@dataclass(frozen=True)
+class ContributionDecision:
+    path: str
+    reason: str
+    context: dict[str, Any]
+
+
+def decide_for_run(db: Session, *, run_id: int) -> ContributionDecision:
+    """Persist one auditable path for a contribution run without public I/O."""
+
+    run = db.get(PipelineRun, run_id)
+    if run is None or run.issue_id is None:
+        raise ValueError("contribution decision requires an issue-bound pipeline run")
+    repo = db.get(Repository, run.repo_id)
+    issue = db.get(Issue, run.issue_id)
+    if repo is None or issue is None:
+        raise ValueError("contribution decision is missing repository or issue")
+
+    decision = _decide(db, repo=repo, issue=issue)
+    run.decision_path = decision.path
+    run.decision_reason = decision.reason
+    run.decision_context = redact_for_storage(decision.context)
+    if decision.path == "silent_skip":
+        _record_silent_skip(db, run=run, repo=repo, issue=issue, decision=decision)
+    db.flush()
+    return decision
+
+
+def current_decision(db: Session, *, run_id: int) -> ContributionDecision | None:
+    """Return the persisted path selected earlier in the same pipeline run."""
+
+    run = db.get(PipelineRun, run_id)
+    if run is None or not run.decision_path or not run.decision_reason:
+        return None
+    return ContributionDecision(
+        path=run.decision_path,
+        reason=run.decision_reason,
+        context=run.decision_context or {},
+    )
+
+
+def downgrade_to_silent_skip(db: Session, *, run_id: int, reason: str) -> ContributionDecision:
+    """Fail closed after a later local stage invalidates an earlier path."""
+
+    run = db.get(PipelineRun, run_id)
+    if run is None or run.issue_id is None:
+        raise ValueError("contribution decision requires an issue-bound pipeline run")
+    repo = db.get(Repository, run.repo_id)
+    issue = db.get(Issue, run.issue_id)
+    if repo is None or issue is None:
+        raise ValueError("contribution decision is missing repository or issue")
+    decision = _skip(reason, downgraded_from=run.decision_path)
+    run.decision_path = decision.path
+    run.decision_reason = decision.reason
+    run.decision_context = decision.context
+    _record_silent_skip(db, run=run, repo=repo, issue=issue, decision=decision)
+    db.flush()
+    return decision
+
+
+def _decide(db: Session, *, repo: Repository, issue: Issue) -> ContributionDecision:
+    if repo.paused:
+        return _skip("repository_paused")
+    if issue.github_state and issue.github_state != "open":
+        return _skip("issue_not_open")
+
+    investigation = (
+        db.query(IssueInvestigation)
+        .filter(IssueInvestigation.issue_id == issue.id)
+        .order_by(IssueInvestigation.created_at.desc(), IssueInvestigation.id.desc())
+        .first()
+    )
+    if investigation is None:
+        return _skip("missing_issue_investigation")
+    if investigation.decision == "skip":
+        return _skip(
+            investigation.decision_reason or "investigation_rejected",
+            investigation_id=investigation.id,
+        )
+
+    structured: dict[str, Any] = (
+        investigation.structured if isinstance(investigation.structured, dict) else {}
+    )
+    raw_issue_context = structured.get("issue")
+    issue_context: dict[str, Any] = raw_issue_context if isinstance(raw_issue_context, dict) else {}
+    if issue_context.get("assignees"):
+        return _skip("issue_assigned", investigation_id=investigation.id)
+    if structured.get("linked_pr_refs"):
+        return _skip("linked_pr_or_duplicate_ref", investigation_id=investigation.id)
+
+    pr = (
+        db.query(PullRequest)
+        .filter(PullRequest.repo_id == repo.id, PullRequest.issue_id == issue.id)
+        .order_by(PullRequest.id.desc())
+        .first()
+    )
+    snapshot = db.query(IssueEngagementSnapshot).filter(IssueEngagementSnapshot.issue_id == issue.id).first()
+    prepared_reply = _prepared_review_reply(issue, structured)
+    if (
+        pr is not None
+        and snapshot is not None
+        and snapshot.latest_action_required == "review_reply"
+        and snapshot.latest_reply_excerpt
+        and prepared_reply is not None
+    ):
+        return ContributionDecision(
+            path="reply_to_review",
+            reason="exact_maintainer_review_request",
+            context={
+                "investigation_id": investigation.id,
+                "pr_id": pr.id,
+                "latest_reply_excerpt": snapshot.latest_reply_excerpt,
+                "latest_reply_url": snapshot.latest_reply_url,
+                "latest_reply_author": snapshot.latest_reply_author,
+                "prepared_reply": prepared_reply,
+            },
+        )
+    if (
+        pr is not None
+        and snapshot is not None
+        and snapshot.latest_action_required == "review_reply"
+    ):
+        return _skip(
+            "review_reply_requires_prepared_evidence_backed_answer",
+            investigation_id=investigation.id,
+        )
+
+    unresolved = _material_unresolved_decision(issue, structured)
+    if unresolved is not None:
+        return ContributionDecision(
+            path="ask_one_question",
+            reason="one_material_unresolved_decision",
+            context={"investigation_id": investigation.id, "question": unresolved},
+        )
+
+    raw_evidence = structured.get("evidence")
+    evidence: dict[str, Any] = raw_evidence if isinstance(raw_evidence, dict) else {}
+    raw_public_gate = structured.get("public_comment_gate")
+    public_gate: dict[str, Any] = (
+        raw_public_gate if isinstance(raw_public_gate, dict) else {}
+    )
+    confidence = float(issue.reproducibility_confidence or 0)
+    verified = public_gate.get("allowed") is True
+    strong_diagnosis = float(evidence.get("strength_score") or 0) >= 0.45
+    if verified and strong_diagnosis and confidence >= 0.7:
+        return ContributionDecision(
+            path="contribute",
+            reason="verified_evidence_supports_small_tested_patch",
+            context={
+                "investigation_id": investigation.id,
+                "evidence_strength": evidence.get("strength"),
+                "evidence_strength_score": evidence.get("strength_score"),
+                "verification_source": public_gate.get("value_type"),
+            },
+        )
+    return _skip(
+        "insufficient_verified_evidence_for_contribution",
+        investigation_id=investigation.id,
+        confidence=confidence,
+    )
+
+
+def _material_unresolved_decision(issue: Issue, structured: dict[str, Any]) -> str | None:
+    checks = issue.repro_checks if isinstance(issue.repro_checks, dict) else {}
+    raw = checks.get("unresolved_decision") or structured.get("unresolved_decision")
+    if not isinstance(raw, dict) or raw.get("material") is not True:
+        return None
+    question = str(raw.get("question") or "").strip()
+    alternatives = raw.get("alternatives")
+    if (
+        not question.endswith("?")
+        or len(question.split()) < 4
+        or len(question.split()) > 40
+        or not isinstance(alternatives, list)
+        or len(alternatives) < 2
+    ):
+        return None
+    return question
+
+
+def _prepared_review_reply(issue: Issue, structured: dict[str, Any]) -> str | None:
+    """Accept only a bounded reply that was retained with investigation facts."""
+
+    checks = issue.repro_checks if isinstance(issue.repro_checks, dict) else {}
+    reply = checks.get("prepared_review_reply") or structured.get("prepared_review_reply")
+    if not isinstance(reply, str):
+        return None
+    normalized = reply.strip()
+    if not 4 <= len(normalized.split()) <= 120:
+        return None
+    if redact_for_storage(normalized) != normalized:
+        return None
+    return normalized
+
+
+def _skip(reason: str, **context: Any) -> ContributionDecision:
+    return ContributionDecision(path="silent_skip", reason=reason, context=context)
+
+
+def _record_silent_skip(
+    db: Session,
+    *,
+    run: PipelineRun,
+    repo: Repository,
+    issue: Issue,
+    decision: ContributionDecision,
+) -> ActionProposal:
+    existing = (
+        db.query(ActionProposal)
+        .filter(ActionProposal.run_id == run.id, ActionProposal.action_type == "silent_skip")
+        .first()
+    )
+    if existing is not None:
+        return existing
+    return create_action_proposal(
+        db,
+        ProposalDraft(
+            repo_id=repo.id,
+            issue_id=issue.id,
+            run_id=run.id,
+            action_type="silent_skip",
+            payload={"reason": decision.reason, "context": decision.context},
+            risk_tier="prohibited" if "policy" in decision.reason else "medium",
+        ),
+    )

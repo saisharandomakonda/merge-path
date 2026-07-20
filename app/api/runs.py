@@ -30,6 +30,8 @@ def _row(r: PipelineRun) -> dict:
         no_brainer_id=r.no_brainer_id,
         stage=r.stage,
         status=r.status,
+        decision_path=r.decision_path,
+        decision_reason=r.decision_reason,
         started_at=r.started_at,
         finished_at=r.finished_at,
     ).model_dump()
@@ -74,7 +76,11 @@ def run_detail(run_id: int, db: Session = Depends(get_db), _: User = Depends(cur
         raise HTTPException(status_code=404, detail={"error": "run_not_found", "message": "no such run"})
     log_count = db.query(LogEvent).filter(LogEvent.run_id == r.id).count()
     return RunDetail(
-        **_row(r), abandon_reason=r.abandon_reason, error=r.error, log_count=log_count
+        **_row(r),
+        abandon_reason=r.abandon_reason,
+        error=r.error,
+        decision_context=r.decision_context,
+        log_count=log_count,
     ).model_dump()
 
 

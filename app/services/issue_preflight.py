@@ -8,7 +8,7 @@ from dataclasses import dataclass
 
 from sqlalchemy.orm import Session
 
-from app.db.models import Issue, IssueComment, Repository, User
+from app.db.models import Issue, Repository, User
 from app.log_bus import emit_log
 from app.services.engagement_policy import (
     historical_feedback_block_reason,
@@ -168,24 +168,6 @@ def preflight_issue(
     Terminal skips are persisted on the issue so they are not retried forever.
     Transient GitHub errors only skip the current attempt.
     """
-    existing_attempt = (
-        db.query(IssueComment)
-        .filter(
-            IssueComment.issue_id == issue.id,
-            IssueComment.kind == "first_contact",
-            IssueComment.status.in_(("posted", "skipped")),
-        )
-        .first()
-    )
-    if existing_attempt is not None:
-        return _skip(
-            db,
-            issue,
-            "preflight_existing_first_contact_attempt",
-            terminal=True,
-            run_id=run_id,
-        )
-
     policy_block = repository_policy_block_reason(repo)
     feedback_block = historical_feedback_block_reason(db, repo.id)
     block_reason = policy_block or feedback_block
@@ -237,28 +219,6 @@ def preflight_issue(
     comment_count = int(payload.get("comments") or 0)
     if comment_count > _MAX_PRECONTACT_COMMENTS:
         return _skip(db, issue, "preflight_thread_too_busy", terminal=True, run_id=run_id)
-
-    logins = {login.lower() for login in (our_logins or []) if login}
-    if not logins:
-        logins = user_logins(db, gh)
-    if logins and comment_count:
-        try:
-            comments = gh.list_issue_comments(full_name, issue.github_number)
-        except GitHubError as exc:
-            reason = f"preflight_comments_error:{exc.code}"
-            if run_id is not None:
-                emit_log(run_id, "warn", reason, stage="preflight")
-            return PreflightDecision(ok=False, reason=reason, terminal=False)
-        for comment in comments:
-            login = ((comment.get("user") or {}).get("login") or "").lower()
-            if login in logins:
-                return _skip(
-                    db,
-                    issue,
-                    "preflight_existing_github_comment",
-                    terminal=True,
-                    run_id=run_id,
-                )
 
     db.commit()
     return PreflightDecision(ok=True)

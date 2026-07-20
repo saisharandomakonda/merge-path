@@ -6,8 +6,11 @@ from unittest.mock import patch
 
 
 def _seed_pool(db, user_id: int, count: int) -> list:
-    from app.db.models import DiscoveredRepository
+    from app.db.models import DiscoveredRepository, User
 
+    user = db.get(User, user_id)
+    assert user is not None
+    user.github_username = "viewer"
     rows = []
     for i in range(count):
         r = DiscoveredRepository(
@@ -33,7 +36,7 @@ def _fork_response(full_name: str, viewer: str = "viewer") -> dict:
         "html_url": f"https://github.com/{viewer}/{name}",
         "default_branch": "main",
         "fork": True,
-        "parent": {"full_name": full_name, "default_branch": "main"},
+        "parent": {},
     }
 
 
@@ -46,7 +49,7 @@ def test_promote_fills_empty_active_slots(db, tmp_env):
 
     # default active_cap = 50; nothing active yet so all 5 should promote
     with patch(
-        "app.services.promote_pool.GitHubClient.fork_repo",
+        "app.services.promote_pool.GitHubClient.get_repo",
         side_effect=lambda full, **_: _fork_response(full),
     ), patch("app.services.promote_pool.enqueue_run", return_value=1):
         result = promote_pool_for_user(db, user)
@@ -78,7 +81,7 @@ def test_promote_respects_cap(db, tmp_env):
     _seed_pool(db, user.id, count=5)
 
     with patch(
-        "app.services.promote_pool.GitHubClient.fork_repo",
+        "app.services.promote_pool.GitHubClient.get_repo",
         side_effect=lambda full, **_: _fork_response(full),
     ), patch("app.services.promote_pool.enqueue_run", return_value=1):
         result = promote_pool_for_user(db, user)
@@ -96,7 +99,7 @@ def test_promote_limits_each_batch(db, tmp_env):
     _seed_pool(db, user.id, count=6)
 
     with patch(
-        "app.services.promote_pool.GitHubClient.fork_repo",
+        "app.services.promote_pool.GitHubClient.get_repo",
         side_effect=lambda full, **_: _fork_response(full),
     ), patch("app.services.promote_pool.enqueue_run", return_value=1):
         result = promote_pool_for_user(db, user, cap_override=20, batch_size=2)
@@ -162,7 +165,7 @@ def test_paused_repositories_release_working_pool_slots(db, tmp_env):
     _seed_pool(db, user.id, count=4)
 
     with patch(
-        "app.services.promote_pool.GitHubClient.fork_repo",
+        "app.services.promote_pool.GitHubClient.get_repo",
         side_effect=lambda full, **_: _fork_response(full),
     ), patch("app.services.promote_pool.enqueue_run", return_value=1):
         result = promote_pool_for_user(db, user)
@@ -173,7 +176,7 @@ def test_paused_repositories_release_working_pool_slots(db, tmp_env):
     assert db.query(Repository).filter(Repository.paused.is_(True)).count() == 2
 
 
-def test_promote_continues_on_fork_failure(db, tmp_env):
+def test_promote_marks_entry_awaiting_fork_when_read_fails(db, tmp_env):
     from app.db.models import DiscoveredRepository, Repository, User
     from app.services.github_client import GitHubError
     from app.services.promote_pool import promote_pool_for_user
@@ -182,11 +185,11 @@ def test_promote_continues_on_fork_failure(db, tmp_env):
     _seed_pool(db, user.id, count=3)
 
     def _fork(full, **_):
-        if full.startswith("owner1/"):
+        if full.endswith("/repo1"):
             raise GitHubError("forbidden", "rate limited", status=403)
         return _fork_response(full)
 
-    with patch("app.services.promote_pool.GitHubClient.fork_repo", side_effect=_fork), patch(
+    with patch("app.services.promote_pool.GitHubClient.get_repo", side_effect=_fork), patch(
         "app.services.promote_pool.enqueue_run", return_value=1
     ):
         result = promote_pool_for_user(db, user)
@@ -195,16 +198,16 @@ def test_promote_continues_on_fork_failure(db, tmp_env):
     assert result["skipped"] == 1
     assert db.query(Repository).filter(Repository.user_id == user.id).count() == 2
 
-    # The failed entry stays in pool
-    still_pool = (
+    # The failed entry is explicit; no fork is created as a side effect.
+    awaiting_fork = (
         db.query(DiscoveredRepository)
         .filter(
             DiscoveredRepository.upstream_owner == "owner1",
-            DiscoveredRepository.status == "pool",
+            DiscoveredRepository.status == "awaiting_fork",
         )
         .first()
     )
-    assert still_pool is not None
+    assert awaiting_fork is not None
 
 
 def test_promote_one_entry_endpoint_path(client):
@@ -214,6 +217,7 @@ def test_promote_one_entry_endpoint_path(client):
     db = session_scope()
     try:
         user = db.query(User).first()
+        user.github_username = "viewer"
         e = DiscoveredRepository(
             user_id=user.id,
             upstream_owner="alpha",
@@ -230,7 +234,7 @@ def test_promote_one_entry_endpoint_path(client):
         db.close()
 
     with patch(
-        "app.services.promote_pool.GitHubClient.fork_repo",
+        "app.services.promote_pool.GitHubClient.get_repo",
         side_effect=lambda full, **_: _fork_response(full),
     ), patch("app.services.promote_pool.enqueue_run", return_value=1):
         r = client.post(f"/api/v1/discovery/pool/{entry_id}/promote")
@@ -241,6 +245,17 @@ def test_promote_one_entry_endpoint_path(client):
 
 
 def test_refresh_with_promote_combined(client):
+    from app.db.models import User
+    from app.db.session import session_scope
+
+    db = session_scope()
+    try:
+        user = db.query(User).first()
+        assert user is not None
+        user.github_username = "viewer"
+        db.commit()
+    finally:
+        db.close()
     items = [
         {
             "name": f"r{i}",
@@ -259,7 +274,7 @@ def test_refresh_with_promote_combined(client):
         "app.services.repo_discovery.GitHubClient.search_repositories",
         return_value={"total_count": 3, "items": items},
     ), patch(
-        "app.services.promote_pool.GitHubClient.fork_repo",
+        "app.services.promote_pool.GitHubClient.get_repo",
         side_effect=lambda full, **_: _fork_response(full),
     ), patch("app.services.promote_pool.enqueue_run", return_value=1):
         r = client.post("/api/v1/discovery/refresh")

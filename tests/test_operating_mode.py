@@ -83,12 +83,12 @@ def _seed_issue(status="engaged"):
         s.close()
 
 
-def test_retry_blocked_in_commenting_mode(client):
+def test_retry_allowed_in_commenting_mode_for_local_contribution(client):
     _, issue_id = _seed_issue("engaged")
     set_operating_mode("commenting")
     r = client.post(f"/api/v1/issues/{issue_id}/retry")
-    assert r.status_code == 409
-    assert r.json()["detail"]["error"] == "mode_blocked"
+    assert r.status_code == 202
+    assert r.json()["kind"] == "contribution"
 
 
 def test_retry_allowed_in_dev_mode(client):
@@ -98,12 +98,13 @@ def test_retry_allowed_in_dev_mode(client):
     assert r.status_code == 202
 
 
-def test_fast_track_blocked_in_commenting(client):
+def test_fast_track_allowed_in_commenting_for_local_contribution(client):
     _, issue_id = _seed_issue("detected")
     set_operating_mode("commenting")
     r = client.post(f"/api/v1/issues/{issue_id}/fast-track")
-    assert r.status_code == 409
-    # status not bumped on failure
+    assert r.status_code == 202
+    assert r.json()["kind"] == "contribution"
+    # The safe local proposal route never changes lifecycle status directly.
     s = session_scope()
     try:
         i = s.query(Issue).filter(Issue.id == issue_id).first()

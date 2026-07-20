@@ -101,7 +101,7 @@ def test_validate_reply_rejects_banned():
     assert not ok and reason.startswith("banned")
 
 
-def test_reply_for_issue_posts_when_contributor_asks(tmp_env):
+def test_reply_for_issue_retains_a_local_draft_when_contributor_asks(tmp_env):
     _, issue_id = _seed()
     gh = _FakeGH([
         {"id": 9001, "body": "Anyone got repro steps for this?",
@@ -114,14 +114,15 @@ def test_reply_for_issue_posts_when_contributor_asks(tmp_env):
             outcome = de.reply_for_issue(s, issue, gh)
     finally:
         s.close()
-    assert outcome == "posted"
-    assert len(gh.posted) == 1
+    assert outcome == "drafted"
+    assert gh.posted == []
     s = session_scope()
     try:
         rec = s.query(IssueComment).filter(
             IssueComment.issue_id == issue_id, IssueComment.kind == "discussion_reply"
         ).first()
-        assert rec is not None and rec.status == "posted"
+        assert rec is not None and rec.status == "draft"
+        assert rec.drafted_text == _GOOD_REPLY
     finally:
         s.close()
 
@@ -172,8 +173,8 @@ def test_reply_ignores_old_comments(tmp_env):
     assert outcome == "no_target"
 
 
-def test_global_daily_cap(tmp_env, monkeypatch):
-    """Once today's posted reply count hits cap, run_discussion_engager_sync stops."""
+def test_no_global_daily_cap_for_local_drafts(tmp_env, monkeypatch):
+    """Historic posted rows cannot cap local shadow drafting."""
     from app.config import settings as cfg
 
     _, issue_id = _seed()
@@ -195,5 +196,5 @@ def test_global_daily_cap(tmp_env, monkeypatch):
     ])
     with patch("app.services.discussion_engager.GitHubClient.for_user", return_value=gh):
         out = de.run_discussion_engager_sync()
-    assert out["posted"] == 0
-    assert out["cap"] == cfg.discussion_max_per_day
+    assert "posted" not in out
+    assert out["cap"] == 0

@@ -397,7 +397,7 @@ def index_body() -> str:
   </div>
   <div class="hero-aside" aria-label="Architecture status">
     <div class="status-line"><span class="status-dot"></span><div><strong>M0 complete</strong><span>Fail-closed baseline committed and under review</span></div></div>
-    <div class="status-line"><span class="status-dot"></span><div><strong>M1 locally complete</strong><span>Evidence and action ledger remains non-executing</span></div></div>
+    <div class="status-line"><span class="status-dot"></span><div><strong>M2 locally complete</strong><span>Four-path proposals are evidence-bound and non-executing</span></div></div>
   </div>
 </section>
 
@@ -591,7 +591,7 @@ def milestones_body() -> str:
     return f"""
 <section class="hero">
   <div><p class="eyebrow">Implementation plan</p><h1>Eight gates to safe autonomy.</h1><p class="lede">Each milestone is a separate implementation PR. Public first-contact posting stays paused until shadow, canary, rollback, and reconciliation prove the system is safe.</p><div class="badge-row"><span class="badge blue">One milestone = one PR</span><span class="badge amber">Exit tests required</span><span class="badge rose">No public-repo dev tests</span></div></div>
-  <div class="hero-aside"><div class="status-line"><span class="status-dot"></span><div><strong>M0 and M1 complete locally</strong><span>Fail-closed baseline plus durable action ledger</span></div></div><div class="status-line"><span class="status-dot amber"></span><div><strong>Next implementation</strong><span>M2 contribution-first pipeline</span></div></div></div>
+  <div class="hero-aside"><div class="status-line"><span class="status-dot"></span><div><strong>M0 to M2 complete locally</strong><span>Fail-closed baseline, ledger, and four-path pipeline</span></div></div><div class="status-line"><span class="status-dot amber"></span><div><strong>Next implementation</strong><span>M3 independent self-review</span></div></div></div>
 </section>
 
 <section class="section" aria-labelledby="map-title">
@@ -652,6 +652,7 @@ def data_model_body() -> str:
         ("action_proposals", "Exact intended external action or explicit silent skip.", "action_type · evidence_id · policy_id · payload_hash · risk_tier · status"),
         ("review_decisions", "Append-only reviewer verdict bound to proposal and evidence hashes.", "reviewer_type · version · verdict · reason_codes · is_hard_gate"),
         ("public_actions", "Transactional outbox and external execution receipt.", "proposal_id · idempotency_key · status · github_resource_id · reconciled_at"),
+        ("pipeline_runs", "Local run state plus the selected contribution path and redacted reason.", "kind · decision_path · decision_reason · decision_context · status"),
         ("observed_events", "Deduplicated raw GitHub and pipeline facts with current/history semantics.", "source · event_type · external_id · payload_hash · occurred_at · is_current"),
         ("outcome_labels", "Versioned interpretation with confidence and human override history.", "event_id · taxonomy_version · classifier_version · label · human_override"),
         ("evaluation_corpora", "Frozen input set for reproducible baseline-versus-candidate evaluation.", "included_ids · filters · sampling_rules · split · content_hash"),
@@ -665,7 +666,7 @@ def data_model_body() -> str:
     return f"""
 <section class="hero">
   <div><p class="eyebrow">Canonical data model</p><h1>Store facts once.<br>Derive decisions safely.</h1><p class="lede">Evidence, proposals, reviews, actions, observations, labels, evaluations, and policy versions remain distinct so learning never rewrites history.</p><div class="badge-row"><span class="badge blue">Append-only evidence</span><span class="badge green">Idempotent actions</span><span class="badge amber">Versioned labels</span><span class="badge rose">Immutable rollback history</span></div></div>
-  <div class="hero-aside"><div class="status-line"><span class="status-dot"></span><div><strong>M1 migration implemented</strong><span>Six ledger tables added locally through Alembic 0008</span></div></div><div class="status-line"><span class="status-dot amber"></span><div><strong>Execution remains disabled</strong><span>Public actions are non-executing intent records</span></div></div></div>
+  <div class="hero-aside"><div class="status-line"><span class="status-dot"></span><div><strong>M1 and M2 migrations implemented</strong><span>Ledger tables plus auditable pipeline decisions through Alembic 0009</span></div></div><div class="status-line"><span class="status-dot amber"></span><div><strong>Execution remains disabled</strong><span>Public actions are non-executing local intent records</span></div></div></div>
 </section>
 
 <section class="section" aria-labelledby="domains-title">

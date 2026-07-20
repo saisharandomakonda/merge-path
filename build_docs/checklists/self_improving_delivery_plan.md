@@ -60,12 +60,19 @@ Exit tests:
 
 ## M2 — Contribution-first pipeline
 
+**Local status (July 20, 2026):** implemented and validated on
+`codex/m2-contribution-first-pipeline`; not deployed. The branch prepares
+local evidence-bound proposals only. GitHub writes, forks, remote pushes,
+issue comments, and PR creation remain disabled pending M3 review and the
+later shadow/canary gates.
+
 Deliver:
 
 - replace the mandatory `first_comment` stage with four explicit decisions:
   contribute, ask one question, reply to review, or silent skip;
 - build and test before proposing a direct PR;
-- route every external mutation through the Public Action Gateway;
+- remove mutation callers from contribution services and reserve the
+  non-executing Public Action Gateway as the sole future execution boundary;
 - remove duplicate prompt definitions, forced phrases, fixed word bands, and
   automatic PR promises.
 
@@ -75,6 +82,12 @@ Exit tests:
 - no public action occurs without current evidence and policy;
 - assigned, duplicated, prohibited, unsupported, or low-confidence issues skip;
 - focused patch, baseline, regression, scope, and idempotency tests pass.
+
+**M2 implementation notes:** `PipelineRun` records the selected path, reason,
+and redacted context. A `contribute` path must have a current upstream SHA, a
+small locally committed patch, a passing persisted validation result, and a
+local PR draft before it can create an `open_pr` proposal. A missing fact
+downgrades the run to an explicit `silent_skip` proposal.
 
 ## M3 — Independent self-review and operator approval
 

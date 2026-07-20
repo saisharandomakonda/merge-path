@@ -11,7 +11,6 @@ comment.
 from __future__ import annotations
 
 import re
-from datetime import UTC, datetime
 
 from app.db.models import (
     FixPlan,
@@ -20,12 +19,11 @@ from app.db.models import (
     IssueInvestigation,
     PullRequest,
     Repository,
-    User,
 )
 from app.db.session import session_scope
 from app.log_bus import emit_log
 from app.services import openai_client
-from app.services.github_client import GitHubClient, GitHubError
+from app.services.github_client import GitHubError
 
 _BANNED_PHRASES = ("Can I", "may I", "Hi ", "Thanks ", "TODO", "TBD")
 
@@ -159,7 +157,7 @@ _STUB_COMMENT = (
 
 # --- first-contact comment (engagement pipeline, posted before any code) ---
 
-_FIRST_CONTACT_SYSTEM_PROMPT = (
+_LEGACY_FIRST_CONTACT_SYSTEM_PROMPT = (
     "You are a senior open-source contributor leaving a FIRST-CONTACT comment on "
     "an open GitHub issue, before writing any code. Voice spec: "
     "build_docs/policies/engagement_voice.md. The comment must (1) state whether "
@@ -177,7 +175,7 @@ _FIRST_CONTACT_SYSTEM_PROMPT = (
     "Output the comment markdown only — no preamble."
 )
 
-_FIRST_CONTACT_STUB = (
+_LEGACY_FIRST_CONTACT_STUB = (
     "Reproduced this on `main` with `pytest tests/test_parser.py::test_empty`. The "
     "exception comes from `parser.py:tokenize` not guarding the empty-input case "
     "before indexing `tokens[0]`.\n\n"
@@ -193,23 +191,10 @@ _FIRST_CONTACT_STUB = (
 _FIRST_CONTACT_SYSTEM_PROMPT = (
     "You are a senior open-source contributor leaving a FIRST-CONTACT comment on "
     "an open GitHub issue, before writing any code. Voice spec: "
-    "build_docs/policies/engagement_voice.md. Follow the requested comment style. "
-    "The comment must include one concrete observation from the issue or "
-    "investigation, one likely next step or fix direction, and at most one useful "
-    "question. Ask no question if the only available question is broad product "
-    "impact or prioritization. Prefer 45-90 words. Use direct contributor wording "
-    "like '`X` is the part I would inspect first' or 'For a PR, I would start by ...'. "
-    "Avoid generic phrases like 'the issue indicates', 'likely next step', "
-    "'potential implications', 'significant complexity', 'what specific', or "
-    "'would it be feasible'. It may mention a focused PR only conditionally. Hard rules: no "
-    "greeting, no thanks, no sign-off; never say 'Can I work on this' / 'assign'; "
-    "no timeline or ETA; no emoji; no hype words; no code blocks; 2-5 short "
-    "sentences or 3-6 short lines; at most two question marks total. Do not say "
-    "'I reproduced', 'confirmed', or name a command unless the investigation "
-    "explicitly says we observed that result locally. Use only facts from the "
-    "issue body and issue investigation summary; do not invent file names, "
-    "commands, reproduction status, or test results. Output the comment markdown "
-    "only - no preamble."
+    "build_docs/policies/engagement_voice.md. This compatibility draft is never "
+    "posted by M2. Use only supplied evidence, ask at most one material question, "
+    "and do not claim ownership, promise a PR, invent validation, or add generic "
+    "social filler. Output only the proposed markdown."
 )
 
 _FIRST_CONTACT_STUB = (
@@ -309,7 +294,7 @@ def _build_first_contact_retry_prompt(base_prompt: str, reason: str | None) -> s
             "investigation. Use a cited code symbol/path only when the evidence contains it."
         ),
         "too_many_questions": "Ask at most one useful clarifying question.",
-        "too_long": "Keep the rewrite between 45 and 90 words.",
+        "too_long": "Remove repetition and retain only evidence-backed facts.",
         "too_short": "Add one concrete observation and one focused fix or investigation direction.",
     }.get(reason or "", "Remove the rejected wording while preserving only grounded facts.")
     return (
@@ -380,34 +365,13 @@ def run_first_contact(repo_id: int, issue_id: int, run_id: int) -> bool:
             confidence=issue.reproducibility_confidence,
         )
         db.add(c)
-        posted = False
         if text:
-            user = db.query(User).filter(User.id == repo.user_id).first()
-            try:
-                gh = GitHubClient.for_user(user)
-                resp = gh.create_issue_comment(
-                    f"{repo.upstream_owner}/{repo.upstream_name}", issue.github_number, text
-                )
-                c.posted_text = text
-                c.status = "posted"
-                c.posted_url = resp.get("html_url")
-                c.github_comment_id = resp.get("id")
-                c.posted_at = datetime.now(UTC)
-                posted = True
-            except GitHubError as exc:
-                emit_log(run_id, "warn", f"first-contact post failed: {exc.code}", stage="first_comment")
-                if _pause_repo_on_comment_forbidden(repo, exc):
-                    emit_log(
-                        run_id,
-                        "warn",
-                        "repo paused: github_comment_forbidden",
-                        stage="first_comment",
-                    )
-                c.status = "skipped"
+            c.status = "draft"
+            emit_log(run_id, "info", "first-contact draft retained locally", stage="first_comment")
         else:
             c.status = "skipped"
         db.commit()
-        return posted
+        return False
     finally:
         db.close()
 
@@ -466,22 +430,8 @@ def run(repo_id: int, issue_id: int, run_id: int) -> None:
         )
         db.add(c)
         if text:
-            user = db.query(User).filter(User.id == repo.user_id).first()
-            try:
-                gh = GitHubClient.for_user(user)
-                resp = gh.create_issue_comment(
-                    f"{repo.upstream_owner}/{repo.upstream_name}", issue.github_number, text
-                )
-                c.posted_text = text
-                c.status = "posted"
-                c.posted_url = resp.get("html_url")
-                c.github_comment_id = resp.get("id")
-                c.posted_at = datetime.now(UTC)
-            except GitHubError as exc:
-                emit_log(run_id, "warn", f"comment post failed: {exc.code}", stage="post_comment")
-                if _pause_repo_on_comment_forbidden(repo, exc):
-                    emit_log(run_id, "warn", "repo paused: github_comment_forbidden", stage="post_comment")
-                c.status = "skipped"
+            c.status = "draft"
+            emit_log(run_id, "info", "comment draft retained locally", stage="post_comment")
         else:
             c.status = "skipped"
         db.commit()

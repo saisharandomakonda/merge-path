@@ -19,39 +19,25 @@ from app.db.models import (
     PullRequest,
     Repository,
     RepositoryPRPatterns,
-    User,
 )
 from app.db.session import session_scope
 from app.log_bus import emit_log
 from app.services import openai_client
-from app.services.github_client import GitHubClient, GitHubError
-
-_BANNED_BODY = ("thanks", "please", "I will", "I have", "in this PR I")
-_HYPE_TITLE = ("amazing", "improved", "better", "comprehensive")
 
 
 def validate_pr(title: str, body: str, issue_number: int | None) -> tuple[bool, str | None]:
-    if not title or len(title) > 70:
+    """Keep only structural local-draft checks; style review belongs to M3."""
+
+    del issue_number
+    if not title or not title.strip():
         return False, "title_length"
-    if any(h in title.lower() for h in _HYPE_TITLE):
-        return False, "title_hype"
-    if not body:
+    if not body or not body.strip():
         return False, "empty_body"
-    word_count = len(body.split())
-    if word_count > 250:
-        return False, "body_too_long"
-    if "## What changed" not in body or "## Why" not in body or "## How tested" not in body:
-        return False, "missing_sections"
-    if issue_number is not None and f"Fixes #{issue_number}" not in body and f"Closes #{issue_number}" not in body:
-        return False, "missing_fixes_line"
-    if any(b in body.lower() for b in _BANNED_BODY):
-        return False, "banned_phrase"
     return True, None
 
 
 def _deterministic(title_pattern: str, issue: Issue | None, plan: FixPlan | None,
                    patch: Patch | None, test_command: str) -> tuple[str, str]:
-    issue_number = issue.github_number if issue else 0
     title_text = (issue.title if issue else "") or "fix"
     title_text = title_text.lower().strip()
     if title_pattern == "fix(<scope>): <desc>":
@@ -65,26 +51,20 @@ def _deterministic(title_pattern: str, issue: Issue | None, plan: FixPlan | None
     files = (patch.files_modified or []) if patch else []
     regression = files[0] if files else "(none)"
     body = (
-        f"## What changed\n\n"
-        f"{(plan.approach if plan else 'Smallest fix for the issue.') or 'Smallest fix for the issue.'}\n\n"
-        f"## Why\n\n"
-        f"{(plan.root_cause if plan else 'See linked issue.') or 'See linked issue.'}\n\n"
-        f"## How tested\n\n"
-        f"- Existing tests: passed\n"
-        f"- Regression test: `{regression}`\n"
-        f"- Validation: `{test_command}`\n\n"
-        f"Fixes #{issue_number}\n"
+        f"{(plan.approach if plan else 'Smallest tested change for the reported behavior.') or 'Smallest tested change for the reported behavior.'}\n\n"
+        f"Evidence: {(plan.root_cause if plan else 'See the linked issue and evidence bundle.') or 'See the linked issue and evidence bundle.'}\n"
+        f"Validation: `{test_command or 'recorded in the evidence bundle'}`\n"
+        f"Regression coverage: `{regression}`\n"
     )
     return title, body
 
 
 _PR_SYSTEM = (
-    "You write GitHub pull request titles and bodies for OSS contributions. "
-    "Body must follow this exact structure (sections in this order): "
-    "## What changed, ## Why, ## How tested, then a 'Fixes #N' line. "
-    "Total body word count <= 250. Title <= 70 chars, lowercase except acronyms, "
-    "no trailing period, no emoji, no marketing language, no 'I' or 'me'. "
-    "Output strict JSON ONLY: {\"title\": ..., \"body\": ...}. No prose."
+    "Write an evidence-first GitHub pull request title and body for an OSS contribution. "
+    "Use only supplied facts, match observed repository conventions when present, "
+    "and do not make promises or invent validation. There is no fixed heading, "
+    "word-count, phrase, or closing-line template. Output strict JSON ONLY: "
+    "{\"title\": ..., \"body\": ...}."
 )
 
 
@@ -103,10 +83,8 @@ def _draft_with_openai(
     stub = json.dumps({
         "title": "fix: address the issue",
         "body": (
-            "## What changed\n\nMinimal fix for the issue.\n\n"
-            "## Why\n\nSee linked issue.\n\n"
-            "## How tested\n\n- Existing tests: passed\n\n"
-            f"Fixes #{issue.github_number if issue else 0}"
+            "Small tested fix for the reported behavior. "
+            "Validation details are recorded in the evidence bundle."
         ),
     })
     text = openai_client.chat(
@@ -135,12 +113,12 @@ def _buffer_window(median_review_hours: float | None) -> tuple[datetime, datetim
     return buf, grace
 
 
-def open_for_issue(repo_id: int, issue_id: int, run_id: int) -> None:
+def draft_for_issue(repo_id: int, issue_id: int, run_id: int) -> None:
+    """Persist a local PR draft; M2 never calls GitHub from this service."""
     db = session_scope()
     try:
         repo = db.query(Repository).filter(Repository.id == repo_id).first()
         issue = db.query(Issue).filter(Issue.id == issue_id).first()
-        user = db.query(User).filter(User.id == repo.user_id).first() if repo else None
         plan = db.query(FixPlan).filter(FixPlan.issue_id == issue.id).order_by(FixPlan.id.desc()).first() if issue else None
         patch = db.query(Patch).filter(Patch.issue_id == issue.id).order_by(Patch.id.desc()).first() if issue else None
         patterns = db.query(RepositoryPRPatterns).filter(RepositoryPRPatterns.repo_id == repo_id).first() if repo else None
@@ -175,44 +153,29 @@ def open_for_issue(repo_id: int, issue_id: int, run_id: int) -> None:
 
         pr.title = title
         pr.body = body
-        pr.opened_at = datetime.now(timezone.utc)
         pr.buffer_until = buf
         pr.grace_until = grace
-        pr.status = "open"
+        pr.status = "draft"
+        emit_log(run_id, "info", "PR draft prepared locally", stage="draft_proposal")
 
-        # Try real PR creation if we have a PAT
-        try:
-            gh = GitHubClient.for_user(user)
-            head = f"{repo.fork_owner}:{pr.fork_branch_name}"
-            full = f"{repo.upstream_owner}/{repo.upstream_name}"
-            existing = gh.list_pulls_by_head(full, head)
-            existing_open = next((p for p in existing if p.get("state") == "open"), None)
-            if existing_open:
-                pr.upstream_pr_number = existing_open.get("number")
-                pr.upstream_url = existing_open.get("html_url")
-            else:
-                opened = gh.create_pull(
-                    full, title=title, body=body, head=head,
-                    base=repo.upstream_default_branch, maintainer_can_modify=True,
-                )
-                pr.upstream_pr_number = opened.get("number")
-                pr.upstream_url = opened.get("html_url")
-            emit_log(run_id, "info", f"PR opened: {pr.upstream_url}", stage="open_pr")
-        except GitHubError as exc:
-            emit_log(run_id, "warn", f"PR open via API failed: {exc.code}; persisted locally", stage="open_pr")
-
-        issue.status = "pr_opened"
+        issue.status = "proposal_ready"
         db.commit()
     finally:
         db.close()
 
 
-def open_for_no_brainer(repo_id: int, nb_id: int, run_id: int) -> None:
+def open_for_issue(repo_id: int, issue_id: int, run_id: int) -> None:
+    """Compatibility alias that now creates a local draft only."""
+
+    draft_for_issue(repo_id, issue_id, run_id)
+
+
+def draft_for_no_brainer(repo_id: int, nb_id: int, run_id: int) -> None:
+    """Persist a no-brainer local draft; M2 never calls GitHub here."""
     db = session_scope()
     try:
         repo = db.query(Repository).filter(Repository.id == repo_id).first()
         nb = db.query(NoBrainerOpportunity).filter(NoBrainerOpportunity.id == nb_id).first()
-        user = db.query(User).filter(User.id == repo.user_id).first() if repo else None
         pr = db.query(PullRequest).filter(
             PullRequest.repo_id == repo_id, PullRequest.no_brainer_id == nb_id
         ).first() if repo and nb else None
@@ -231,34 +194,20 @@ def open_for_no_brainer(repo_id: int, nb_id: int, run_id: int) -> None:
         )
         pr.title = title
         pr.body = body
-        pr.opened_at = datetime.now(timezone.utc)
         buf, grace = _buffer_window(None)
         pr.buffer_until = buf
         pr.grace_until = grace
-        pr.status = "open"
+        pr.status = "draft"
+        emit_log(run_id, "info", "no-brainer PR draft prepared locally", stage="draft_proposal")
 
-        try:
-            gh = GitHubClient.for_user(user)
-            head = f"{repo.fork_owner}:{pr.fork_branch_name}"
-            full = f"{repo.upstream_owner}/{repo.upstream_name}"
-            existing = gh.list_pulls_by_head(full, head)
-            existing_open = next((p for p in existing if p.get("state") == "open"), None)
-            if existing_open:
-                pr.upstream_pr_number = existing_open.get("number")
-                pr.upstream_url = existing_open.get("html_url")
-            else:
-                opened = gh.create_pull(
-                    full, title=title, body=body, head=head,
-                    base=repo.upstream_default_branch, maintainer_can_modify=True,
-                )
-                pr.upstream_pr_number = opened.get("number")
-                pr.upstream_url = opened.get("html_url")
-            emit_log(run_id, "info", f"no-brainer PR opened: {pr.upstream_url}", stage="open_pr")
-        except GitHubError as exc:
-            emit_log(run_id, "warn", f"PR open via API failed: {exc.code}; persisted locally", stage="open_pr")
-
-        nb.status = "pr_opened"
+        nb.status = "proposal_ready"
         nb.pr_id = pr.id
         db.commit()
     finally:
         db.close()
+
+
+def open_for_no_brainer(repo_id: int, nb_id: int, run_id: int) -> None:
+    """Compatibility alias that now creates a local draft only."""
+
+    draft_for_no_brainer(repo_id, nb_id, run_id)

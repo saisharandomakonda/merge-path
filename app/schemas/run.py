@@ -16,6 +16,8 @@ class RunRow(BaseModel):
     no_brainer_id: int | None = None
     stage: str | None = None
     status: str
+    decision_path: str | None = None
+    decision_reason: str | None = None
     started_at: datetime | None = None
     finished_at: datetime | None = None
 
@@ -23,6 +25,7 @@ class RunRow(BaseModel):
 class RunDetail(RunRow):
     abandon_reason: str | None = None
     error: str | None = None
+    decision_context: dict[str, Any] | None = None
     log_count: int = 0
 
 

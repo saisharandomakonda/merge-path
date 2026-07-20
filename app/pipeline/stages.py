@@ -16,14 +16,25 @@ ONBOARDING_STAGES = [
     "done",
 ]
 
-# Engagement pipeline ordering (comment-first contact, no code yet)
-ENGAGEMENT_STAGES = [
+# Contribution-first pipeline ordering.  A run selects one path after
+# investigation; only `contribute` can reach patch preparation.
+CONTRIBUTION_STAGES = [
+    "preflight",
     "reproduce",
     "investigate_issue",
-    "first_comment",
-    "mark_commented",
+    "decide_contribution_path",
+    "plan_fix",
+    "generate_patch",
+    "validate",
+    "guardrail",
+    "prepare_branch",
+    "draft_proposal",
     "done",
 ]
+
+# Legacy API name retained only for existing clients; it has the exact same
+# non-commenting stages as a contribution run.
+ENGAGEMENT_STAGES = CONTRIBUTION_STAGES
 
 # Issue-fix pipeline ordering
 ISSUE_FIX_STAGES = [
@@ -61,7 +72,9 @@ STAGE_TIMEOUTS_SECONDS: dict[str, int] = {
     "build_repo_understanding": 60,
     "kickoff_engagement": 30,
     "reproduce": 600,
+    "preflight": 30,
     "investigate_issue": 90,
+    "decide_contribution_path": 15,
     "first_comment": 30,
     "mark_commented": 5,
     "plan_fix": 300,
@@ -73,4 +86,6 @@ STAGE_TIMEOUTS_SECONDS: dict[str, int] = {
     "open_pr": 30,
     "schedule_traction": 5,
     "prepare": 30,
+    "prepare_branch": 60,
+    "draft_proposal": 60,
 }

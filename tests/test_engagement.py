@@ -185,28 +185,26 @@ def _chat_returns_good(**kwargs):
     return _GOOD
 
 
-def test_run_first_contact_posts_comment(tmp_env):
+def test_run_first_contact_retains_a_local_draft(tmp_env):
     from app.db.models import IssueComment
     from app.db.session import session_scope
     from app.services import comment_planner
 
     repo_id, issue_id = _seed_repo_and_issue()
     _seed_comment_decision(issue_id)
-    with patch("app.services.openai_client.chat", _chat_returns_good), patch(
-        "app.services.github_client.GitHubClient.create_issue_comment", _gh_comment
-    ):
+    with patch("app.services.openai_client.chat", _chat_returns_good):
         posted = comment_planner.run_first_contact(repo_id, issue_id, run_id=1)
-    assert posted is True
+    assert posted is False
 
     s = session_scope()
     try:
         c = s.query(IssueComment).filter(IssueComment.issue_id == issue_id).first()
         assert c is not None
         assert c.kind == "first_contact"
-        assert c.status == "posted"
-        assert c.posted_text
-        assert "`parser.py:tokenize`" in c.posted_text
-        assert c.posted_at is not None
+        assert c.status == "draft"
+        assert c.drafted_text
+        assert "`parser.py:tokenize`" in c.drafted_text
+        assert c.posted_at is None
     finally:
         s.close()
 
@@ -228,11 +226,11 @@ def test_run_first_contact_retry_uses_validation_feedback(tmp_env):
         return _GOOD
 
     with patch("app.services.openai_client.chat", chat_with_grounded_retry), patch(
-        "app.services.github_client.GitHubClient.create_issue_comment", _gh_comment
-    ), patch("app.services.comment_planner.emit_log"):
+        "app.services.comment_planner.emit_log"
+    ):
         posted = comment_planner.run_first_contact(repo_id, issue_id, run_id=1)
 
-    assert posted is True
+    assert posted is False
     assert len(prompts) == 2
     assert "failed validation with `no_grounding`" in prompts[1]
 
@@ -269,27 +267,25 @@ def test_run_first_contact_idempotent(tmp_env):
     assert posted is False
 
 
-def test_run_first_contact_pauses_repo_when_github_forbids_comment(tmp_env):
+def test_run_first_contact_never_attempts_a_github_comment(tmp_env):
     from app.db.models import IssueComment, Repository
     from app.db.session import session_scope
     from app.services import comment_planner
 
     repo_id, issue_id = _seed_repo_and_issue()
     _seed_comment_decision(issue_id)
-    with patch("app.services.openai_client.chat", _chat_returns_good), patch(
-        "app.services.github_client.GitHubClient.create_issue_comment", _gh_forbidden
-    ):
+    with patch("app.services.openai_client.chat", _chat_returns_good):
         posted = comment_planner.run_first_contact(repo_id, issue_id, run_id=1)
 
     assert posted is False
     s = session_scope()
     try:
         repo = s.query(Repository).filter(Repository.id == repo_id).first()
-        assert repo.paused is True
-        assert repo.pause_reason == "github_comment_forbidden"
+        assert repo.paused is False
+        assert repo.pause_reason is None
         c = s.query(IssueComment).filter(IssueComment.issue_id == issue_id).first()
         assert c is not None
-        assert c.status == "skipped"
+        assert c.status == "draft"
         assert c.posted_url is None
     finally:
         s.close()
@@ -298,7 +294,7 @@ def test_run_first_contact_pauses_repo_when_github_forbids_comment(tmp_env):
 # --- full engagement pipeline ---------------------------------------------
 
 
-def test_engagement_pipeline_end_to_end(tmp_env):
+def test_engagement_compatibility_pipeline_records_a_silent_skip(tmp_env):
     from app.db.models import Issue, IssueComment, PipelineRun
     from app.db.session import session_scope
     from app.pipeline.orchestrator import run_pipeline_sync
@@ -324,7 +320,7 @@ def test_engagement_pipeline_end_to_end(tmp_env):
         "app.services.issue_investigation.build", return_value=True
     ), patch(
         "app.services.openai_client.chat", _chat_returns_good
-    ), patch("app.services.github_client.GitHubClient.create_issue_comment", _gh_comment):
+    ):
         run_pipeline_sync(run_id)
 
     s = session_scope()
@@ -332,14 +328,14 @@ def test_engagement_pipeline_end_to_end(tmp_env):
         run = s.query(PipelineRun).filter(PipelineRun.id == run_id).first()
         assert run.status == "succeeded", f"status={run.status} stage={run.stage} abandon={run.abandon_reason} err={run.error}"
         issue = s.query(Issue).filter(Issue.id == issue_id).first()
-        assert issue.status == "commented"
+        assert issue.status == "detected"
         c = s.query(IssueComment).filter(IssueComment.issue_id == issue_id, IssueComment.kind == "first_contact").first()
-        assert c is not None and c.status == "posted"
+        assert c is None
     finally:
         s.close()
 
 
-def test_engagement_pipeline_abandons_on_low_repro(tmp_env):
+def test_engagement_compatibility_pipeline_does_not_comment_on_low_repro(tmp_env):
     from app.db.models import Issue, PipelineRun
     from app.db.session import session_scope
     from app.pipeline.orchestrator import run_pipeline_sync
@@ -360,14 +356,16 @@ def test_engagement_pipeline_abandons_on_low_repro(tmp_env):
         return_value=PreflightDecision(ok=True),
     ), patch(
         "app.services.issue_preflight.user_logins", return_value={"me"}
-    ), patch("app.services.repro_engine.run", return_value=False):
+    ), patch("app.services.repro_engine.run", return_value=False), patch(
+        "app.services.issue_investigation.build", return_value=False
+    ):
         run_pipeline_sync(run_id)
 
     s = session_scope()
     try:
         run = s.query(PipelineRun).filter(PipelineRun.id == run_id).first()
-        assert run.status == "abandoned"
-        assert run.abandon_reason == "repro_confidence_below_threshold"
+        assert run.status == "succeeded"
+        assert run.decision_path == "silent_skip"
         issue = s.query(Issue).filter(Issue.id == issue_id).first()
         assert issue.status == "detected"  # unchanged
     finally:

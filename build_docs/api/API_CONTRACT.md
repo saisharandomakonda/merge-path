@@ -32,11 +32,19 @@ No-op kept for spec compatibility. Returns
 
 ---
 
-## Evidence and action ledger (M1, read-only)
+## Evidence and action ledger (M1 + M2, read-only)
 
 These endpoints expose the local audit ledger. They intentionally have no
 `POST`, `PUT`, `PATCH`, or `DELETE` variants. Internal services create records;
 M1 does not execute GitHub actions.
+
+### `POST /issues/:id/contribute`
+
+Queues one local `contribution` run. The run chooses `contribute`,
+`ask_one_question`, `reply_to_review`, or `silent_skip`; it can create only
+local evidence and proposal records. It never writes to GitHub. The older
+`/issues/:id/engage`, `/retry`, and `/fast-track` routes are compatibility
+aliases that now queue the same non-executing contribution flow.
 
 ### `GET /evidence`
 

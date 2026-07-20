@@ -80,10 +80,10 @@ def test_no_brainer_pipeline(tmp_env, monkeypatch):
             f"abandon={run.abandon_reason} err={run.error}"
         )
         nb = s.query(NoBrainerOpportunity).filter(NoBrainerOpportunity.id == nb_id).first()
-        assert nb.status == "pr_opened"
+        assert nb.status == "proposal_ready"
         pr = s.query(PullRequest).filter(PullRequest.no_brainer_id == nb.id).first()
         assert pr is not None
-        assert pr.status == "open"
-        assert pr.upstream_pr_number == 4242
+        assert pr.status == "draft"
+        assert pr.upstream_pr_number is None
     finally:
         s.close()

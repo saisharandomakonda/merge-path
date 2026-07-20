@@ -741,6 +741,9 @@ class PipelineRun(Base):
     kind: Mapped[str] = mapped_column(String(20))  # onboarding | issue_fix | no_brainer_fix | rescan
     stage: Mapped[str | None] = mapped_column(String(40))
     status: Mapped[str] = mapped_column(String(16), default="pending")
+    decision_path: Mapped[str | None] = mapped_column(String(24))
+    decision_reason: Mapped[str | None] = mapped_column(Text)
+    decision_context: Mapped[dict | None] = mapped_column(JSON)
 
     cancel_requested: Mapped[bool] = mapped_column(Boolean, default=False)
     abandon_reason: Mapped[str | None] = mapped_column(Text)

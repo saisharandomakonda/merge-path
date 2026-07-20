@@ -246,21 +246,10 @@ def reply_for_issue(
         rec.status = "skipped"
         db.commit()
         return "draft_invalid"
-    try:
-        resp = gh.create_issue_comment(full, issue.github_number, text)
-        rec.posted_text = text
-        rec.status = "posted"
-        rec.posted_url = resp.get("html_url")
-        rec.github_comment_id = resp.get("id")
-        rec.posted_at = datetime.now(UTC)
-    except GitHubError as exc:
-        rec.status = "skipped"
-        _log.warning("discussion reply post failed for issue %s: %s", issue.id, exc.message)
-        db.commit()
-        return "post_failed"
+    rec.status = "draft"
     db.commit()
-    _log.info("discussion reply posted on issue %s", issue.id)
-    return "posted"
+    _log.info("discussion reply drafted locally for issue %s", issue.id)
+    return "drafted"
 
 
 async def run_discussion_engager(ctx: dict[str, Any]) -> dict[str, int]:
@@ -269,12 +258,9 @@ async def run_discussion_engager(ctx: dict[str, Any]) -> dict[str, int]:
 
 def run_discussion_engager_sync() -> dict[str, int]:
     if not settings.discussion_engager_enabled:
-        return {"checked": 0, "posted": 0, "skipped": 0, "cap": 0}
+        return {"checked": 0, "drafted": 0, "skipped": 0, "cap": 0}
     db = session_scope()
     try:
-        budget = settings.discussion_max_per_day - _replies_today(db)
-        if budget <= 0:
-            return {"checked": 0, "posted": 0, "skipped": 0, "cap": settings.discussion_max_per_day}
         user = db.query(User).first()
         gh = GitHubClient.for_user(user)
         issues = (
@@ -283,18 +269,16 @@ def run_discussion_engager_sync() -> dict[str, int]:
             .order_by(Issue.score.desc().nullslast())
             .all()
         )
-        counts = {"checked": 0, "posted": 0, "skipped": 0, "cap": settings.discussion_max_per_day}
+        counts = {"checked": 0, "drafted": 0, "skipped": 0, "cap": 0}
         for issue in issues:
-            if counts["posted"] >= budget:
-                break
             counts["checked"] += 1
             try:
                 outcome = reply_for_issue(db, issue, gh)
             except Exception as exc:  # pragma: no cover -- defensive
                 _log.warning("discussion engager failed for issue %s: %s", issue.id, exc)
                 continue
-            if outcome == "posted":
-                counts["posted"] += 1
+            if outcome == "drafted":
+                counts["drafted"] += 1
             else:
                 counts["skipped"] += 1
         _log.info("discussion engager: %s", counts)
