@@ -36,6 +36,9 @@ class Settings(BaseSettings):
     # Environment-only master switch. External GitHub mutations stay disabled
     # throughout local development, replay, and shadow operation.
     github_writes_enabled: bool = False
+    # Required only for state-changing operator controls. This is deliberately
+    # separate from the GitHub token and never sent in a read request.
+    operator_control_token: str | None = Field(default=None, repr=False)
     git_commit_name: str = "Mergepath"
     git_commit_email: str = "mergepath@local"
     encryption_key: str | None = Field(default=None, repr=False)

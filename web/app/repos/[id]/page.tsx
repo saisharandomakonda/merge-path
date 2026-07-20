@@ -18,14 +18,6 @@ export default function RepoDetail() {
   const qc = useQueryClient();
   const repo = useQuery({ queryKey: ["repo", id], queryFn: () => api<any>(`/repos/${id}`) });
 
-  const pause = useMutation({
-    mutationFn: () => postJson(`/repos/${id}/pause`, { reason: "user paused" }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["repo", id] }),
-  });
-  const resume = useMutation({
-    mutationFn: () => postJson(`/repos/${id}/resume`, {}),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["repo", id] }),
-  });
   const rescan = useMutation({
     mutationFn: () => postJson(`/repos/${id}/rescan`, {}),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["repo", id] }),
@@ -43,11 +35,7 @@ export default function RepoDetail() {
         </h1>
         <div className="flex flex-wrap gap-2">
           <button className="btn secondary" onClick={() => rescan.mutate()}>Rescan</button>
-          {r.paused ? (
-            <button className="btn" onClick={() => resume.mutate()}>Resume</button>
-          ) : (
-            <button className="btn secondary" onClick={() => pause.mutate()}>Pause</button>
-          )}
+          <Link href="/queue" className="btn secondary">Open secure controls</Link>
         </div>
       </div>
       <div className="text-sm text-gray-600">

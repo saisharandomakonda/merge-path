@@ -92,11 +92,20 @@ def test_pause_resume(client):
                               "fork_url": "https://github.com/myname/react"})
     rid = r.json()["id"]
 
-    rp = client.post(f"/api/v1/repos/{rid}/pause", json={"reason": "manual"})
-    assert rp.status_code == 200
-    assert rp.json()["paused"] is True
-    rr = client.post(f"/api/v1/repos/{rid}/resume")
-    assert rr.json()["paused"] is False
+    from app.config import settings
+
+    previous_token = settings.operator_control_token
+    settings.operator_control_token = "test-local-control-token"
+    try:
+        headers = {"X-Mergepath-Control-Token": "test-local-control-token"}
+        rp = client.post(f"/api/v1/repos/{rid}/pause", json={"reason": "manual"}, headers=headers)
+        assert rp.status_code == 200
+        assert rp.json()["paused"] is True
+        rr = client.post(f"/api/v1/repos/{rid}/resume", json={"reason": "manual resume"}, headers=headers)
+        assert rr.status_code == 200
+        assert rr.json()["paused"] is False
+    finally:
+        settings.operator_control_token = previous_token
 
 
 def test_settings_pat_invalid(client, monkeypatch):

@@ -3,11 +3,12 @@
 const BASE = "/api/v1";
 
 export async function api<T = unknown>(path: string, init?: RequestInit): Promise<T> {
+  const { headers: initHeaders, ...requestInit } = init ?? {};
   const r = await fetch(`${BASE}${path}`, {
     cache: "no-store",
     credentials: "same-origin",
-    headers: { "content-type": "application/json", ...(init?.headers || {}) },
-    ...init,
+    ...requestInit,
+    headers: { "content-type": "application/json", ...(initHeaders || {}) },
   });
   if (!r.ok) {
     let body: unknown = null;
@@ -25,8 +26,12 @@ export async function api<T = unknown>(path: string, init?: RequestInit): Promis
   return (await r.json()) as T;
 }
 
-export async function postJson<T = unknown>(path: string, body: unknown): Promise<T> {
-  return api<T>(path, { method: "POST", body: JSON.stringify(body) });
+export async function postJson<T = unknown>(
+  path: string,
+  body: unknown,
+  init?: Omit<RequestInit, "method" | "body">,
+): Promise<T> {
+  return api<T>(path, { ...init, method: "POST", body: JSON.stringify(body) });
 }
 
 export async function putJson<T = unknown>(path: string, body: unknown): Promise<T> {

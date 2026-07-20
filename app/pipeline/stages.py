@@ -29,6 +29,7 @@ CONTRIBUTION_STAGES = [
     "guardrail",
     "prepare_branch",
     "draft_proposal",
+    "independent_review",
     "done",
 ]
 
@@ -88,4 +89,5 @@ STAGE_TIMEOUTS_SECONDS: dict[str, int] = {
     "prepare": 30,
     "prepare_branch": 60,
     "draft_proposal": 60,
+    "independent_review": 30,
 }

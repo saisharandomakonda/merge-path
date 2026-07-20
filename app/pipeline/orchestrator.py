@@ -242,6 +242,7 @@ def _contribution_stage(run_id: int, repo_id: int, stage: str) -> None:
         contribution_proposer,
         git_ops,
         guardrails,
+        independent_review,
         issue_investigation,
         issue_preflight,
         pr_writer,
@@ -309,6 +310,10 @@ def _contribution_stage(run_id: int, repo_id: int, stage: str) -> None:
                 if stage == "draft_proposal":
                     contribution_proposer.prepare_proposal(db, run_id=run_id)
                     db.commit()
+                elif stage == "independent_review":
+                    proposal = contribution_proposer.prepare_proposal(db, run_id=run_id)
+                    independent_review.review_proposal(db, proposal_id=proposal.id)
+                    db.commit()
                 else:
                     emit_log(
                         run_id,
@@ -347,6 +352,17 @@ def _contribution_stage(run_id: int, repo_id: int, stage: str) -> None:
                 issue = db.get(Issue, issue_id)
                 if issue is not None and proposal.action_type != "silent_skip":
                     issue.status = "proposal_ready"
+                db.commit()
+            finally:
+                db.close()
+        elif stage == "independent_review":
+            db = session_scope()
+            try:
+                proposal = contribution_proposer.prepare_proposal(db, run_id=run_id)
+                review_status = independent_review.review_proposal(db, proposal_id=proposal.id)
+                issue = db.get(Issue, issue_id)
+                if issue is not None and proposal.action_type != "silent_skip":
+                    issue.status = "review_ready" if review_status in {"allowed", "human_review"} else "proposal_blocked"
                 db.commit()
             finally:
                 db.close()

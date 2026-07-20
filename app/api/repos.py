@@ -16,8 +16,10 @@ from app.db.models import (
 )
 from app.db.session import get_db
 from app.pipeline.queue import enqueue_run
-from app.schemas.repo import PauseRequest, RepoCreateRequest, RepoDetail, RepoOut, RepoSide
+from app.schemas.ledger import OperatorControlRequest
+from app.schemas.repo import RepoCreateRequest, RepoDetail, RepoOut, RepoSide
 from app.services.github_client import GitHubClient, GitHubError
+from app.services.operator_controls import require_operator_control, set_repository_pause
 from app.utils.repo_url import parse_github_url
 
 router = APIRouter()
@@ -274,28 +276,45 @@ def rescan_repo(
 @router.post("/repos/{repo_id}/pause")
 def pause_repo(
     repo_id: int,
-    body: PauseRequest,
+    body: OperatorControlRequest,
     db: Session = Depends(get_db),
     user: User = Depends(current_user),
+    _control: None = Depends(require_operator_control),
 ) -> dict:
     repo = db.query(Repository).filter(Repository.id == repo_id, Repository.user_id == user.id).first()
     if not repo:
         raise HTTPException(status_code=404, detail={"error": "repo_not_found", "message": "no such repo"})
-    repo.paused = True
-    repo.pause_reason = body.reason
+    audit = set_repository_pause(
+        db,
+        repo=repo,
+        actor_user_id=user.id,
+        paused=True,
+        reason=body.reason,
+    )
     db.commit()
-    return {"id": repo.id, "paused": True, "pause_reason": body.reason}
+    return {"id": repo.id, "paused": True, "pause_reason": repo.pause_reason, "audit_id": audit.id}
 
 
 @router.post("/repos/{repo_id}/resume")
-def resume_repo(repo_id: int, db: Session = Depends(get_db), user: User = Depends(current_user)) -> dict:
+def resume_repo(
+    repo_id: int,
+    body: OperatorControlRequest,
+    db: Session = Depends(get_db),
+    user: User = Depends(current_user),
+    _control: None = Depends(require_operator_control),
+) -> dict:
     repo = db.query(Repository).filter(Repository.id == repo_id, Repository.user_id == user.id).first()
     if not repo:
         raise HTTPException(status_code=404, detail={"error": "repo_not_found", "message": "no such repo"})
-    repo.paused = False
-    repo.pause_reason = None
+    audit = set_repository_pause(
+        db,
+        repo=repo,
+        actor_user_id=user.id,
+        paused=False,
+        reason=body.reason,
+    )
     db.commit()
-    return {"id": repo.id, "paused": False}
+    return {"id": repo.id, "paused": False, "audit_id": audit.id}
 
 
 @router.get("/repos/{repo_id}/health")

@@ -397,7 +397,7 @@ def index_body() -> str:
   </div>
   <div class="hero-aside" aria-label="Architecture status">
     <div class="status-line"><span class="status-dot"></span><div><strong>M0 complete</strong><span>Fail-closed baseline committed and under review</span></div></div>
-    <div class="status-line"><span class="status-dot"></span><div><strong>M2 locally complete</strong><span>Four-path proposals are evidence-bound and non-executing</span></div></div>
+    <div class="status-line"><span class="status-dot"></span><div><strong>M3 locally complete</strong><span>Independent review and authenticated local controls remain non-executing</span></div></div>
   </div>
 </section>
 
@@ -591,7 +591,7 @@ def milestones_body() -> str:
     return f"""
 <section class="hero">
   <div><p class="eyebrow">Implementation plan</p><h1>Eight gates to safe autonomy.</h1><p class="lede">Each milestone is a separate implementation PR. Public first-contact posting stays paused until shadow, canary, rollback, and reconciliation prove the system is safe.</p><div class="badge-row"><span class="badge blue">One milestone = one PR</span><span class="badge amber">Exit tests required</span><span class="badge rose">No public-repo dev tests</span></div></div>
-  <div class="hero-aside"><div class="status-line"><span class="status-dot"></span><div><strong>M0 to M2 complete locally</strong><span>Fail-closed baseline, ledger, and four-path pipeline</span></div></div><div class="status-line"><span class="status-dot amber"></span><div><strong>Next implementation</strong><span>M3 independent self-review</span></div></div></div>
+  <div class="hero-aside"><div class="status-line"><span class="status-dot"></span><div><strong>M0 to M3 complete locally</strong><span>Fail-closed baseline, ledger, contribution paths, and independent review</span></div></div><div class="status-line"><span class="status-dot amber"></span><div><strong>Next implementation</strong><span>M4 outcome observer and follow-through</span></div></div></div>
 </section>
 
 <section class="section" aria-labelledby="map-title">
@@ -666,7 +666,7 @@ def data_model_body() -> str:
     return f"""
 <section class="hero">
   <div><p class="eyebrow">Canonical data model</p><h1>Store facts once.<br>Derive decisions safely.</h1><p class="lede">Evidence, proposals, reviews, actions, observations, labels, evaluations, and policy versions remain distinct so learning never rewrites history.</p><div class="badge-row"><span class="badge blue">Append-only evidence</span><span class="badge green">Idempotent actions</span><span class="badge amber">Versioned labels</span><span class="badge rose">Immutable rollback history</span></div></div>
-  <div class="hero-aside"><div class="status-line"><span class="status-dot"></span><div><strong>M1 and M2 migrations implemented</strong><span>Ledger tables plus auditable pipeline decisions through Alembic 0009</span></div></div><div class="status-line"><span class="status-dot amber"></span><div><strong>Execution remains disabled</strong><span>Public actions are non-executing local intent records</span></div></div></div>
+  <div class="hero-aside"><div class="status-line"><span class="status-dot"></span><div><strong>M1 to M3 migrations implemented</strong><span>Ledger, contribution decisions, policy-bound reviews, and local control audits through Alembic 0010</span></div></div><div class="status-line"><span class="status-dot amber"></span><div><strong>Execution remains disabled</strong><span>Public actions are non-executing local intent records</span></div></div></div>
 </section>
 
 <section class="section" aria-labelledby="domains-title">

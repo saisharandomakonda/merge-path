@@ -67,6 +67,29 @@ Payloads are redacted before persistence and bound to `payload_hash`.
 Returns the proposal, append-only exact-hash review decisions, and its optional
 public-action outbox receipt.
 
+### `GET /review-queue`
+
+Returns the current user-scoped operator queue. Each item includes the redacted
+proposal, repository identity, immutable evidence summary, and reviewer reason
+codes. It is a read-only local view; `writes_enabled` remains false in M3.
+
+### `POST /proposals/:id/review`
+
+Re-runs deterministic and advisory M3 review over the stored proposal. It does
+not create an outbox row or contact GitHub.
+
+### `POST /proposals/:id/approve` and `POST /proposals/:id/reject`
+
+Require a JSON `{ "reason": "..." }` plus the environment-held
+`X-Mergepath-Control-Token` header. Both append an immutable operator audit
+record; approval cannot override a deterministic block. Neither endpoint
+executes a GitHub mutation.
+
+### `POST /repos/:id/pause` and `POST /repos/:id/resume`
+
+Use the same authenticated header and reason body. They update only the local
+repository pause state and create an immutable operator audit record.
+
 ### `GET /playbooks`
 
 Filters: `repo_id`, `status`. Returns immutable repository policy/convention

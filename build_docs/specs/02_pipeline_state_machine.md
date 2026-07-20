@@ -13,7 +13,7 @@ runs persist `decision_path`, `decision_reason`, and redacted
 `decision_context` so the operator can inspect why a public action was not
 attempted.
 
-## Current M2 strategy: Contribution-first, local proposal only
+## Current M3 strategy: Contribution-first, independently reviewed local proposal
 
 Every issue that reaches investigation selects exactly one path:
 
@@ -32,12 +32,16 @@ preflight -> reproduce -> investigate_issue -> decide_contribution_path
   -> [contribute only: plan_fix -> generate_patch -> validate -> guardrail
       -> prepare_branch -> draft_proposal]
   -> [question/reply/skip: draft_proposal]
+  -> independent_review
   -> done
 ```
 
-`draft_proposal` creates immutable evidence and a shadow action policy. The
-Public Action Gateway is intentionally non-executing in M2: no comment, fork,
-remote push, or PR mutation is allowed from a pipeline service.
+`draft_proposal` creates immutable evidence and a shadow action policy.
+`independent_review` records deterministic policy, evidence, scope, validation,
+duplication, security, reputation, and follow-through decisions plus an
+advisory maintainer-style critique. The Public Action Gateway remains
+intentionally non-executing in M3: no comment, fork, remote push, or PR
+mutation is allowed from a pipeline service.
 
 ## Historical legacy strategy: Comment-first (Engagement before Fix)
 

@@ -58,6 +58,7 @@ COMMON_HARD_REVIEWERS = frozenset(
         "duplication",
         "security",
         "reputation",
+        "follow_through",
     }
 )
 
@@ -363,12 +364,14 @@ def append_review_decision(
     if proposal.status in {"executed", "invalidated"}:
         raise LedgerValidationError(f"cannot review {proposal.status} proposal")
     evidence_hash = _proposal_evidence_hash(db, proposal)
+    policy_hash = _proposal_policy_hash(db, proposal)
     decision = ReviewDecision(
         proposal_id=proposal.id,
         reviewer_type=draft.reviewer_type,
         reviewer_version=draft.reviewer_version,
         proposal_payload_hash=proposal.payload_hash,
         evidence_content_hash=evidence_hash,
+        policy_content_hash=policy_hash,
         verdict=draft.verdict,
         reason_codes=draft.reason_codes,
         findings=redact_for_storage(draft.findings),
@@ -427,6 +430,7 @@ def evaluate_proposal_reviews(db: Session, proposal: ActionProposal) -> str:
         db.flush()
         return proposal.status
     evidence_hash = _proposal_evidence_hash(db, proposal)
+    policy_hash = _proposal_policy_hash(db, proposal)
     rows = (
         db.query(ReviewDecision)
         .filter(ReviewDecision.proposal_id == proposal.id)
@@ -438,27 +442,32 @@ def evaluate_proposal_reviews(db: Session, proposal: ActionProposal) -> str:
         if (
             row.proposal_payload_hash != proposal.payload_hash
             or row.evidence_content_hash != evidence_hash
+            or row.policy_content_hash != policy_hash
         ):
             continue
         latest[row.reviewer_type] = row
-    escalations = [row for row in latest.values() if row.verdict in {"block", "human_review"}]
-
     required = set(COMMON_HARD_REVIEWERS)
-    if proposal.action_type == "reply_to_review":
-        required.add("follow_through")
     exact_hard = {
         reviewer_type: decision
         for reviewer_type, decision in latest.items()
         if decision.is_hard_gate
     }
-    if any(row.verdict == "block" for row in escalations):
+    if any(row.verdict == "block" for row in exact_hard.values()):
         status = "blocked"
-    elif any(row.verdict == "human_review" for row in escalations):
-        status = "human_review"
     elif not required.issubset(exact_hard):
         status = "reviewing"
-    elif any(exact_hard[name].verdict != "allow" for name in required):
+    elif any(exact_hard[name].verdict == "block" for name in required):
         status = "blocked"
+    elif any(exact_hard[name].verdict == "human_review" for name in required):
+        operator = exact_hard.get("operator_approval")
+        status = "allowed" if operator is not None and operator.verdict == "allow" else "human_review"
+    elif any(
+        not decision.is_hard_gate and decision.verdict in {"block", "human_review"}
+        for decision in latest.values()
+    ):
+        # An advisory critic may ask a human to look, but it may never relax a
+        # deterministic gate or directly authorize a public action.
+        status = "human_review"
     else:
         status = "allowed"
     proposal.status = status
@@ -648,6 +657,15 @@ def _proposal_evidence_hash(db: Session, proposal: ActionProposal) -> str:
     if evidence is None:
         raise LedgerValidationError("proposal evidence does not exist")
     return evidence.content_hash
+
+
+def _proposal_policy_hash(db: Session, proposal: ActionProposal) -> str:
+    if proposal.policy_version_id is None:
+        return _NO_EVIDENCE_HASH
+    policy = db.get(PolicyVersion, proposal.policy_version_id)
+    if policy is None:
+        return _NO_EVIDENCE_HASH
+    return policy.content_hash
 
 
 def _require_sha(value: str, *, length: int, field: str) -> None:

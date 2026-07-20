@@ -14,7 +14,7 @@ Alembic until each target table is implemented.
 | Fix production | `fix_plans`, `patches`, `validation_results` | Plan, diff, Codex result, and command outcomes |
 | Engagement | `issue_comments`, `issue_investigations`, `issue_engagement_replies`, `issue_engagement_snapshots` | Outbound comments, raw/derived replies, current aggregates |
 | Contribution outcome | `pull_requests`, `pr_traction`, `repo_strategy` | Fork-to-upstream PR lifecycle and repository strategy |
-| Evidence and action ledger | `repo_playbook_versions`, `policy_versions`, `evidence_bundles`, `action_proposals`, `review_decisions`, `public_actions` | Versioned proof, exact-content review, and non-executing transactional outbox |
+| Evidence and action ledger | `repo_playbook_versions`, `policy_versions`, `evidence_bundles`, `action_proposals`, `review_decisions`, `operator_control_audits`, `public_actions` | Versioned proof, exact-content review, authenticated local controls, and non-executing transactional outbox |
 | Operations | `pipeline_runs`, `log_events` | State-machine runs, cancellation, errors, local contribution decisions, and live logs |
 
 The two-URL model is load-bearing: `repositories.upstream_*` is the source of
@@ -104,10 +104,17 @@ Append-only reviewer result for an exact proposal payload.
 |---|---|---|
 | `id`, `proposal_id` | PK/FK | |
 | `reviewer_type`, `reviewer_version` | string | Deterministic or advisory reviewer |
-| `proposal_payload_hash`, `evidence_content_hash` | string(64) | Prevent time-of-check/time-of-use drift |
+| `proposal_payload_hash`, `evidence_content_hash`, `policy_content_hash` | string(64) | Prevent payload, evidence, and policy time-of-check/time-of-use drift |
 | `verdict` | enum | `allow`, `human_review`, `block` |
 | `reason_codes`, `findings` | JSON | Auditable explanation |
 | `is_hard_gate` | boolean | Advisory reviewers cannot relax hard gates |
+
+### `operator_control_audits`
+
+Append-only receipt for a local authenticated operator action. It contains the
+actor, exactly one target (`proposal_id` or `repo_id`), `approve`, `reject`,
+`pause`, or `resume`, the redacted human reason, and previous/resulting state.
+The environment-held operator-control token is deliberately not persisted.
 | `created_at` | timestamp | Append-only |
 
 ### `public_actions`
@@ -150,6 +157,10 @@ Transactional outbox plus execution receipt.
 - A non-skip M2 proposal is created only after deterministic evidence checks.
   Missing SHA, missing validated patch, or failed guardrail downgrades to the
   same run's idempotent internal `silent_skip` record.
+- M3 adds `review_decisions.policy_content_hash` and
+  `operator_control_audits` through `0010_add_self_review_controls`. A policy
+  hash mismatch makes all earlier review decisions non-current and forces a
+  fresh deterministic review.
 
 ### `observed_events`
 
@@ -202,8 +213,8 @@ violations, result, and created/finished timestamps.
 
 1. A `public_actions` row requires an allowed proposal, current evidence,
    complete hard-gate reviews, an active/canary policy, and an idempotency key.
-2. A proposal cannot execute when its payload or evidence hash differs from the
-   hashes in any required review decision.
+2. A proposal cannot execute when its payload, evidence, or policy hash differs
+   from the hashes in any required review decision.
 3. A rolled-back policy cannot authorize new outbox rows.
 4. Observed facts are never rewritten to match a later classification.
 5. Human override creates a new label or override record; it does not erase the

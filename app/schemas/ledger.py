@@ -71,3 +71,11 @@ class ReviewDraft(BaseModel):
     reason_codes: list[str] = Field(default_factory=list)
     findings: dict[str, Any] = Field(default_factory=dict)
     is_hard_gate: bool = True
+
+
+class OperatorControlRequest(BaseModel):
+    """Human justification for a state-changing operator control action."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    reason: str = Field(min_length=3, max_length=500)

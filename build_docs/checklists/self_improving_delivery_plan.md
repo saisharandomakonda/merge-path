@@ -91,6 +91,13 @@ downgrades the run to an explicit `silent_skip` proposal.
 
 ## M3 — Independent self-review and operator approval
 
+**Local status (July 20, 2026):** implemented and validated on
+`codex/m3-independent-self-review`; not deployed. Every local proposal now
+receives deterministic and advisory review before it enters the operator queue.
+The queue can record authenticated local approve, reject, pause, and resume
+decisions, but the Public Action Gateway remains non-executing and GitHub
+writes remain disabled.
+
 Deliver:
 
 - deterministic policy, evidence, scope, validation, duplication, security,
@@ -105,6 +112,14 @@ Exit tests:
 - reviewer disagreement on a hard invariant blocks;
 - policy changes between review and execution force re-review;
 - approve/reject/pause actions are authenticated and audited.
+
+**M3 implementation notes:** reviewer decisions bind the proposal payload,
+evidence, and policy content hashes. Policy-hash drift makes prior reviews
+non-current and returns the proposal to `reviewing`. The `maintainer_style`
+critic is advisory only: it can escalate to human review but cannot relax or
+override a deterministic block. State-changing local controls require the
+environment-held `OPERATOR_CONTROL_TOKEN`; the token is never stored in the
+database, returned by an API, or placed in frontend code.
 
 ## M4 — Outcome observer, follow-through, and dashboard
 

@@ -83,6 +83,7 @@ def _review_row(row: ReviewDecision) -> dict[str, Any]:
         "reviewer_version": row.reviewer_version,
         "proposal_payload_hash": row.proposal_payload_hash,
         "evidence_content_hash": row.evidence_content_hash,
+        "policy_content_hash": row.policy_content_hash,
         "verdict": row.verdict,
         "reason_codes": row.reason_codes,
         "findings": row.findings,

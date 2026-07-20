@@ -380,10 +380,45 @@ class ReviewDecision(Base):
     reviewer_version: Mapped[str] = mapped_column(String(40), nullable=False)
     proposal_payload_hash: Mapped[str] = mapped_column(String(64), nullable=False)
     evidence_content_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    policy_content_hash: Mapped[str | None] = mapped_column(String(64))
     verdict: Mapped[str] = mapped_column(String(16), nullable=False)
     reason_codes: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
     findings: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
     is_hard_gate: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+
+
+class OperatorControlAudit(Base):
+    """Append-only record for an authenticated local operator decision."""
+
+    __tablename__ = "operator_control_audits"
+    __table_args__ = (
+        Index("ix_operator_audit_created", "created_at"),
+        Index("ix_operator_audit_proposal", "proposal_id", "created_at"),
+        Index("ix_operator_audit_repo", "repo_id", "created_at"),
+        CheckConstraint(
+            "action in ('approve','reject','pause','resume')",
+            name="ck_operator_audit_action",
+        ),
+        CheckConstraint(
+            "(proposal_id is not null and repo_id is null) "
+            "or (proposal_id is null and repo_id is not null)",
+            name="ck_operator_audit_target",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    actor_user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
+    proposal_id: Mapped[int | None] = mapped_column(
+        ForeignKey("action_proposals.id", ondelete="RESTRICT")
+    )
+    repo_id: Mapped[int | None] = mapped_column(
+        ForeignKey("repositories.id", ondelete="RESTRICT")
+    )
+    action: Mapped[str] = mapped_column(String(16), nullable=False)
+    reason: Mapped[str] = mapped_column(Text, nullable=False)
+    previous_state: Mapped[str | None] = mapped_column(String(24))
+    resulting_state: Mapped[str | None] = mapped_column(String(24))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
 
 
@@ -813,6 +848,6 @@ def _reject_immutable_ledger_change(_mapper, _connection, target) -> None:
     raise RuntimeError(f"{type(target).__name__} records are append-only")
 
 
-for _immutable_model in (EvidenceBundle, ReviewDecision):
+for _immutable_model in (EvidenceBundle, ReviewDecision, OperatorControlAudit):
     event.listen(_immutable_model, "before_update", _reject_immutable_ledger_change)
     event.listen(_immutable_model, "before_delete", _reject_immutable_ledger_change)

@@ -169,6 +169,7 @@ def test_migration_creates_ledger_tables(db):
         "evidence_bundles",
         "action_proposals",
         "review_decisions",
+        "operator_control_audits",
         "public_actions",
     }.issubset(tables)
 

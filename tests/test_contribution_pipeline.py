@@ -19,6 +19,7 @@ from app.db.models import (
     User,
     ValidationResult,
 )
+from app.pipeline.stages import CONTRIBUTION_STAGES
 from app.services import contribution_decider, contribution_proposer
 from app.services.public_action_gateway import (
     PublicActionGatewayNotReady,
@@ -227,3 +228,8 @@ def test_gateway_is_non_executing_and_no_service_bypasses_it():
         if any(name in text for name in (".create_issue_comment", ".create_pull", ".fork_repo")):
             callers.append(path)
     assert callers == []
+
+
+def test_contribution_pipeline_reaches_independent_review_before_completion():
+    assert CONTRIBUTION_STAGES.index("draft_proposal") < CONTRIBUTION_STAGES.index("independent_review")
+    assert CONTRIBUTION_STAGES[-1] == "done"
