@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from unittest.mock import patch
 
+import pytest
+
 _UPSTREAM = {
     "name": "react", "full_name": "facebook/react", "default_branch": "main",
     "language": "javascript", "stargazers_count": 200000, "archived": False,
@@ -13,6 +15,13 @@ _FORK = {
     "name": "react", "full_name": "myname/react", "default_branch": "main",
     "fork": True, "parent": {"full_name": "facebook/react"},
 }
+
+
+@pytest.fixture(autouse=True)
+def _keep_endpoint_runs_deterministic(monkeypatch):
+    """API assertions persist run rows without leaking daemon threads across tests."""
+
+    monkeypatch.setattr("app.pipeline.queue._dispatch", lambda _run_id: None)
 
 
 def _gh_get_repo(self, full):

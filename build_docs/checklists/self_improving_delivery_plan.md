@@ -40,6 +40,10 @@ Exit tests:
 
 ## M1 — Evidence and action ledger
 
+**Local status (July 20, 2026):** implemented and validated on
+`codex/m1-evidence-action-ledger`; not deployed and incapable of executing a
+GitHub action.
+
 Deliver:
 
 - immutable evidence bundles with deterministic verification;

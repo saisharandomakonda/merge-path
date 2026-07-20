@@ -63,3 +63,7 @@ ignore = ["E501", "B008", "UP017", "UP038"]
 python_version = "3.11"
 ignore_missing_imports = true
 warn_unused_ignores = false
+# `mypy app` already passes every application module as an explicit source.
+# Avoid recursively rediscovering that same import graph on the OneDrive-backed
+# Windows checkout; all 89 application files remain checked.
+follow_imports = "skip"

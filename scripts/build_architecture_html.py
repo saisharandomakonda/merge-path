@@ -380,7 +380,7 @@ def page(*, title: str, description: str, active: str, body: str) -> str:
     </div>
   </header>
   <main class="page" id="main">{body}</main>
-  <footer class="footer">Mergepath architecture pack · Generated from the accepted July 19, 2026 architecture branch · Self-contained and offline-safe</footer>
+  <footer class="footer">Mergepath architecture pack · Accepted architecture plus milestone implementation status · Self-contained and offline-safe</footer>
 </body>
 </html>
 """
@@ -396,15 +396,15 @@ def index_body() -> str:
     <div class="badge-row"><span class="badge green">North star: merged PRs</span><span class="badge blue">Evidence before action</span><span class="badge amber">Human approval for policy changes</span><span class="badge rose">Automatic rollback</span></div>
   </div>
   <div class="hero-aside" aria-label="Architecture status">
-    <div class="status-line"><span class="status-dot"></span><div><strong>Architecture accepted</strong><span>Branch: self-improving contribution architecture</span></div></div>
-    <div class="status-line"><span class="status-dot amber"></span><div><strong>Implementation gated</strong><span>Public first-contact posting remains paused</span></div></div>
+    <div class="status-line"><span class="status-dot"></span><div><strong>M0 complete</strong><span>Fail-closed baseline committed and under review</span></div></div>
+    <div class="status-line"><span class="status-dot"></span><div><strong>M1 locally complete</strong><span>Evidence and action ledger remains non-executing</span></div></div>
   </div>
 </section>
 
 <section class="section" aria-labelledby="baseline-title">
   <div class="section-head"><p class="eyebrow">Why the redesign exists</p><h2 id="baseline-title">Activity did not become contribution</h2><p>The July 19 audit showed a large public footprint with very little verified traction. These numbers are the baseline the new architecture must beat safely.</p></div>
   <div class="metric-grid">
-    <div class="metric blue"><strong>698</strong><span>first-contact comments</span></div>
+    <div class="metric blue"><strong>700</strong><span>first-contact comments</span></div>
     <div class="metric amber"><strong>79</strong><span>threads with a maintainer reply</span></div>
     <div class="metric green"><strong>7</strong><span>validated good-signal threads</span></div>
     <div class="metric rose"><strong>10</strong><span>explicit warning threads</span></div>
@@ -591,7 +591,7 @@ def milestones_body() -> str:
     return f"""
 <section class="hero">
   <div><p class="eyebrow">Implementation plan</p><h1>Eight gates to safe autonomy.</h1><p class="lede">Each milestone is a separate implementation PR. Public first-contact posting stays paused until shadow, canary, rollback, and reconciliation prove the system is safe.</p><div class="badge-row"><span class="badge blue">One milestone = one PR</span><span class="badge amber">Exit tests required</span><span class="badge rose">No public-repo dev tests</span></div></div>
-  <div class="hero-aside"><div class="status-line"><span class="status-dot"></span><div><strong>Architecture phase</strong><span>Design and contracts complete</span></div></div><div class="status-line"><span class="status-dot amber"></span><div><strong>Next implementation</strong><span>M0 write inventory → M1 evidence ledger</span></div></div></div>
+  <div class="hero-aside"><div class="status-line"><span class="status-dot"></span><div><strong>M0 and M1 complete locally</strong><span>Fail-closed baseline plus durable action ledger</span></div></div><div class="status-line"><span class="status-dot amber"></span><div><strong>Next implementation</strong><span>M2 contribution-first pipeline</span></div></div></div>
 </section>
 
 <section class="section" aria-labelledby="map-title">
@@ -664,8 +664,8 @@ def data_model_body() -> str:
     )
     return f"""
 <section class="hero">
-  <div><p class="eyebrow">Canonical target data model</p><h1>Store facts once.<br>Derive decisions safely.</h1><p class="lede">Evidence, proposals, reviews, actions, observations, labels, evaluations, and policy versions remain distinct so learning never rewrites history.</p><div class="badge-row"><span class="badge blue">Append-only evidence</span><span class="badge green">Idempotent actions</span><span class="badge amber">Versioned labels</span><span class="badge rose">Immutable rollback history</span></div></div>
-  <div class="hero-aside"><div class="status-line"><span class="status-dot"></span><div><strong>Existing schema preserved</strong><span>New records arrive through Alembic milestones</span></div></div><div class="status-line"><span class="status-dot amber"></span><div><strong>No migration implemented yet</strong><span>This HTML visualizes the accepted target</span></div></div></div>
+  <div><p class="eyebrow">Canonical data model</p><h1>Store facts once.<br>Derive decisions safely.</h1><p class="lede">Evidence, proposals, reviews, actions, observations, labels, evaluations, and policy versions remain distinct so learning never rewrites history.</p><div class="badge-row"><span class="badge blue">Append-only evidence</span><span class="badge green">Idempotent actions</span><span class="badge amber">Versioned labels</span><span class="badge rose">Immutable rollback history</span></div></div>
+  <div class="hero-aside"><div class="status-line"><span class="status-dot"></span><div><strong>M1 migration implemented</strong><span>Six ledger tables added locally through Alembic 0008</span></div></div><div class="status-line"><span class="status-dot amber"></span><div><strong>Execution remains disabled</strong><span>Public actions are non-executing intent records</span></div></div></div>
 </section>
 
 <section class="section" aria-labelledby="domains-title">
@@ -692,7 +692,7 @@ def data_model_body() -> str:
 </section>
 
 <section class="section" aria-labelledby="entities-title">
-  <div class="section-head"><p class="eyebrow">New durable records</p><h2 id="entities-title">Eleven tables create the safety boundary</h2></div>
+  <div class="section-head"><p class="eyebrow">Durable records</p><h2 id="entities-title">Six implemented now, five gated behind later milestones</h2></div>
   <div class="entity-grid">{entity_html}</div>
 </section>
 

@@ -10,6 +10,7 @@ from app.api import (
     comments,
     discovery,
     issues,
+    ledger,
     live,
     metrics,
     nobrainers,
@@ -27,6 +28,7 @@ api_router = APIRouter()
 api_router.include_router(auth.router, tags=["auth"])
 api_router.include_router(repos.router, tags=["repos"])
 api_router.include_router(issues.router, tags=["issues"])
+api_router.include_router(ledger.router, tags=["ledger"])
 api_router.include_router(nobrainers.router, tags=["no-brainers"])
 api_router.include_router(prs.router, tags=["prs"])
 api_router.include_router(runs.router, tags=["runs"])

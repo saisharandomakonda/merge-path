@@ -24,6 +24,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    event,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -204,6 +205,224 @@ class RepositoryUnderstanding(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, onupdate=_utcnow)
 
     repo = relationship("Repository", back_populates="understanding")
+
+
+class RepoPlaybookVersion(Base):
+    """Immutable repository policy and convention snapshot."""
+
+    __tablename__ = "repo_playbook_versions"
+    __table_args__ = (
+        UniqueConstraint("repo_id", "version", name="uq_repo_playbook_version"),
+        Index("ix_repo_playbook_status", "repo_id", "status"),
+        CheckConstraint(
+            "status in ('candidate','active','retired')",
+            name="ck_repo_playbook_status",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    repo_id: Mapped[int] = mapped_column(
+        ForeignKey("repositories.id", ondelete="CASCADE"), nullable=False
+    )
+    version: Mapped[int] = mapped_column(Integer, nullable=False)
+    source_commit_sha: Mapped[str] = mapped_column(String(40), nullable=False)
+    source_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    hard_rules: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
+    commands: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
+    pr_conventions: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
+    voice_profile: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
+    status: Mapped[str] = mapped_column(String(16), default="candidate", nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+
+
+class PolicyVersion(Base):
+    """Versioned global behavior policy with immutable content."""
+
+    __tablename__ = "policy_versions"
+    __table_args__ = (
+        UniqueConstraint("policy_type", "version", name="uq_policy_type_version"),
+        UniqueConstraint("content_hash", name="uq_policy_content_hash"),
+        Index("ix_policy_type_status", "policy_type", "status"),
+        CheckConstraint(
+            "policy_type in ('selection','action','style','follow_through')",
+            name="ck_policy_type",
+        ),
+        CheckConstraint(
+            "status in ('candidate','shadow','canary','active','rolled_back','retired')",
+            name="ck_policy_status",
+        ),
+        CheckConstraint("created_by in ('human','learner')", name="ck_policy_created_by"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    parent_id: Mapped[int | None] = mapped_column(
+        ForeignKey("policy_versions.id", ondelete="SET NULL")
+    )
+    policy_type: Mapped[str] = mapped_column(String(24), nullable=False)
+    version: Mapped[str] = mapped_column(String(40), nullable=False)
+    content_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    parameters: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
+    status: Mapped[str] = mapped_column(String(16), default="candidate", nullable=False)
+    created_by: Mapped[str] = mapped_column(String(16), nullable=False)
+    approved_by: Mapped[str | None] = mapped_column(String(120))
+    approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+
+
+class EvidenceBundle(Base):
+    """Append-only, content-addressed proof for one proposed action."""
+
+    __tablename__ = "evidence_bundles"
+    __table_args__ = (
+        UniqueConstraint("content_hash", name="uq_evidence_content_hash"),
+        Index("ix_evidence_repo_created", "repo_id", "created_at"),
+        Index("ix_evidence_issue_created", "issue_id", "created_at"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    repo_id: Mapped[int] = mapped_column(
+        ForeignKey("repositories.id", ondelete="CASCADE"), nullable=False
+    )
+    issue_id: Mapped[int | None] = mapped_column(ForeignKey("issues.id", ondelete="SET NULL"))
+    run_id: Mapped[int | None] = mapped_column(
+        ForeignKey("pipeline_runs.id", ondelete="SET NULL")
+    )
+    upstream_commit_sha: Mapped[str] = mapped_column(String(40), nullable=False)
+    issue_snapshot_hash: Mapped[str | None] = mapped_column(String(64))
+    thread_snapshot_hash: Mapped[str | None] = mapped_column(String(64))
+    repo_playbook_version_id: Mapped[int] = mapped_column(
+        ForeignKey("repo_playbook_versions.id", ondelete="RESTRICT"), nullable=False
+    )
+    reproduction: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
+    diagnosis: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
+    validation_summary: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
+    diff_hash: Mapped[str | None] = mapped_column(String(64))
+    files_changed: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
+    loc_added: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    loc_removed: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    source_manifest: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
+    content_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+
+
+class ActionProposal(Base):
+    """One exact external action draft or an explicit silent skip."""
+
+    __tablename__ = "action_proposals"
+    __table_args__ = (
+        Index("ix_proposal_status_risk_created", "status", "risk_tier", "created_at"),
+        Index("ix_proposal_repo_status", "repo_id", "status"),
+        CheckConstraint(
+            "action_type in ('open_pr','ask_one_question','reply_to_review','silent_skip')",
+            name="ck_proposal_action_type",
+        ),
+        CheckConstraint(
+            "risk_tier in ('low','medium','high','prohibited')",
+            name="ck_proposal_risk_tier",
+        ),
+        CheckConstraint(
+            "status in ('draft','reviewing','allowed','human_review','blocked','queued','executed','invalidated')",
+            name="ck_proposal_status",
+        ),
+        CheckConstraint(
+            "(action_type = 'silent_skip' and evidence_bundle_id is null and policy_version_id is null) "
+            "or (action_type != 'silent_skip' and evidence_bundle_id is not null "
+            "and policy_version_id is not null)",
+            name="ck_proposal_external_context",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    repo_id: Mapped[int] = mapped_column(
+        ForeignKey("repositories.id", ondelete="CASCADE"), nullable=False
+    )
+    issue_id: Mapped[int | None] = mapped_column(ForeignKey("issues.id", ondelete="SET NULL"))
+    pr_id: Mapped[int | None] = mapped_column(
+        ForeignKey("pull_requests.id", ondelete="SET NULL")
+    )
+    run_id: Mapped[int | None] = mapped_column(
+        ForeignKey("pipeline_runs.id", ondelete="SET NULL")
+    )
+    action_type: Mapped[str] = mapped_column(String(24), nullable=False)
+    evidence_bundle_id: Mapped[int | None] = mapped_column(
+        ForeignKey("evidence_bundles.id", ondelete="RESTRICT")
+    )
+    policy_version_id: Mapped[int | None] = mapped_column(
+        ForeignKey("policy_versions.id", ondelete="RESTRICT")
+    )
+    payload: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
+    payload_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    risk_tier: Mapped[str] = mapped_column(String(16), nullable=False)
+    status: Mapped[str] = mapped_column(String(16), default="draft", nullable=False)
+    invalidated_reason: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class ReviewDecision(Base):
+    """Append-only verdict bound to exact proposal and evidence hashes."""
+
+    __tablename__ = "review_decisions"
+    __table_args__ = (
+        Index("ix_review_proposal_type_created", "proposal_id", "reviewer_type", "created_at"),
+        CheckConstraint(
+            "verdict in ('allow','human_review','block')",
+            name="ck_review_verdict",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    proposal_id: Mapped[int] = mapped_column(
+        ForeignKey("action_proposals.id", ondelete="CASCADE"), nullable=False
+    )
+    reviewer_type: Mapped[str] = mapped_column(String(40), nullable=False)
+    reviewer_version: Mapped[str] = mapped_column(String(40), nullable=False)
+    proposal_payload_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    evidence_content_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    verdict: Mapped[str] = mapped_column(String(16), nullable=False)
+    reason_codes: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
+    findings: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
+    is_hard_gate: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+
+
+class PublicAction(Base):
+    """Transactional outbox row and eventual execution receipt."""
+
+    __tablename__ = "public_actions"
+    __table_args__ = (
+        UniqueConstraint("proposal_id", name="uq_public_action_proposal"),
+        UniqueConstraint("idempotency_key", name="uq_public_action_idempotency"),
+        Index("ix_public_action_status_requested", "status", "requested_at"),
+        CheckConstraint(
+            "action_type in ('open_pr','ask_one_question','reply_to_review')",
+            name="ck_public_action_type",
+        ),
+        CheckConstraint(
+            "status in ('requested','executing','succeeded','uncertain','failed','cancelled')",
+            name="ck_public_action_status",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    proposal_id: Mapped[int] = mapped_column(
+        ForeignKey("action_proposals.id", ondelete="RESTRICT"), nullable=False
+    )
+    idempotency_key: Mapped[str] = mapped_column(String(64), nullable=False)
+    action_type: Mapped[str] = mapped_column(String(24), nullable=False)
+    status: Mapped[str] = mapped_column(String(16), default="requested", nullable=False)
+    github_resource_id: Mapped[str | None] = mapped_column(String(120))
+    github_url: Mapped[str | None] = mapped_column(Text)
+    attempt_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    last_error_code: Mapped[str | None] = mapped_column(String(80))
+    policy_version_id: Mapped[int] = mapped_column(
+        ForeignKey("policy_versions.id", ondelete="RESTRICT"), nullable=False
+    )
+    evidence_content_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    requested_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+    executed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    reconciled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class ContributionRule(Base):
@@ -585,3 +804,12 @@ class DiscoveredRepository(Base):
 
     first_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
     last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, onupdate=_utcnow)
+
+
+def _reject_immutable_ledger_change(_mapper, _connection, target) -> None:
+    raise RuntimeError(f"{type(target).__name__} records are append-only")
+
+
+for _immutable_model in (EvidenceBundle, ReviewDecision):
+    event.listen(_immutable_model, "before_update", _reject_immutable_ledger_change)
+    event.listen(_immutable_model, "before_delete", _reject_immutable_ledger_change)

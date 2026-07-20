@@ -14,12 +14,17 @@ Alembic until each target table is implemented.
 | Fix production | `fix_plans`, `patches`, `validation_results` | Plan, diff, Codex result, and command outcomes |
 | Engagement | `issue_comments`, `issue_investigations`, `issue_engagement_replies`, `issue_engagement_snapshots` | Outbound comments, raw/derived replies, current aggregates |
 | Contribution outcome | `pull_requests`, `pr_traction`, `repo_strategy` | Fork-to-upstream PR lifecycle and repository strategy |
+| Evidence and action ledger | `repo_playbook_versions`, `policy_versions`, `evidence_bundles`, `action_proposals`, `review_decisions`, `public_actions` | Versioned proof, exact-content review, and non-executing transactional outbox |
 | Operations | `pipeline_runs`, `log_events` | State-machine runs, cancellation, errors, and live logs |
 
 The two-URL model is load-bearing: `repositories.upstream_*` is the source of
 issues and PR targets; `repositories.fork_*` is the push target.
 
-## Target records for the self-improving architecture
+## Self-improving architecture records
+
+The first six records below are implemented by migration
+`0008_add_evidence_action_ledger`. Later outcome, evaluation, and canary records
+remain target contracts for their milestones.
 
 ### `evidence_bundles`
 
@@ -119,6 +124,26 @@ Transactional outbox plus execution receipt.
 | `attempt_count`, `last_error_code` | mixed | Bounded retry audit |
 | `policy_version_id`, `evidence_content_hash` | keys/hash | Execution provenance |
 | `requested_at`, `executed_at`, `reconciled_at` | timestamp | |
+
+### M1 enforcement details
+
+- Evidence input uses a strict schema with no `verified` field. Verification is
+  recomputed from content hashes, repository/playbook ownership, exact SHA
+  shapes, source provenance, diagnosis/reproduction, patch scope, and validation
+  artifacts.
+- Evidence and review rows reject ORM update/delete operations; a new attempt or
+  decision appends a new row.
+- Credential-shaped keys and GitHub/AWS/auth-header/private-key patterns are
+  redacted before hashing and persistence.
+- Repository playbook versions are unique by `(repo_id, version)`.
+- Policy identity is unique by `(policy_type, version)` and `content_hash`; a
+  partial unique SQLite index permits only one `active` policy of each type.
+- External proposals require evidence and policy foreign keys. `silent_skip`
+  intentionally has neither and cannot create a public-action row.
+- Each proposal and stable idempotency key can map to at most one public action.
+  Queueing records `requested` state only; M1 contains no GitHub executor.
+- Stale upstream SHA, issue hash, thread hash, or playbook version changes the
+  proposal to `invalidated` before it can enter the outbox.
 
 ### `observed_events`
 

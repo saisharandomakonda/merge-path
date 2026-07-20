@@ -104,6 +104,19 @@ After retries → abandon issue with `abandon_reason='codex_failed:<error>'`.
 | Repo became private | Mark repo `red`, halt traction polling |
 | User's PAT lost permission | Pause repo, alert |
 
+## Evidence and action-ledger failures
+
+| Failure | Action |
+|---|---|
+| Evidence input contains `verified=true` | Reject schema input; deterministic verification has no writable flag |
+| Evidence or proposal contains credential-shaped data | Redact before hashing/persistence; fail verification if a secret-shaped value remains |
+| Upstream SHA, issue hash, thread hash, or playbook changes | Mark proposal `invalidated`; cancel a still-pending receipt and require fresh evidence/review |
+| Proposal/evidence hash differs from a review | Ignore that stale decision; proposal remains `reviewing` or escalates |
+| Required hard reviewer is missing or non-allowing | Do not create an outbox row |
+| Policy is unapproved, rolled back, or retired | Do not create an outbox row |
+| Queue delivery repeats | Return the existing row by proposal/idempotency identity; never create a second receipt |
+| Public-action row is `requested` | Treat as intent only; no external action is claimed until later execution/reconciliation milestones |
+
 ## Worker crashes and queue stalls
 
 | Failure | Action |

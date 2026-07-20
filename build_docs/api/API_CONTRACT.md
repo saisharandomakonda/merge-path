@@ -32,6 +32,50 @@ No-op kept for spec compatibility. Returns
 
 ---
 
+## Evidence and action ledger (M1, read-only)
+
+These endpoints expose the local audit ledger. They intentionally have no
+`POST`, `PUT`, `PATCH`, or `DELETE` variants. Internal services create records;
+M1 does not execute GitHub actions.
+
+### `GET /evidence`
+
+Filters: `repo_id`, `issue_id`, `page`, `page_size` (max 200). Each item
+includes immutable artifacts, `content_hash`, and deterministic
+`verification: {verified, reason_codes}`. The verification value is derived at
+read time and is not a stored model-authored field.
+
+### `GET /evidence/:id`
+
+Returns one user-scoped evidence bundle or 404.
+
+### `GET /proposals`
+
+Filters: `repo_id`, `status`, `action_type`, `risk_tier`, `page`, `page_size`.
+Payloads are redacted before persistence and bound to `payload_hash`.
+
+### `GET /proposals/:id`
+
+Returns the proposal, append-only exact-hash review decisions, and its optional
+public-action outbox receipt.
+
+### `GET /playbooks`
+
+Filters: `repo_id`, `status`. Returns immutable repository policy/convention
+versions.
+
+### `GET /policies`
+
+Filters: `policy_type`, `status`. Returns bounded global policy versions and
+their human approval provenance.
+
+### `GET /public-actions`
+
+Filters: `status`, `page`, `page_size`. Rows are transactional intent/receipt
+records. `requested` does not mean a GitHub mutation happened.
+
+---
+
 ## Repositories
 
 ### `POST /repos`
