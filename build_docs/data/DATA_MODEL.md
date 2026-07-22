@@ -14,6 +14,7 @@ Alembic until each target table is implemented.
 | Fix production | `fix_plans`, `patches`, `validation_results` | Plan, diff, Codex result, and command outcomes |
 | Engagement | `issue_comments`, `issue_investigations`, `issue_engagement_replies`, `issue_engagement_snapshots` | Outbound comments, raw/derived replies, current aggregates |
 | Contribution outcome | `pull_requests`, `pr_traction`, `repo_strategy` | Fork-to-upstream PR lifecycle and repository strategy |
+| Outcome observation | `observed_events`, `outcome_labels`, `follow_through_tasks` | Immutable redacted GitHub revisions, versioned classifications, and local invitation/review SLA state |
 | Evidence and action ledger | `repo_playbook_versions`, `policy_versions`, `evidence_bundles`, `action_proposals`, `review_decisions`, `operator_control_audits`, `public_actions` | Versioned proof, exact-content review, authenticated local controls, and non-executing transactional outbox |
 | Operations | `pipeline_runs`, `log_events` | State-machine runs, cancellation, errors, local contribution decisions, and live logs |
 
@@ -22,9 +23,10 @@ issues and PR targets; `repositories.fork_*` is the push target.
 
 ## Self-improving architecture records
 
-The first six records below are implemented by migration
-`0008_add_evidence_action_ledger`. Later outcome, evaluation, and canary records
-remain target contracts for their milestones.
+The evidence/action records below are implemented by migrations `0008` through
+`0010`. M4 implements immutable observation, classification, and local
+follow-through state through `0011_add_outcome_observer`. Evaluation and canary
+records remain target contracts for later milestones.
 
 ### `evidence_bundles`
 
@@ -161,6 +163,9 @@ Transactional outbox plus execution receipt.
   `operator_control_audits` through `0010_add_self_review_controls`. A policy
   hash mismatch makes all earlier review decisions non-current and forces a
   fresh deterministic review.
+- M4 adds `observed_events`, `outcome_labels`, and `follow_through_tasks`
+  through `0011_add_outcome_observer`. Only `is_current` and `last_seen_at`
+  may change on an observed fact; raw payload and hashes are append-only.
 
 ### `observed_events`
 
@@ -169,13 +174,17 @@ Immutable, deduplicated external and pipeline facts.
 | Field | Type | Rule |
 |---|---|---|
 | `id` | integer PK | |
-| `source`, `event_type`, `external_id` | string | Unique source identity |
+| `source`, `event_type`, `external_id` | string | Unique immutable revision identity |
+| `subject_external_id` | string | Stable GitHub resource identity across revisions/deletion reconciliation |
 | `repo_id`, `issue_id`, `pr_id`, `public_action_id` | nullable FK | Context |
 | `raw_payload_redacted`, `payload_hash` | JSON/string | Exact fact without secrets |
 | `occurred_at`, `first_seen_at`, `last_seen_at` | timestamp | |
 | `is_current` | boolean | Deleted/edited facts remain auditable |
 
-Unique constraint: `(source, event_type, external_id)`.
+`external_id` includes the redacted payload hash, so an edited GitHub comment or
+PR state appends a new immutable revision. The old fact is marked
+`is_current=false`; its raw payload is never rewritten. Missing resources are
+likewise marked non-current, preserving a deleted-event audit trail.
 
 ### `outcome_labels`
 
@@ -189,6 +198,19 @@ Versioned interpretation of observed facts.
 | `confidence` | numeric | Never authorizes a public write by itself |
 | `human_override`, `overridden_by`, `overridden_at` | nullable | Preserves original label |
 | `created_at` | timestamp | Append-only |
+
+### `follow_through_tasks`
+
+Current local SLA state derived only from a labelled maintainer invitation,
+review request, or reputation warning. It never sends a reply or opens a PR.
+
+| Field | Type | Rule |
+|---|---|---|
+| `source_event_id`, `repo_id`, `issue_id`, `pr_id` | FK | Exact observed fact and work context |
+| `action_type` | enum | `open_pr`, `reply_to_review`, or `pause_repo` |
+| `status` | enum | `pending`, `fulfilled`, or explicit local `escalated` |
+| `reason_codes`, `due_at` | JSON/timestamp | Versioned source reason and configurable SLA deadline |
+| `fulfilled_at`, `escalated_at`, `last_evaluated_at` | timestamp | Current reconciliation state; no public mutation implied |
 
 ### `evaluation_corpora` and `evaluation_runs`
 

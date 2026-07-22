@@ -1,6 +1,8 @@
 # Pipeline State Machine
 
-> **Migration status:** M2 implements the contribution-first runtime locally.
+> **Migration status:** M2 implements the contribution-first runtime locally;
+> M3 adds the non-executing independent review gate, and M4 observes resulting
+> GitHub facts through a separate read-only outcome plane.
 > `engagement` is a compatibility alias for `contribution`; neither path posts
 > a first-contact comment. Public GitHub mutation remains paused until M3 review
 > and the later shadow/canary gates pass.
@@ -13,7 +15,7 @@ runs persist `decision_path`, `decision_reason`, and redacted
 `decision_context` so the operator can inspect why a public action was not
 attempted.
 
-## Current M3 strategy: Contribution-first, independently reviewed local proposal
+## Current M3/M4 strategy: contribution-first proposal plus read-only outcome observation
 
 Every issue that reaches investigation selects exactly one path:
 
@@ -42,6 +44,13 @@ duplication, security, reputation, and follow-through decisions plus an
 advisory maintainer-style critique. The Public Action Gateway remains
 intentionally non-executing in M3: no comment, fork, remote push, or PR
 mutation is allowed from a pipeline service.
+
+M4 does not add a public-action stage. Its observer periodically reads known
+issue replies, tracked PR state/reviews, and CI workflow runs, appends redacted
+immutable facts, assigns a versioned label, and derives a local follow-through
+SLA queue. An invitation or review request can be fulfilled from an existing
+local PR/reply record or explicitly escalated for the operator; the observer
+cannot post, push, or open a PR.
 
 ## Historical legacy strategy: Comment-first (Engagement before Fix)
 

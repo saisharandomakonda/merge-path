@@ -123,6 +123,11 @@ database, returned by an API, or placed in frontend code.
 
 ## M4 — Outcome observer, follow-through, and dashboard
 
+**Local status (July 20, 2026):** implementation and regression validation are
+complete on `codex/m4-outcome-observer-dashboard`. The milestone now enters a
+multi-day local observation soak; it is local-only and read-only against
+GitHub. AWS and the deployed dashboard remain unchanged.
+
 Deliver:
 
 - immutable GitHub facts plus versioned derived classifications;

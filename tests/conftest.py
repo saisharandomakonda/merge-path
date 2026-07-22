@@ -59,6 +59,7 @@ def _truncate_all() -> None:
     from app.db.session import engine
 
     table_order = [
+        "follow_through_tasks", "outcome_labels", "observed_events",
         "operator_control_audits", "public_actions", "review_decisions", "action_proposals", "evidence_bundles",
         "policy_versions", "repo_playbook_versions",
         "log_events", "pr_traction", "pull_requests", "validation_results",

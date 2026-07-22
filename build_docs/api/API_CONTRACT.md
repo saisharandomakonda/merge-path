@@ -107,6 +107,30 @@ records. `requested` does not mean a GitHub mutation happened.
 
 ---
 
+## Outcome observation and follow-through (M4)
+
+### `GET /outcomes`
+
+Returns the outcome-first dashboard: existing comment and PR KPIs, current
+immutable GitHub fact classifications, CI/review counts, and the local
+follow-through queue. Every queue/fact row carries a GitHub evidence URL when
+GitHub supplied one. Bot facts stay separately labelled and are never included
+in human or maintainer reply totals.
+
+### `POST /outcomes/sync`
+
+Performs a read-only refresh for the current local user. It may call GitHub
+only with `GET` methods for known issue comments, tracked PR state/reviews,
+and workflow runs. It never posts a comment, updates a PR, pushes a branch, or
+creates an action-outbox row.
+
+Invitations, change requests, and pause warnings create local follow-through
+records. A record is fulfilled from stored current facts or becomes an explicit
+operator escalation after `FOLLOW_THROUGH_SLA_HOURS`; escalation is not a
+public response.
+
+---
+
 ## Repositories
 
 ### `POST /repos`
