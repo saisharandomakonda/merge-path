@@ -57,9 +57,9 @@ pytest -x, ruff, mypy clean; migration if schema changed; outcome metric wired i
 |---|---|---|
 | WP1 | done (gateway live path) | see git log |
 | WP2 | done (timeouts, SIGTERM, DLQ, model pool) | see git log |
-| WP3 | pending | |
-| WP4 | pending | |
-| WP5 | pending | |
+| WP3 | done (promoter; auto-withdrawal deferred to WP4) | 4cf9e32 |
+| WP4 | partial (judge structural via review chain; TODO auto-withdrawal drafting for escalated obligations — needs minimal evidence-bundle design) | |
+| WP5 | done (parser + review enforcement + onboarding sync) | 23ae707 |
 | WP6 | pending | |
 | WP7 | pending | |
 
@@ -78,3 +78,13 @@ pytest -x, ruff, mypy clean; migration if schema changed; outcome metric wired i
 
 E2E policy: real GitHub, no mocks (owner directive). First real writes target
 owner-controlled repos, then the 120 warm third-party threads.
+
+## WP7 deploy design (decided)
+- /opt/mergepath-dev on the EC2, branch claude/dev-northstar, own venv.
+- Own SQLite (/opt/mergepath-dev/data/dev.db), own redis DB index (…/1), API port 8010.
+- GITHUB_WRITES_ENABLED=true on dev only. Legacy comment paths are draft-only on this
+  branch (m0 neutering), so dev cannot double-post prod's territory; only the gateway writes.
+- systemd units: mergepath-dev-api, mergepath-dev-worker.
+- E2E target: onboard Priivacy-ai/spec-kitty (upstream) + saisharan0103/spec-kitty (fork);
+  drive contribution runs for issues #2878/#2879 (maintainer-confirmed, owner-approved)
+  through evidence → review → gateway → REAL PR. That is the M-C proof.
