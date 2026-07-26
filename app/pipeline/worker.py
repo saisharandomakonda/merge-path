@@ -60,13 +60,14 @@ try:
     from app.services.operations_health import record_worker_heartbeat
     from app.services.outcome_observer import sync_outcome_observer
     from app.services.pipeline_maintenance import maintain_working_pool
+    from app.services.style_learner import propose_style_policy_job
 
     class WorkerSettings:
         functions = [
             run_pipeline_arq, poll_traction, discover_repos,
             poll_engagement, run_discussion_engager, auto_kickoff_engagement,
             sync_engagement_results, record_worker_heartbeat, maintain_working_pool,
-            sync_outcome_observer, poll_event_ingress_job,
+            sync_outcome_observer, poll_event_ingress_job, propose_style_policy_job,
         ]
         on_startup = startup
         on_shutdown = shutdown
@@ -94,6 +95,9 @@ try:
                 minute={9, 24, 39, 54},
                 run_at_startup=False,
             ),
+            # Nightly: learn from graded outcomes. Emits shadow policy only;
+            # promotion to active always requires a human.
+            cron(propose_style_policy_job, hour={4}, minute={15}, run_at_startup=False),
             cron(record_worker_heartbeat, minute=set(range(60)), run_at_startup=True),
             cron(
                 maintain_working_pool,
