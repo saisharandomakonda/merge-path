@@ -884,6 +884,9 @@ class PipelineRun(Base):
     cancel_requested: Mapped[bool] = mapped_column(Boolean, default=False)
     abandon_reason: Mapped[str | None] = mapped_column(Text)
     error: Mapped[str | None] = mapped_column(Text)
+    attempt_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    next_retry_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    dead_lettered: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
 
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

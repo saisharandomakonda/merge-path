@@ -56,7 +56,7 @@ pytest -x, ruff, mypy clean; migration if schema changed; outcome metric wired i
 | WP | Status | Commit |
 |---|---|---|
 | WP1 | done (gateway live path) | see git log |
-| WP2 | pending | |
+| WP2 | done (timeouts, SIGTERM, DLQ, model pool) | see git log |
 | WP3 | pending | |
 | WP4 | pending | |
 | WP5 | pending | |

@@ -98,9 +98,50 @@ def _latest_successful_onboarding_at(db, repo_id: int) -> datetime | None:
     return _aware(run.finished_at or run.created_at) if run else None
 
 
+def retry_due_failed_runs_sync() -> int:
+    """WP2 DLQ sweep: re-dispatch transiently failed runs whose backoff expired.
+
+    Dead-lettered runs are never retried automatically — they stay visible for
+    the operator. Returns the number of runs re-dispatched.
+    """
+    from datetime import UTC, datetime
+
+    from app.pipeline.queue import _dispatch
+
+    db = session_scope()
+    retried: list[int] = []
+    try:
+        due = (
+            db.query(PipelineRun)
+            .filter(
+                PipelineRun.status == "failed",
+                PipelineRun.dead_lettered.is_(False),
+                PipelineRun.next_retry_at.isnot(None),
+                PipelineRun.next_retry_at <= datetime.now(UTC),
+            )
+            .order_by(PipelineRun.next_retry_at.asc())
+            .limit(settings.max_concurrent_runs)
+            .all()
+        )
+        for run in due:
+            run.status = "pending"
+            run.cancel_requested = False
+            run.next_retry_at = None
+            retried.append(run.id)
+        db.commit()
+    finally:
+        db.close()
+    for run_id in retried:
+        _dispatch(run_id)
+    if retried:
+        _log.info("retried %d failed runs: %s", len(retried), retried)
+    return len(retried)
+
+
 def maintain_working_pool_sync() -> dict[str, Any]:
     """Promote, recover, onboard, and rescan in bounded batches."""
     recovery = recover_stale_pipeline_runs_sync()
+    retried = retry_due_failed_runs_sync()
     db = session_scope()
     try:
         backlog_limit = max(settings.max_concurrent_runs * 4, settings.max_concurrent_runs)
@@ -108,6 +149,7 @@ def maintain_working_pool_sync() -> dict[str, Any]:
         if user is None:
             result = {
                 "recovery": recovery,
+                "retried": retried,
                 "promoted": 0,
                 "onboarding_queued": 0,
                 "rescans_queued": 0,
@@ -203,6 +245,7 @@ def maintain_working_pool_sync() -> dict[str, Any]:
 
             result = {
                 "recovery": recovery,
+                "retried": retried,
                 "promoted": promotion.get("promoted", 0),
                 "promotion_skipped": promotion.get("skipped", 0),
                 "active_repos": promotion.get("active", len(repos)),

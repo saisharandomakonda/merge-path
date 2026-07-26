@@ -4,8 +4,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from alembic import command
 from alembic.config import Config
+
+from alembic import command
 from app.config import settings
 from app.db.models import User
 from app.db.session import session_scope

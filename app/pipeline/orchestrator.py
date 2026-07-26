@@ -206,6 +206,42 @@ def _execute_stages(
         )
 
 
+_MAX_RUN_ATTEMPTS = 3
+_TRANSIENT_ERROR_MARKERS = (
+    "timeout",
+    "timed out",
+    "connection",
+    "reset",
+    "temporarily",
+    "502",
+    "503",
+    "504",
+    "rate limit",
+    "429",
+)
+
+
+def _schedule_retry_or_dead_letter(r: PipelineRun) -> None:
+    """WP2 DLQ: transient failures back off and retry; the rest dead-letter.
+
+    The retry sweep in pipeline_maintenance re-dispatches runs whose
+    ``next_retry_at`` has passed. Exhausted or non-transient failures are
+    flagged ``dead_lettered`` so operations health can surface them instead
+    of the queue silently shrinking.
+    """
+    from datetime import timedelta
+
+    r.attempt_count += 1
+    text = (r.error or "").lower()
+    transient = any(marker in text for marker in _TRANSIENT_ERROR_MARKERS)
+    if transient and r.attempt_count < _MAX_RUN_ATTEMPTS:
+        backoff_minutes = 5 * 2 ** (r.attempt_count - 1)
+        r.next_retry_at = datetime.now(UTC) + timedelta(minutes=backoff_minutes)
+    else:
+        r.dead_lettered = True
+        r.next_retry_at = None
+
+
 def _terminal(run_id: int, status: str, *, error: str | None = None, abandon_reason: str | None = None, message: str = "") -> None:
     db = session_scope()
     try:
@@ -218,6 +254,8 @@ def _terminal(run_id: int, status: str, *, error: str | None = None, abandon_rea
             r.error = error
         if abandon_reason:
             r.abandon_reason = abandon_reason
+        if status == "failed":
+            _schedule_retry_or_dead_letter(r)
         stage = r.stage
         db.commit()
     finally:
