@@ -71,3 +71,50 @@ def test_green_run_needs_no_baseline(monkeypatch, tmp_path):
     result = run_differential_tests(tmp_path, "pytest -x", env={})
     assert result["passed"] is True
     assert result["baseline_compared"] is False
+
+
+def test_evidence_summary_names_baseline_and_regression(db):
+    """The validation reviewer reads these keys by name; they must be present."""
+    from app.db.models import Issue, Patch, Repository, User, ValidationResult
+    from app.services.contribution_proposer import _validation_summary
+
+    user = db.query(User).first()
+    repo = Repository(
+        user_id=user.id,
+        upstream_url="https://github.com/u/vs",
+        upstream_owner="u",
+        upstream_name="vs",
+        fork_url="https://github.com/o/vs",
+        fork_owner="o",
+        fork_name="vs",
+    )
+    db.add(repo)
+    db.flush()
+    issue = Issue(
+        repo_id=repo.id, github_number=5, title="t", github_state="open",
+        github_url="https://github.com/u/vs/issues/5",
+    )
+    db.add(issue)
+    db.flush()
+    patch = Patch(issue_id=issue.id, files_modified=["a.py"], loc_added=1, loc_removed=0)
+    db.add(patch)
+    db.flush()
+    db.add(ValidationResult(patch_id=patch.id, command="lint", exit_code=0, passed=True))
+    db.add(ValidationResult(patch_id=patch.id, command="test", exit_code=1, passed=True))
+    db.flush()
+
+    summary = _validation_summary(db, patch)
+    assert summary["baseline"] == "passed"
+    assert summary["regression"] == "passed"
+
+
+def test_validation_reviewer_allows_a_complete_summary():
+    from types import SimpleNamespace
+
+    from app.services.independent_review import _validation
+
+    ctx = SimpleNamespace(
+        proposal=SimpleNamespace(action_type="open_pr"),
+        evidence=SimpleNamespace(validation_summary={"baseline": "passed", "regression": "passed"}),
+    )
+    assert _validation(ctx).verdict == "allow"

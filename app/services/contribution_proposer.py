@@ -280,7 +280,18 @@ def _validation_summary(db: Session, patch: Patch | None) -> dict[str, Any]:
         }
         for row in rows
     ]
-    return {"records": records, "all_passing": _validated_patch(db, patch)}
+    # The independent validation reviewer reads `baseline` and `regression`
+    # explicitly. The differential validator already establishes both — the
+    # lint run is scoped to the patch (baseline), and the test run is compared
+    # against the pre-patch tree (regression) — so surface them by name rather
+    # than leaving the reviewer to infer completeness and escalate.
+    by_command = {row.command: row for row in rows}
+    summary: dict[str, Any] = {"records": records, "all_passing": _validated_patch(db, patch)}
+    for key, command in (("baseline", "lint"), ("regression", "test")):
+        row = by_command.get(command)
+        if row is not None and row.passed is not None:
+            summary[key] = "passed" if row.passed else "failed"
+    return summary
 
 
 def _action_type(path: str) -> str:
