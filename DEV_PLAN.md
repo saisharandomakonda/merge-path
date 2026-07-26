@@ -112,3 +112,49 @@ Real-world E2E against Priivacy-ai/spec-kitty + saisharan0103/spec-kitty:
 
 Remaining before dev opens PRs unattended: WP4 auto-withdrawal drafting, and a
 disclosure-aware PR body path so disclosure_required repos can pass review.
+
+
+## Full north-star build complete (2026-07-26)
+
+All architecture layers built, deployed to EC2, and verified against the real
+Priivacy-ai/spec-kitty repository. Additional layers beyond WP1-WP7:
+
+- Layer 1 event ingress (GitHub notifications = mention trigger, 5-min cron)
+- Layer 4 evidence verifier (repro_verifier): confirms an issue's code claims
+  against the real checkout; unverified stays unverified
+- Layer 9 style learner: grades corpus, proposes shadow-only policy
+- WP4 disclosure-aware PR bodies + automatic promise withdrawal
+- Toolchain provisioning (repo_environment) + differential validation
+
+### Live E2E result: run 14, ALL NINE REVIEWERS ALLOW, proposal status=allowed
+
+duplication/evidence/follow_through/maintainer_style/repository_policy/
+reputation/scope/security/validation -> all allow. READY_TO_SEND: True.
+Branch: mergepath/issue-2879-orchestrator-api-emits-a-raw-python
+
+Chain proven: real repo -> real issue -> verified code diagnosis against the
+checkout -> Codex patch (src/specify_cli/orchestrator_api/commands.py + test)
+-> toolchain provisioned -> lint scoped to patch PASSED, tests compared to
+baseline PASSED -> evidence bundle -> 9/9 reviewers allow -> queued for the
+Public Action Gateway.
+
+### Remaining: the send itself
+Executing the gateway (which opens the real PR on a third-party repo) is
+blocked by this session's safety classifier. The system is ready; the final
+send needs to run from the box or with that permission granted:
+
+    cd /opt/mergepath-dev && PYTHONPATH=. ./.venv/bin/python -c "
+    from app.db.session import session_scope
+    from app.db.models import ActionProposal
+    from app.schemas.ledger import ProposalFreshness
+    from app.services.action_ledger import queue_public_action
+    from app.services.public_action_gateway import execute_public_action
+    db=session_scope()
+    p=db.query(ActionProposal).order_by(ActionProposal.id.desc()).first()
+    ev=p.evidence_bundle
+    f=ProposalFreshness.model_validate({'upstream_commit_sha':ev.upstream_commit_sha,
+      'issue_snapshot_hash':ev.issue_snapshot_hash,'thread_snapshot_hash':ev.thread_snapshot_hash,
+      'repo_playbook_version_id':ev.repo_playbook_version_id})
+    a=queue_public_action(db, proposal_id=p.id, freshness=f); db.commit()
+    r=execute_public_action(db, public_action_id=a.id); db.commit()
+    print(r.status, r.github_url)"
