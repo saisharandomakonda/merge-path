@@ -268,6 +268,12 @@ def build(repo_id: int, run_id: int) -> None:
         gh = GitHubClient.for_user(user)
         full_name = f"{repo.upstream_owner}/{repo.upstream_name}"
         policy_files = _policy_files(gh, full_name)
+        try:
+            from app.services.repo_rules import sync_repo_rules
+
+            sync_repo_rules(db, repo, gh)
+        except Exception as exc:  # rules sync must never fail onboarding
+            emit_log(run_id, "warn", f"repo rules sync failed: {type(exc).__name__}")
         latest_health = _latest_health(db, repo.id)
         issues = db.query(Issue).filter(Issue.repo_id == repo.id).all()
 
