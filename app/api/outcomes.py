@@ -34,6 +34,19 @@ def outcomes_dashboard(
     return build_outcome_dashboard(db, user_id=user.id, days=days)
 
 
+@router.get("/outcomes/corpus")
+def outcomes_corpus(
+    db: DbDep,
+    user: UserDep,
+    limit: int = Query(500, ge=1, le=2000),
+) -> dict[str, Any]:
+    """WP6: graded arcs of every posted comment (good / neutral / bad)."""
+
+    from app.services.outcome_corpus import build_comment_corpus
+
+    return build_comment_corpus(db, limit=limit)
+
+
 @router.post("/outcomes/sync")
 def sync_outcomes(user: UserDep) -> dict[str, int]:
     """Run a read-only GitHub observation refresh for the current local user."""

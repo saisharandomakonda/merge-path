@@ -60,7 +60,7 @@ pytest -x, ruff, mypy clean; migration if schema changed; outcome metric wired i
 | WP3 | done (promoter; auto-withdrawal deferred to WP4) | 4cf9e32 |
 | WP4 | partial (judge structural via review chain; TODO auto-withdrawal drafting for escalated obligations — needs minimal evidence-bundle design) | |
 | WP5 | done (parser + review enforcement + onboarding sync) | 23ae707 |
-| WP6 | pending | |
+| WP6 | done (corpus + grading + /outcomes/corpus; learner=post-deploy) | |
 | WP7 | pending | |
 
 ## Milestones (owner directive 2026-07-26: build everything, test E2E real)
