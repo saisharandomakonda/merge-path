@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from datetime import UTC, datetime
+from functools import partial
 from time import monotonic
 
 from sqlalchemy.orm.exc import StaleDataError
@@ -26,6 +27,7 @@ from app.pipeline.stages import (
     ISSUE_FIX_STAGES,
     NO_BRAINER_STAGES,
     ONBOARDING_STAGES,
+    STAGE_TIMEOUTS_SECONDS,
 )
 from app.services.github_client import GitHubClient
 from app.utils.logging import get_logger
@@ -133,6 +135,44 @@ def _set_stage(run_id: int, stage: str) -> None:
         db.close()
 
 
+class StageTimeoutError(RuntimeError):
+    """A stage exceeded its hard wall-clock limit (WP2, spec 02)."""
+
+
+_DEFAULT_STAGE_TIMEOUT_SECONDS = 300
+_CANCEL_POLL_SECONDS = 2.0
+
+
+def _run_stage_with_timeout(run_id: int, stage: str, fn: Callable[[], None]) -> None:
+    """Run one stage under its hard timeout, polling cancel at safe points.
+
+    The stage body runs in a worker thread; the poll loop re-checks the run's
+    cancel flag every couple of seconds so a Stop pressed mid-stage is honored
+    without every stage needing its own checkpoints.  On timeout the executor
+    is abandoned without waiting — inner subprocess timeouts reap real work,
+    and the run is terminal either way.
+    """
+    from concurrent.futures import ThreadPoolExecutor
+    from concurrent.futures import TimeoutError as _FutureTimeout
+
+    limit = STAGE_TIMEOUTS_SECONDS.get(stage, _DEFAULT_STAGE_TIMEOUT_SECONDS)
+    executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix=f"stage-{stage}")
+    future = executor.submit(fn)
+    waited = 0.0
+    try:
+        while True:
+            try:
+                future.result(timeout=min(_CANCEL_POLL_SECONDS, max(limit - waited, 0.01)))
+                return
+            except _FutureTimeout:
+                waited += _CANCEL_POLL_SECONDS
+                _check_cancel(run_id)
+                if waited >= limit:
+                    raise StageTimeoutError(f"stage {stage} exceeded {limit}s hard timeout") from None
+    finally:
+        executor.shutdown(wait=False, cancel_futures=True)
+
+
 def _execute_stages(
     run_id: int,
     repo_id: int,
@@ -147,7 +187,7 @@ def _execute_stages(
         started = monotonic()
         emit_log(run_id, "info", f"stage started: {stage}", stage=stage)
         try:
-            handler(run_id, repo_id, stage)
+            _run_stage_with_timeout(run_id, stage, partial(handler, run_id, repo_id, stage))
         except Exception as exc:
             emit_log(
                 run_id,

@@ -11,6 +11,8 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
+import pytest
+
 from app.db.models import LogEvent, PipelineRun, Repository, User
 from app.db.session import session_scope
 from app.pipeline.orchestrator import run_pipeline_sync
@@ -92,3 +94,35 @@ def test_terminal_run_status_preserved(tmp_env):
         assert run.status == "succeeded"
     finally:
         s.close()
+
+
+def test_stage_hard_timeout_kills_hung_stage(monkeypatch):
+    """WP2: a stage that hangs past its wall-clock limit raises StageTimeoutError."""
+    import time
+
+    from app.pipeline import orchestrator as orch
+
+    monkeypatch.setitem(orch.STAGE_TIMEOUTS_SECONDS, "reproduce", 1)
+    monkeypatch.setattr(orch, "_CANCEL_POLL_SECONDS", 0.2)
+    monkeypatch.setattr(orch, "_check_cancel", lambda run_id: None)
+    with pytest.raises(orch.StageTimeoutError):
+        orch._run_stage_with_timeout(1, "reproduce", lambda: time.sleep(30))
+
+
+def test_cancel_is_honored_mid_stage(monkeypatch):
+    """WP2: Stop pressed during a long stage interrupts at the next poll point."""
+    import time
+
+    from app.pipeline import orchestrator as orch
+
+    monkeypatch.setitem(orch.STAGE_TIMEOUTS_SECONDS, "validate", 60)
+    monkeypatch.setattr(orch, "_CANCEL_POLL_SECONDS", 0.2)
+
+    def _cancel_now(run_id):
+        raise orch._Cancelled()
+
+    monkeypatch.setattr(orch, "_check_cancel", _cancel_now)
+    start = time.monotonic()
+    with pytest.raises(orch._Cancelled):
+        orch._run_stage_with_timeout(1, "validate", lambda: time.sleep(30))
+    assert time.monotonic() - start < 5
