@@ -99,3 +99,15 @@ def test_validator_falls_back_to_disk_detection(tmp_path):
     (tmp_path / "package.json").write_text("{}")
     assert _stack_for(SimpleNamespace(primary_language=None), tmp_path) == "javascript"
     assert _stack_for(None, tmp_path) == "javascript"
+
+
+def test_marker_from_a_different_stack_does_not_short_circuit(tmp_path):
+    """An environment built for the wrong stack must be rebuilt, not reused."""
+    from app.services.repo_environment import _MARKER, ensure_environment
+
+    (tmp_path / _MARKER).write_text("javascript\n")
+    (tmp_path / "pyproject.toml").write_text('[project]\nname="s"\nversion="0.1.0"\n')
+    result = ensure_environment(tmp_path, stack="python", install_commands=[])
+    assert result["skipped"] is False
+    assert result["ready"] is True
+    assert (tmp_path / _MARKER).read_text().strip() == "python"

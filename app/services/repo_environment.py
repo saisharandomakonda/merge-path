@@ -77,7 +77,12 @@ def ensure_environment(
     """
     marker = root / _MARKER
     if marker.exists() and not force:
-        return {"ready": True, "skipped": True, "reason": "already_installed", "steps": []}
+        # The marker records which stack it was provisioned for: a later,
+        # corrected stack detection must not be short-circuited by an
+        # environment built for the wrong ecosystem.
+        previous = marker.read_text(encoding="utf-8").strip()
+        if previous == stack:
+            return {"ready": True, "skipped": True, "reason": "already_installed", "steps": []}
 
     steps: list[dict[str, Any]] = []
     env = dict(os.environ)
@@ -114,7 +119,7 @@ def ensure_environment(
     verified = runner.run(probe, cwd=root, timeout=120, env=environment_for(root))
     ready = verified.exit_code == 0
     if ready:
-        marker.write_text("ok\n", encoding="utf-8")
+        marker.write_text(f"{stack}\n", encoding="utf-8")
     _log.info(
         "repo_environment_prepared",
         extra={"root": str(root), "stack": stack, "ready": ready},
