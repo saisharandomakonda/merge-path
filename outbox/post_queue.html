@@ -1,0 +1,330 @@
+<title>Post Queue — spec-kitty PR &amp; maintainer replies</title>
+<style>
+  :root{
+    --ground:#FBFAF8; --raised:#FFFFFF; --sunk:#F2F0EC;
+    --ink:#1A1D21; --ink-soft:#5A6169; --ink-faint:#8A9098;
+    --rule:#E2DFD9;
+    --accent:#0E7C7B; --accent-ink:#FFFFFF;
+    --apologise:#B45309; --ship:#0E7C7B; --followup:#475569;
+    --ok:#15803D;
+    --shadow:0 1px 2px rgba(26,29,33,.06), 0 4px 14px rgba(26,29,33,.05);
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --ground:#14171C; --raised:#1B1F26; --sunk:#101318;
+      --ink:#E8EAED; --ink-soft:#A3ABB5; --ink-faint:#767E88;
+      --rule:#2B313A;
+      --accent:#2DD4BF; --accent-ink:#08201F;
+      --apologise:#F0A868; --ship:#2DD4BF; --followup:#94A3B8;
+      --ok:#4ADE80;
+      --shadow:0 1px 2px rgba(0,0,0,.4), 0 4px 16px rgba(0,0,0,.3);
+    }
+  }
+  :root[data-theme="dark"]{
+    --ground:#14171C; --raised:#1B1F26; --sunk:#101318;
+    --ink:#E8EAED; --ink-soft:#A3ABB5; --ink-faint:#767E88;
+    --rule:#2B313A;
+    --accent:#2DD4BF; --accent-ink:#08201F;
+    --apologise:#F0A868; --ship:#2DD4BF; --followup:#94A3B8;
+    --ok:#4ADE80;
+    --shadow:0 1px 2px rgba(0,0,0,.4), 0 4px 16px rgba(0,0,0,.3);
+  }
+  :root[data-theme="light"]{
+    --ground:#FBFAF8; --raised:#FFFFFF; --sunk:#F2F0EC;
+    --ink:#1A1D21; --ink-soft:#5A6169; --ink-faint:#8A9098;
+    --rule:#E2DFD9;
+    --accent:#0E7C7B; --accent-ink:#FFFFFF;
+    --apologise:#B45309; --ship:#0E7C7B; --followup:#475569;
+    --ok:#15803D;
+    --shadow:0 1px 2px rgba(26,29,33,.06), 0 4px 14px rgba(26,29,33,.05);
+  }
+
+  *{box-sizing:border-box}
+  body{
+    margin:0; background:var(--ground); color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    font-size:16px; line-height:1.55; -webkit-font-smoothing:antialiased;
+    -webkit-text-size-adjust:100%;
+  }
+  .wrap{max-width:680px; margin:0 auto; padding:20px 16px 72px; display:flex; flex-direction:column; gap:22px}
+
+  header h1{
+    font-size:1.5rem; line-height:1.2; margin:0; letter-spacing:-.02em; text-wrap:balance;
+  }
+  header p{margin:.45em 0 0; color:var(--ink-soft); font-size:.94rem}
+
+  .status{
+    display:flex; align-items:flex-start; gap:10px;
+    background:var(--sunk); border:1px solid var(--rule); border-left:3px solid var(--ok);
+    border-radius:8px; padding:12px 14px; font-size:.9rem;
+  }
+  .status b{color:var(--ink)}
+  .status .dot{color:var(--ok); font-size:1.1rem; line-height:1.2}
+
+  /* sequence rail */
+  .seq{display:flex; flex-direction:column; gap:2px; background:var(--raised);
+       border:1px solid var(--rule); border-radius:10px; padding:6px; box-shadow:var(--shadow)}
+  .seq a{
+    display:flex; align-items:center; gap:11px; padding:11px 12px; border-radius:7px;
+    text-decoration:none; color:var(--ink); font-size:.92rem; min-height:44px;
+  }
+  .seq a:hover{background:var(--sunk)}
+  .seq a:focus-visible{outline:2px solid var(--accent); outline-offset:-2px}
+  .seq .n{
+    flex:none; width:22px; height:22px; border-radius:50%; display:grid; place-items:center;
+    font-size:.72rem; font-weight:700; background:var(--sunk); color:var(--ink-soft);
+    border:1px solid var(--rule); font-variant-numeric:tabular-nums;
+  }
+  .seq .lbl{flex:1}
+  .seq .cnt{color:var(--ink-faint); font-size:.82rem; font-variant-numeric:tabular-nums}
+
+  section{display:flex; flex-direction:column; gap:12px}
+  h2{
+    font-size:.76rem; text-transform:uppercase; letter-spacing:.09em; font-weight:700;
+    margin:0; color:var(--ink-faint); display:flex; align-items:center; gap:9px;
+  }
+  h2::after{content:""; flex:1; height:1px; background:var(--rule)}
+
+  .item{
+    background:var(--raised); border:1px solid var(--rule); border-radius:11px;
+    overflow:hidden; box-shadow:var(--shadow);
+  }
+  .item.done{opacity:.55}
+  .item-head{display:flex; align-items:center; gap:9px; padding:13px 15px 0; flex-wrap:wrap}
+  .stage{
+    font-size:.68rem; font-weight:800; letter-spacing:.07em; text-transform:uppercase;
+    padding:3px 9px; border-radius:999px; border:1px solid currentColor; flex:none;
+  }
+  .s-apologise{color:var(--apologise)}
+  .s-ship{color:var(--ship)}
+  .s-followup{color:var(--followup)}
+  .where{font-size:.9rem; font-weight:650; word-break:break-word}
+  .why{padding:5px 15px 0; margin:0; font-size:.86rem; color:var(--ink-soft)}
+
+  pre{
+    margin:12px 15px 0; padding:13px 14px; background:var(--sunk);
+    border:1px solid var(--rule); border-radius:8px;
+    font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+    font-size:.82rem; line-height:1.6; color:var(--ink);
+    white-space:pre-wrap; word-wrap:break-word; overflow-x:auto;
+    max-height:280px; overflow-y:auto;
+  }
+  pre.tall{max-height:340px}
+
+  .btn{
+    display:flex; align-items:center; justify-content:center; gap:8px;
+    width:calc(100% - 30px); margin:12px 15px 15px; min-height:48px;
+    background:var(--accent); color:var(--accent-ink); border:none; border-radius:8px;
+    font-size:.95rem; font-weight:700; font-family:inherit; cursor:pointer;
+    letter-spacing:.01em; transition:background .12s ease, transform .08s ease;
+  }
+  .btn:active{transform:scale(.985)}
+  .btn:focus-visible{outline:2px solid var(--ink); outline-offset:2px}
+  .btn.copied{background:var(--ok)}
+  .btn.link{background:transparent; color:var(--accent); border:1.5px solid var(--accent); text-decoration:none}
+
+  .note{
+    background:var(--sunk); border:1px solid var(--rule); border-radius:10px;
+    padding:14px 16px; font-size:.88rem; color:var(--ink-soft);
+  }
+  .note h3{margin:0 0 7px; font-size:.92rem; color:var(--ink)}
+  .note blockquote{
+    margin:9px 0 0; padding:8px 12px; border-left:2px solid var(--rule);
+    color:var(--ink-soft); font-style:italic;
+  }
+  code{
+    font-family:ui-monospace,Menlo,Consolas,monospace; font-size:.86em;
+    background:var(--sunk); border:1px solid var(--rule); padding:1px 5px; border-radius:4px;
+  }
+  .note code{background:var(--raised)}
+  footer{color:var(--ink-faint); font-size:.8rem; text-align:center; padding-top:6px}
+  @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+
+<div class="wrap">
+
+  <header>
+    <h1>Post queue</h1>
+    <p>Tap to copy each one. Order matters — apologies land before the PR.</p>
+  </header>
+
+  <div class="status">
+    <span class="dot">●</span>
+    <div><b>Branch is already pushed</b> to your fork —
+    <code>fix/unsafe-mission-slug-envelope</code>. Only the posting is left.</div>
+  </div>
+
+  <nav class="seq">
+    <a href="#pr"><span class="n">1</span><span class="lbl">PR title &amp; body</span><span class="cnt">what you asked for</span></a>
+    <a href="#apologies"><span class="n">2</span><span class="lbl">Apology replies</span><span class="cnt">6 threads</span></a>
+    <a href="#followups"><span class="n">3</span><span class="lbl">Post-PR comments</span><span class="cnt">2 issues</span></a>
+  </nav>
+
+  <section id="pr">
+    <h2>1 · The pull request</h2>
+
+    <div class="item">
+      <div class="item-head"><span class="stage s-ship">Open it</span><span class="where">Priivacy-ai/spec-kitty</span></div>
+      <p class="why">Branch is live on your fork, so this link opens the PR form already pointed at it.</p>
+      <a class="btn link" href="https://github.com/Priivacy-ai/spec-kitty/compare/main...saisharan0103:spec-kitty:fix/unsafe-mission-slug-envelope?expand=1" target="_blank" rel="noopener">Open PR form ↗</a>
+    </div>
+
+    <div class="item">
+      <div class="item-head"><span class="stage s-ship">Title</span></div>
+      <pre id="t-title">fix(orchestrator-api): return the error envelope for unsafe --mission slugs</pre>
+      <button class="btn" data-copy="t-title">Copy title</button>
+    </div>
+
+    <div class="item">
+      <div class="item-head"><span class="stage s-ship">Body</span></div>
+      <p class="why">Fills their PR template. Scroll inside the box to read it all.</p>
+      <pre class="tall" id="t-body">## Summary
+
+- A `--mission` value containing `..` crashed with a raw Python traceback instead of the normal error surface.
+- On `orchestrator-api` that broke the JSON contract external consumers parse; on `next` it broke the clean typed-error contract.
+- Both call sites now catch the guard's `ValueError`. The traversal guard itself is unchanged.
+
+## Why Now
+
+Reported in #2879 (P2) and #2878 (P3), both confirmed in triage. Same root cause: `core/paths.py::assert_safe_path_segment` fails closed with a plain `ValueError`, but the two call sites only caught `StatusReadPathNotFound`, so the `ValueError` reached the top level.
+
+## What This PR Does
+
+- **`orchestrator_api/commands.py`** — `_resolve_mission_dir_or_fail` gains a `ValueError` arm emitting the standard envelope with `USAGE_ERROR`. This covers every subcommand sharing the seam (`mission-state`, `list-ready`, `resolve-workspace`).
+- **`cli/commands/next_cmd.py`** — matching arm routed through a new `_emit_invalid_mission_error` helper (`INVALID_MISSION`), mirroring `_emit_mission_not_found_error` in both JSON and human modes.
+- **`tests/adversarial/test_unsafe_mission_slug_envelope.py`** — 6 tests pinning the error surface across both commands and both output modes.
+
+> **Note on the error code:** #2879 suggested a new `INVALID_MISSION` code for orchestrator-api. I used the existing `USAGE_ERROR` there to avoid widening the versioned contract's error vocabulary for current consumers, and reserved `INVALID_MISSION` for the `next` surface, which isn't contract-bound. Happy to switch orchestrator-api over if you'd prefer — it's one line.
+
+## Effect on Existing Projects
+
+- **Runtime / compatibility:** No behaviour change on valid input. Unsafe slugs were previously an unhandled crash, so no consumer can depend on the old output. Exit codes stay non-zero, and no new code is added to the versioned contract.
+- **Upgrade / migration:** None.
+- **Operator / reviewer impact:** A malformed `--mission` now produces a readable message instead of a stack trace.
+
+## Validation
+
+- [x] Relevant tests pass locally or in CI
+- [x] Backward compatibility impact considered
+- [x] Follow-up work called out if intentionally deferred
+
+Reproduced the failure on unpatched `main` using the exact steps in #2879, then confirmed the fix across `mission-state --mission ../traversal`, `mission-state --mission ..`, `list-ready`, `resolve-workspace`, and `next --mission ../traversal`. Each now returns parseable JSON (or a clean typed error for `next`) with a non-zero exit and no traceback.
+
+## Tickets / Contracts
+
+| Ticket | Relationship |
+|--------|--------------|
+| #2879 | Fixes |
+| #2878 | Fixes |
+
+---
+
+**AI assistance disclosure (per CONTRIBUTING):** this patch, its tests, and this description were written with AI assistance, then verified locally against the reproduction steps and the test suite before submission.</pre>
+      <button class="btn" data-copy="t-body">Copy PR body</button>
+    </div>
+  </section>
+
+  <section id="apologies">
+    <h2>2 · Apologies — post before the PR</h2>
+
+    <div class="item">
+      <div class="item-head"><span class="stage s-apologise">Reply</span><span class="where">vllm-omni #5123</span></div>
+      <p class="why">Maintainer asked “any updates?” on 22 Jul. Longest anyone has been left waiting.</p>
+      <pre id="t-omni">Sorry for the delay, and thanks for the ping.
+
+Honestly: I had automation running that posted my earlier comment, and it promised a PR it was never able to deliver. That's on me — I've turned it off.
+
+Please treat this as unclaimed so it isn't sitting blocked on me.</pre>
+      <button class="btn" data-copy="t-omni">Copy reply</button>
+    </div>
+
+    <div class="item">
+      <div class="item-head"><span class="stage s-apologise">Withdraw</span><span class="where">nvaccess/nvda #20548</span></div>
+      <p class="why">Maintainer is openly irritated. Short withdrawal, and no PR here.</p>
+      <pre id="t-nvda">Fair, and sorry for the noise. That comment came from automation I was running, and it was surface-level as you said. I've switched it off and I'll withdraw from this issue.</pre>
+      <button class="btn" data-copy="t-nvda">Copy reply</button>
+    </div>
+
+    <div class="item">
+      <div class="item-head"><span class="stage s-apologise">Withdraw ×4</span><span class="where">vllm-ascend #12345 · #12627 · #12693 · #12725</span></div>
+      <p class="why">All four are flagged <code>/wait-feedback</code> waiting on you. Same text on each.</p>
+      <pre id="t-ascend">Withdrawing from this one — sorry for the noise. My earlier comment came from automation I was running and I can't follow through on it. Please don't hold the issue up on my account.</pre>
+      <button class="btn" data-copy="t-ascend">Copy reply</button>
+    </div>
+  </section>
+
+  <section id="followups">
+    <h2>3 · After the PR is open</h2>
+
+    <div class="item">
+      <div class="item-head"><span class="stage s-followup">Comment</span><span class="where">spec-kitty #2879</span></div>
+      <p class="why">Swap <code>&lt;PR&gt;</code> for the real number once GitHub gives it to you.</p>
+      <pre id="t-2879">Thanks for the quick triage — your root-cause call was spot on.
+
+Opened #&lt;PR&gt; covering both this and #2878, since they share the same `assert_safe_path_segment` → unhandled `ValueError` cause. It adds the missing `ValueError` arm at both call sites plus 6 regression tests; the traversal guard itself is untouched.
+
+One open question in the PR: #2879 suggested a new `INVALID_MISSION` code, but I used the existing `USAGE_ERROR` for orchestrator-api to avoid widening the versioned contract. Easy to switch if you'd rather have the new code.
+
+Disclosure per CONTRIBUTING: written with AI assistance, verified locally against the repro steps and the test suite.</pre>
+      <button class="btn" data-copy="t-2879">Copy comment</button>
+    </div>
+
+    <div class="item">
+      <div class="item-head"><span class="stage s-followup">Comment</span><span class="where">spec-kitty #2878</span></div>
+      <pre id="t-2878">Covered by #&lt;PR&gt; along with #2879 — same root cause, so I fixed both call sites in one change. `next` now reports an unsafe slug as a clean typed error instead of a traceback, in both JSON and human modes.
+
+Disclosure per CONTRIBUTING: written with AI assistance, verified locally.</pre>
+      <button class="btn" data-copy="t-2878">Copy comment</button>
+    </div>
+  </section>
+
+  <div class="note">
+    <h3>Why the disclosure line stays</h3>
+    spec-kitty's <code>CONTRIBUTING.md</code> requires it in writing:
+    <blockquote>“If you are using any kind of AI assistance to contribute to Spec Kitty, it must be disclosed in the pull request or issue… Failure to disclose this is first and foremost rude to the human operators on the other end.”</blockquote>
+    <p style="margin:9px 0 0">They welcome AI-assisted contributions — they just require it said out loud. With 807 undisclosed comments already in your history, disclosing turns this into “contributor fixed their process.” Staying quiet is the version that costs you if anyone joins the dots later. The other three replies say “automation,” which is plain and true.</p>
+  </div>
+
+  <footer>Branch <code>a120f58</code> · 6 tests passing · repro verified before &amp; after</footer>
+</div>
+
+<script>
+  document.querySelectorAll(".btn[data-copy]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var src = document.getElementById(btn.dataset.copy);
+      var text = src.textContent;
+      var label = btn.textContent;
+
+      function done() {
+        btn.textContent = "✓ Copied";
+        btn.classList.add("copied");
+        btn.closest(".item").classList.add("done");
+        setTimeout(function () {
+          btn.textContent = label;
+          btn.classList.remove("copied");
+        }, 1800);
+      }
+
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(done, fallback);
+      } else {
+        fallback();
+      }
+
+      function fallback() {
+        var ta = document.createElement("textarea");
+        ta.value = text;
+        ta.setAttribute("readonly", "");
+        ta.style.position = "fixed";
+        ta.style.top = "0";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        ta.setSelectionRange(0, text.length);
+        try { document.execCommand("copy"); done(); }
+        catch (e) { btn.textContent = "Select the text above to copy"; }
+        document.body.removeChild(ta);
+      }
+    });
+  });
+</script>
