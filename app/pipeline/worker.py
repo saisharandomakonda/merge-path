@@ -11,10 +11,33 @@ from __future__ import annotations
 from app.config import settings
 
 
+def _install_sigterm_child_cleanup() -> None:
+    """WP2 / spec 02: on SIGTERM, reap child subprocesses before exiting.
+
+    Codex and git run as direct children; without this, an external kill
+    (systemd stop, OOM sibling, deploy) orphans them mid-write.  The handler
+    signals the whole process group, then re-raises the default behaviour so
+    ARQ's own shutdown proceeds.
+    """
+    import contextlib
+    import os
+    import signal
+
+    def _handler(signum: int, frame: object) -> None:
+        with contextlib.suppress(Exception):
+            os.killpg(os.getpgid(0), signal.SIGTERM)
+        signal.signal(signal.SIGTERM, signal.SIG_DFL)
+        os.kill(os.getpid(), signal.SIGTERM)
+
+    with contextlib.suppress(ValueError):  # non-main thread: leave default
+        signal.signal(signal.SIGTERM, _handler)
+
+
 async def startup(ctx: dict) -> None:
     from app.services.operations_health import record_worker_heartbeat_sync
     from app.services.pipeline_maintenance import recover_stale_pipeline_runs_sync
 
+    _install_sigterm_child_cleanup()
     recovery = recover_stale_pipeline_runs_sync(startup=True)
     record_worker_heartbeat_sync({"startup_recovery": recovery})
 
