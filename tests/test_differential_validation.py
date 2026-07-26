@@ -118,3 +118,20 @@ def test_validation_reviewer_allows_a_complete_summary():
         evidence=SimpleNamespace(validation_summary={"baseline": "passed", "regression": "passed"}),
     )
     assert _validation(ctx).verdict == "allow"
+
+
+def test_proposal_binds_to_the_approved_policy_when_one_exists(db):
+    """Operator approval must actually govern proposals, not sit unused."""
+    from app.services.action_ledger import create_policy_version
+    from app.services.contribution_proposer import _ensure_shadow_action_policy
+
+    shadow = _ensure_shadow_action_policy(db)
+    assert shadow.status == "shadow"  # fail-closed default on a fresh install
+
+    approved = create_policy_version(
+        db, policy_type="action", version="operator-1",
+        parameters={"allowed_actions": ["open_pr"]},
+        created_by="human", status="active", approved_by="owner",
+    )
+    db.flush()
+    assert _ensure_shadow_action_policy(db).id == approved.id

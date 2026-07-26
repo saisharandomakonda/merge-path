@@ -186,6 +186,28 @@ def _ensure_playbook(
 
 
 def _ensure_shadow_action_policy(db: Session) -> PolicyVersion:
+    """Bind a proposal to the governing action policy.
+
+    A human-approved ``active`` (or ``canary``) policy is the operator's
+    standing authorisation, so proposals must bind to it — otherwise every
+    proposal carries the shadow policy and the repository-policy reviewer
+    escalates forever, no matter what the operator approved. Only when no
+    approved policy exists do we fall back to the shadow default, which keeps
+    a fresh install fail-closed.
+    """
+    approved = (
+        db.query(PolicyVersion)
+        .filter(
+            PolicyVersion.policy_type == "action",
+            PolicyVersion.status.in_(("active", "canary")),
+            PolicyVersion.approved_by.isnot(None),
+        )
+        .order_by(PolicyVersion.id.desc())
+        .first()
+    )
+    if approved is not None:
+        return approved
+
     version = "m2-contribution-first-v1"
     existing = (
         db.query(PolicyVersion)
