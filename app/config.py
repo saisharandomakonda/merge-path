@@ -45,9 +45,11 @@ class Settings(BaseSettings):
 
     # OpenAI / Codex.
     openai_api_key: str | None = Field(default=None, repr=False)
+    openai_api_keys: str | None = Field(default=None, repr=False)  # comma-separated key pool
     codex_api_key: str | None = Field(default=None, repr=False)
     ai_text_provider: str = "codex"  # codex | openai
     openai_model: str = "gpt-4o-mini"
+    model_pool: str = ""  # comma-separated fallback models, tried in order on limit/failure
     codex_binary: str = "codex"
     codex_text_timeout: int = 240
     codex_default_timeout: int = 600

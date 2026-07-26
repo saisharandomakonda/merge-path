@@ -31,20 +31,30 @@ except Exception:  # pragma: no cover
 _client: Any | None = None
 
 
-def _get_client() -> Any | None:
+_clients_by_key: dict[str, Any] = {}
+
+
+def _get_client(api_key: str | None = None) -> Any | None:
     global _client
-    if _client is not None:
+    key = api_key or settings.openai_api_key
+    if key is None:
+        return None
+    cached = _clients_by_key.get(key)
+    if cached is not None:
+        return cached
+    if _client is not None and api_key is None:
         return _client
     if OpenAI is None:
         return None
-    if not settings.openai_api_key:
-        return None
     try:
-        _client = OpenAI(api_key=settings.openai_api_key)
+        built = OpenAI(api_key=key)
     except Exception as exc:  # pragma: no cover
         _log.warning("openai client init failed: %s", exc)
         return None
-    return _client
+    _clients_by_key[key] = built
+    if api_key is None:
+        _client = built
+    return built
 
 
 def chat(
@@ -63,36 +73,73 @@ def chat(
     """
     provider = (settings.ai_text_provider or "openai").strip().lower()
     if provider == "codex":
-        return _chat_with_codex(
+        result = _chat_with_codex(
             system=system,
             user=user,
             max_tokens=max_tokens,
             temperature=temperature,
             stub=stub,
         )
+        if result is not None:
+            return result
+        # WP2: Codex unavailable/limited must not stall progress — fall
+        # through to the API model pool.
+        _log.warning("codex text path unavailable; falling back to model pool")
 
-    client = _get_client()
-    if client is None:
-        _log.warning("openai client unavailable (no key or sdk import failed)")
+    return _chat_via_pool(
+        system=system, user=user, model=model, max_tokens=max_tokens, temperature=temperature
+    )
+
+
+def _chat_via_pool(
+    *,
+    system: str,
+    user: str,
+    model: str | None,
+    max_tokens: int,
+    temperature: float,
+) -> str | None:
+    """Try each available (model, key) pair in order; rotate on limit/failure."""
+    from app.services import model_pool as mp
+
+    keys = mp.pool_api_keys()
+    if not keys:
+        _log.warning("openai client unavailable (no key configured)")
         return None
-    use_model = model or settings.openai_model
-    try:
-        resp = client.chat.completions.create(
-            model=use_model,
-            messages=[
-                {"role": "system", "content": system},
-                {"role": "user", "content": user},
-            ],
-            max_tokens=max_tokens,
-            temperature=temperature,
-        )
-    except Exception as exc:
-        _log.warning("openai chat failed model=%s err=%s", use_model, exc)
-        return None
-    try:
-        return (resp.choices[0].message.content or "").strip()
-    except Exception:  # pragma: no cover
-        return None
+    models = [model] if model else mp.pool_models()
+    for use_model in models:
+        for key_index, api_key in enumerate(keys):
+            pool_key = ("openai", use_model, key_index)
+            if not mp.registry.available(pool_key):
+                continue
+            client = _get_client(api_key)
+            if client is None:
+                return None
+            try:
+                resp = client.chat.completions.create(
+                    model=use_model,
+                    messages=[
+                        {"role": "system", "content": system},
+                        {"role": "user", "content": user},
+                    ],
+                    max_tokens=max_tokens,
+                    temperature=temperature,
+                )
+            except Exception as exc:
+                if mp.is_rate_limit_error(exc):
+                    mp.registry.record_rate_limit(pool_key)
+                    _log.warning("model rate-limited, rotating model=%s key=%d", use_model, key_index)
+                else:
+                    mp.registry.record_failure(pool_key)
+                    _log.warning("openai chat failed model=%s err=%s", use_model, exc)
+                continue
+            mp.registry.record_success(pool_key)
+            try:
+                return (resp.choices[0].message.content or "").strip()
+            except Exception:  # pragma: no cover
+                return None
+    _log.error("model_pool_exhausted: every configured model/key is limited or failing")
+    return None
 
 
 def _chat_with_codex(
