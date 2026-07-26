@@ -30,8 +30,29 @@ _STACK_FILES = {
 }
 
 
-def _detect_stacks(gh: GitHubClient, full_name: str) -> tuple[str, list[str], dict[str, str]]:
-    """Return (primary_language, tech_stack, fetched_files)."""
+# GitHub's reported language -> our stack key. Used to break ties when a repo
+# carries manifests for several ecosystems.
+_LANGUAGE_TO_STACK = {
+    "python": "python",
+    "javascript": "javascript",
+    "typescript": "typescript",
+    "go": "go",
+    "rust": "rust",
+    "java": "java",
+    "kotlin": "java",
+}
+
+
+def _detect_stacks(
+    gh: GitHubClient, full_name: str, *, language_hint: str | None = None
+) -> tuple[str, list[str], dict[str, str]]:
+    """Return (primary_language, tech_stack, fetched_files).
+
+    Many repositories ship a ``package.json`` for tooling while being written in
+    another language, so a fixed manifest priority mislabels them and hands the
+    validator the wrong test command. When GitHub reports a language and we
+    found that ecosystem's manifest, that wins.
+    """
     fetched: dict[str, str] = {}
     found_stacks: list[str] = []
     for stack, files in _STACK_FILES.items():
@@ -43,7 +64,20 @@ def _detect_stacks(gh: GitHubClient, full_name: str) -> tuple[str, list[str], di
                     found_stacks.append(stack)
 
     primary: str
-    if "package.json" in fetched and "tsconfig.json" in fetched:
+    hinted = _LANGUAGE_TO_STACK.get((language_hint or "").strip().lower())
+    if hinted == "python" and any(
+        p in fetched for p in ("pyproject.toml", "setup.py", "requirements.txt", "Pipfile")
+    ):
+        primary = "python"
+    elif hinted == "go" and "go.mod" in fetched:
+        primary = "go"
+    elif hinted == "rust" and "Cargo.toml" in fetched:
+        primary = "rust"
+    elif hinted == "java" and any(
+        p in fetched for p in ("pom.xml", "build.gradle", "build.gradle.kts")
+    ):
+        primary = "java"
+    elif "package.json" in fetched and "tsconfig.json" in fetched:
         primary = "typescript"
     elif "package.json" in fetched:
         primary = "javascript"
@@ -177,7 +211,7 @@ def profile(repo_id: int, run_id: int) -> None:
 
         readme = gh.get_readme(full)
         contributing = gh.get_file(full, "CONTRIBUTING.md") or gh.get_file(full, ".github/CONTRIBUTING.md")
-        primary, stacks, files = _detect_stacks(gh, full)
+        primary, stacks, files = _detect_stacks(gh, full, language_hint=repo.language)
         cmds = _commands_for(primary, files)
 
         existing = db.query(RepositoryProfile).filter(RepositoryProfile.repo_id == repo.id).first()

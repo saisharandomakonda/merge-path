@@ -90,3 +90,33 @@ def test_prerequisites_extraction():
 def test_summary_extracts_first_paragraph():
     readme = "# Title\n\nThis is the summary paragraph.\n\nMore text."
     assert _summary(readme).startswith("This is the summary")
+
+
+def test_github_language_breaks_manifest_ties():
+    """A Python repo that also ships package.json must not be read as JS.
+
+    spec-kitty is Python but carries package.json for tooling; the fixed
+    manifest priority labelled it javascript and handed the validator
+    `npm test`, so no patch could ever validate.
+    """
+    from app.services.profiler import _commands_for, _detect_stacks
+
+    class _GH:
+        def get_file(self, _full, path):
+            return "{}" if path in ("package.json", "pyproject.toml") else None
+
+    primary, _stacks, files = _detect_stacks(_GH(), "o/r", language_hint="Python")
+    assert primary == "python"
+    assert _commands_for(primary, files)["test_commands"] == ["pytest -x"]
+
+
+def test_language_hint_ignored_without_matching_manifest():
+    """The hint may not invent a stack the repository does not have."""
+    from app.services.profiler import _detect_stacks
+
+    class _GH:
+        def get_file(self, _full, path):
+            return "{}" if path == "package.json" else None
+
+    primary, _stacks, _files = _detect_stacks(_GH(), "o/r", language_hint="Python")
+    assert primary == "javascript"
