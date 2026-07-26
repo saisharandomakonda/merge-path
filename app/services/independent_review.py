@@ -125,7 +125,27 @@ def _repository_policy(context: ReviewContext) -> ReviewDraft:
         return _hard_draft("repository_policy", "block", "repository_policy_prohibits_ai_contribution")
     if hard_rules.get("public_actions_paused") is True:
         return _hard_draft("repository_policy", "block", "repository_policy_pauses_public_actions")
+    stated = _stated_rules(context)
+    if stated:
+        # WP5: the repo's own CONTRIBUTING text is a hard boundary.
+        if stated.get("prs_unwelcome"):
+            return _hard_draft("repository_policy", "block", "repo_states_prs_unwelcome")
+        if stated.get("ai_policy") == "disallowed":
+            return _hard_draft("repository_policy", "block", "repo_states_ai_disallowed")
+        if stated.get("ai_policy") == "disclosure_required":
+            return _hard_draft("repository_policy", "human_review", "repo_requires_ai_disclosure")
+        if stated.get("claim_first") and context.proposal.action_type == "open_pr":
+            return _hard_draft("repository_policy", "human_review", "repo_requires_claim_first")
     return _hard_draft("repository_policy", "allow", "repository_policy_passed")
+
+
+def _stated_rules(context: ReviewContext) -> dict | None:
+    from app.services.repo_rules import stated_rules_for_repo
+
+    try:
+        return stated_rules_for_repo(context.db, context.repo.id)
+    except Exception:  # never let rules lookup break fail-closed review flow
+        return None
 
 
 def _evidence(context: ReviewContext) -> ReviewDraft:
