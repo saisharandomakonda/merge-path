@@ -6,9 +6,9 @@ from app.config import settings
 from app.db.models import Patch, RepositoryProfile, ValidationResult
 from app.db.session import session_scope
 from app.log_bus import emit_log
-from app.sandbox.runner import run as run_cmd
 from app.sandbox.stack_detector import detect as detect_stack
 from app.sandbox.validators import DEFAULT_TIMEOUTS, commands_for
+from app.services.differential_validation import run_differential_tests, run_scoped_lint
 from app.services.repo_environment import ensure_environment, environment_for
 
 _PROFILE_STACK_ALIASES = {"typescript": "javascript"}
@@ -71,26 +71,35 @@ def run(repo_id: int, issue_id: int, run_id: int) -> None:
         test_cmds = (prof.test_commands if prof and prof.test_commands else commands_for(stack, "test"))
         lint_cmds = (prof.lint_commands if prof and prof.lint_commands else commands_for(stack, "lint"))
 
-        # Test
+        # Test — compared against a baseline so a suite that was already red
+        # stays the repository's problem rather than becoming the patch's.
         test_passed = False
         if test_cmds:
             cmd = test_cmds[0]
-            res = run_cmd(cmd, cwd=cwd, timeout=min(timeout, 300), env=cmd_env)
+            outcome = run_differential_tests(
+                cwd, cmd, env=cmd_env, timeout=min(timeout, 300)
+            )
             db.add(
                 ValidationResult(
                     patch_id=patch.id,
                     command="test",
-                    command_text=cmd,
-                    exit_code=res.exit_code,
-                    stdout=res.stdout,
-                    stderr=res.stderr,
-                    duration_seconds=res.duration_seconds,
-                    passed=(res.exit_code == 0),
+                    command_text=outcome["command"],
+                    exit_code=outcome["exit_code"],
+                    stdout=outcome.get("output", ""),
+                    stderr=str(outcome.get("reason") or ""),
+                    duration_seconds=0,
+                    passed=outcome["passed"],
                 )
             )
-            test_passed = res.exit_code == 0
-            emit_log(run_id, "info" if test_passed else "warn",
-                     f"validate test cmd='{cmd}' exit={res.exit_code}", stage="validate")
+            test_passed = outcome["passed"]
+            emit_log(
+                run_id,
+                "info" if test_passed else "warn",
+                f"validate test exit={outcome['exit_code']} "
+                f"baseline={outcome.get('baseline_compared')} "
+                f"reason={outcome.get('reason')}",
+                stage="validate",
+            )
         else:
             db.add(
                 ValidationResult(
@@ -108,17 +117,19 @@ def run(repo_id: int, issue_id: int, run_id: int) -> None:
         # Lint
         if lint_cmds:
             cmd = lint_cmds[0]
-            res = run_cmd(cmd, cwd=cwd, timeout=180, env=cmd_env)
+            lint = run_scoped_lint(
+                cwd, cmd, list(patch.files_modified or []), env=cmd_env, timeout=180
+            )
             db.add(
                 ValidationResult(
                     patch_id=patch.id,
                     command="lint",
-                    command_text=cmd,
-                    exit_code=res.exit_code,
-                    stdout=res.stdout,
-                    stderr=res.stderr,
-                    duration_seconds=res.duration_seconds,
-                    passed=(res.exit_code == 0),
+                    command_text=lint["command"],
+                    exit_code=lint["exit_code"],
+                    stdout=lint["output"][:4000],
+                    stderr="",
+                    duration_seconds=0,
+                    passed=lint["passed"],
                 )
             )
 
