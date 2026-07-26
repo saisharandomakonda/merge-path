@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import shlex
+import shutil
 import subprocess
 import time
 from dataclasses import dataclass
@@ -19,6 +20,23 @@ class CommandResult:
     timed_out: bool = False
 
 
+def _resolve_argv(command: str, env: dict[str, str] | None) -> list[str]:
+    """Split a command, resolving the program against ``env``'s PATH.
+
+    ``subprocess`` looks the executable up in the *parent* process PATH even
+    when a different ``env`` is supplied, so a tool installed only in the
+    per-repo virtualenv would still fail with "No such file or directory".
+    Resolving argv[0] ourselves is what makes the provisioned toolchain usable.
+    """
+    argv = shlex.split(command, posix=True)
+    if not argv or env is None:
+        return argv
+    resolved = shutil.which(argv[0], path=env.get("PATH"))
+    if resolved:
+        argv[0] = resolved
+    return argv
+
+
 def run(
     command: str,
     *,
@@ -28,9 +46,10 @@ def run(
 ) -> CommandResult:
     """Run one command. ``env`` replaces the child environment when supplied."""
     start = time.time()
+    argv = _resolve_argv(command, env)
     try:
         proc = subprocess.run(
-            shlex.split(command, posix=True),
+            argv,
             cwd=str(cwd),
             capture_output=True,
             text=True,

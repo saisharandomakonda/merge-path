@@ -43,3 +43,38 @@ def test_non_python_stack_runs_no_install_by_default(tmp_path):
     result = ensure_environment(tmp_path, stack="go", install_commands=None)
     assert result["steps"] == []
     assert result["ready"] is True
+
+
+def test_command_resolves_against_supplied_env_path(tmp_path):
+    """A tool present only in the supplied PATH must still be found.
+
+    subprocess resolves argv[0] via the parent PATH, so without explicit
+    resolution a venv-only tool fails with exit 127 even though it exists.
+    """
+    import stat
+
+    from app.sandbox import runner
+
+    bindir = tmp_path / "tools"
+    bindir.mkdir()
+    tool = bindir / "onlyhere"
+    tool.write_text("#!/bin/sh\necho found-it\n")
+    tool.chmod(tool.stat().st_mode | stat.S_IEXEC)
+
+    env = {"PATH": str(bindir)}
+    result = runner.run("onlyhere", cwd=tmp_path, timeout=30, env=env)
+    assert result.exit_code == 0
+    assert "found-it" in result.stdout
+
+
+def test_python_env_makes_pytest_runnable(tmp_path):
+    """End to end: provision, then actually execute pytest from the venv."""
+    from app.sandbox import runner
+    from app.services.repo_environment import ensure_environment, environment_for
+
+    (tmp_path / "pyproject.toml").write_text('[project]\nname = "s"\nversion = "0.1.0"\n')
+    assert ensure_environment(tmp_path, stack="python", install_commands=[])["ready"]
+    result = runner.run(
+        "pytest --version", cwd=tmp_path, timeout=120, env=environment_for(tmp_path)
+    )
+    assert result.exit_code == 0, result.stderr
