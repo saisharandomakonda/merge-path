@@ -133,6 +133,48 @@ def _regex_fallback(body: str | None) -> tuple[float, str]:
     return 0.10, "regex-fallback: no evidence in body"
 
 
+def _verify_against_checkout(db, issue, run_id: int) -> dict | None:
+    """Confirm the issue's claims against the cloned upstream tree.
+
+    Returns the verification block to merge into ``repro_checks``, or None when
+    no checkout is available. Never raises into the pipeline: an unverifiable
+    issue simply stays unverified.
+    """
+    from app.db.models import Repository
+    from app.services.git_ops import ensure_clone
+    from app.services.repro_verifier import build_verification
+
+    try:
+        repo = db.query(Repository).filter(Repository.id == issue.repo_id).first()
+        if repo is None:
+            return None
+        root = ensure_clone(repo)
+        if not (root / ".git").exists():
+            return None
+        sha = None
+        head = (root / ".git" / "HEAD").read_text(encoding="utf-8", errors="replace").strip()
+        if head and not head.startswith("ref:"):
+            sha = head
+        else:
+            from app.services.git_ops import _git
+
+            code, out, _ = _git(root, "rev-parse", "HEAD")
+            sha = out.strip() if code == 0 else None
+        text = f"{issue.title or ''}\n\n{issue.body or ''}"
+        result = build_verification(root, issue_text=text, upstream_commit_sha=sha)
+        emit_log(
+            run_id,
+            "info",
+            f"verification: {result.get('public_value')} "
+            f"(diagnosis={result.get('verified_code_diagnosis')})",
+            stage="reproduce",
+        )
+        return result
+    except Exception as exc:
+        emit_log(run_id, "warn", f"verification unavailable: {type(exc).__name__}", stage="reproduce")
+        return None
+
+
 def run(repo_id: int, issue_id: int, run_id: int) -> bool:
     """Decide whether this issue is engageable. Persists confidence + log.
 
@@ -170,14 +212,22 @@ def run(repo_id: int, issue_id: int, run_id: int) -> bool:
             f"verdict={'PASS' if passes else 'FAIL'}\n"
             f"checked_at={datetime.now(timezone.utc).isoformat()}"
         )
-        issue.reproduction_log = log
-        issue.repro_checks = {
+        checks: dict = {
             "source": source,
             "engage": bool(engage),
             "confidence": confidence,
             "reason": reason,
             "file_hint": file_hint,
         }
+        # Layer 4: an LLM judgment is not evidence. Try to confirm the issue's
+        # code references against the real checkout so the public-value gate
+        # has something checkable to read; a failure here leaves it closed.
+        verification = _verify_against_checkout(db, issue, run_id)
+        if verification:
+            checks.update(verification)
+            log += f"\nverification={verification.get('public_value')}"
+        issue.reproduction_log = log
+        issue.repro_checks = checks
         issue.reproducibility_confidence = confidence
         if passes:
             issue.status = "reproduced"
