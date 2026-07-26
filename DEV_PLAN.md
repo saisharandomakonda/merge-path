@@ -62,3 +62,19 @@ pytest -x, ruff, mypy clean; migration if schema changed; outcome metric wired i
 | WP5 | pending | |
 | WP6 | pending | |
 | WP7 | pending | |
+
+## Milestones (owner directive 2026-07-26: build everything, test E2E real)
+
+- **M-A Resilient core** = WP2. E2E proof: kill worker mid-run → run resumes; force a
+  429/limit → model pool rotates; hung stage → timeout kills it; failed run lands in DLQ.
+- **M-B Follow-through live** = WP3 promise registry + WP4 judge hardening. E2E proof:
+  a positive reply signal auto-promotes → fix run → judged → gateway executes.
+- **M-C Rules + real-world E2E** = WP5 rules parser + full-pipeline E2E against a REAL
+  GitHub repo pair (saisharan0103-owned upstream+fork first: real issue → evidence →
+  patch → review → REAL PR opened → traction observed). Then warm-thread PRs.
+- **M-D Deploy** = WP7 dev service on EC2 beside prod via SSM, writes ON, territory
+  split config. E2E proof: dev posts a real reply + real PR from the box.
+- **M-E Learning** = WP6 corpus + grading + learner with guarded promotion.
+
+E2E policy: real GitHub, no mocks (owner directive). First real writes target
+owner-controlled repos, then the 120 warm third-party threads.
