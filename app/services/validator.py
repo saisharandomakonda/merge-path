@@ -9,6 +9,7 @@ from app.log_bus import emit_log
 from app.sandbox.runner import run as run_cmd
 from app.sandbox.stack_detector import detect as detect_stack
 from app.sandbox.validators import DEFAULT_TIMEOUTS, commands_for
+from app.services.repo_environment import ensure_environment, environment_for
 
 
 def run(repo_id: int, issue_id: int, run_id: int) -> None:
@@ -35,6 +36,23 @@ def run(repo_id: int, issue_id: int, run_id: int) -> None:
 
         stack = detect_stack(cwd)
         timeout = DEFAULT_TIMEOUTS.get(stack, 600)
+
+        # Without the project's own toolchain installed, `pytest`/`ruff` simply
+        # do not resolve (exit 127) and every patch fails validation for a
+        # reason that has nothing to do with the patch.
+        env_result = ensure_environment(
+            cwd,
+            stack=stack,
+            install_commands=(prof.install_commands if prof else None),
+        )
+        if not env_result["ready"]:
+            emit_log(
+                run_id,
+                "warn",
+                f"validation environment not ready: {env_result['reason']}",
+                stage="validate",
+            )
+        cmd_env = environment_for(cwd)
         # Prefer profile-derived commands; fall back to defaults.
         test_cmds = (prof.test_commands if prof and prof.test_commands else commands_for(stack, "test"))
         lint_cmds = (prof.lint_commands if prof and prof.lint_commands else commands_for(stack, "lint"))
@@ -43,7 +61,7 @@ def run(repo_id: int, issue_id: int, run_id: int) -> None:
         test_passed = False
         if test_cmds:
             cmd = test_cmds[0]
-            res = run_cmd(cmd, cwd=cwd, timeout=min(timeout, 120))
+            res = run_cmd(cmd, cwd=cwd, timeout=min(timeout, 300), env=cmd_env)
             db.add(
                 ValidationResult(
                     patch_id=patch.id,
@@ -76,7 +94,7 @@ def run(repo_id: int, issue_id: int, run_id: int) -> None:
         # Lint
         if lint_cmds:
             cmd = lint_cmds[0]
-            res = run_cmd(cmd, cwd=cwd, timeout=120)
+            res = run_cmd(cmd, cwd=cwd, timeout=180, env=cmd_env)
             db.add(
                 ValidationResult(
                     patch_id=patch.id,

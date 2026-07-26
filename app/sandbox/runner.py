@@ -19,7 +19,14 @@ class CommandResult:
     timed_out: bool = False
 
 
-def run(command: str, *, cwd: str | Path, timeout: int = 600) -> CommandResult:
+def run(
+    command: str,
+    *,
+    cwd: str | Path,
+    timeout: int = 600,
+    env: dict[str, str] | None = None,
+) -> CommandResult:
+    """Run one command. ``env`` replaces the child environment when supplied."""
     start = time.time()
     try:
         proc = subprocess.run(
@@ -29,6 +36,7 @@ def run(command: str, *, cwd: str | Path, timeout: int = 600) -> CommandResult:
             text=True,
             timeout=timeout,
             check=False,
+            env=env,
         )
     except subprocess.TimeoutExpired as exc:
         return CommandResult(
