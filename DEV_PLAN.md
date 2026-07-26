@@ -58,7 +58,7 @@ pytest -x, ruff, mypy clean; migration if schema changed; outcome metric wired i
 | WP1 | done (gateway live path) | see git log |
 | WP2 | done (timeouts, SIGTERM, DLQ, model pool) | see git log |
 | WP3 | done (promoter; auto-withdrawal deferred to WP4) | 4cf9e32 |
-| WP4 | partial (judge structural via review chain; TODO auto-withdrawal drafting for escalated obligations — needs minimal evidence-bundle design) | |
+| WP4 | done (disclosure-aware PR body + reviewer accepts disclosed; auto-withdrawal drafting wired into maintenance) | see git log |
 | WP5 | done (parser + review enforcement + onboarding sync) | 23ae707 |
 | WP6 | done (corpus + grading + /outcomes/corpus; learner=post-deploy) | |
 | WP7 | done (deployed to EC2, live, E2E verified) | see git log |

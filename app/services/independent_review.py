@@ -132,11 +132,19 @@ def _repository_policy(context: ReviewContext) -> ReviewDraft:
             return _hard_draft("repository_policy", "block", "repo_states_prs_unwelcome")
         if stated.get("ai_policy") == "disallowed":
             return _hard_draft("repository_policy", "block", "repo_states_ai_disallowed")
-        if stated.get("ai_policy") == "disclosure_required":
+        if stated.get("ai_policy") == "disclosure_required" and not _payload_discloses(context):
             return _hard_draft("repository_policy", "human_review", "repo_requires_ai_disclosure")
         if stated.get("claim_first") and context.proposal.action_type == "open_pr":
             return _hard_draft("repository_policy", "human_review", "repo_requires_claim_first")
     return _hard_draft("repository_policy", "allow", "repository_policy_passed")
+
+
+def _payload_discloses(context: ReviewContext) -> bool:
+    """True when the outgoing text already carries an AI-assistance disclosure."""
+    from app.services.pr_writer import body_has_disclosure
+
+    payload = getattr(context.proposal, "payload", None) or {}
+    return body_has_disclosure(payload.get("body"))
 
 
 def _stated_rules(context: ReviewContext) -> dict | None:

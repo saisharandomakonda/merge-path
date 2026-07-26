@@ -113,6 +113,44 @@ def _buffer_window(median_review_hours: float | None) -> tuple[datetime, datetim
     return buf, grace
 
 
+DISCLOSURE_MARKER = "AI assistance disclosure"
+_DISCLOSURE_BLOCK = (
+    "\n\n---\n\n"
+    f"**{DISCLOSURE_MARKER} (per CONTRIBUTING):** this change was prepared with AI "
+    "assistance and verified locally against the repository's own tests before "
+    "submission."
+)
+
+
+def body_has_disclosure(body: str | None) -> bool:
+    """True when a PR body already carries an AI-assistance disclosure."""
+    if not body:
+        return False
+    lowered = body.lower()
+    return "ai assistance" in lowered or "ai-assisted" in lowered or "ai-generated" in lowered
+
+
+def apply_repo_disclosure(db, *, repo_id: int, body: str) -> str:
+    """Append the disclosure block when the repo's stated rules require it.
+
+    WP5 established that some repositories mandate disclosure in writing. The
+    reviewer escalates such repos to human review unless the body carries the
+    disclosure, so composing it here is what lets those contributions proceed
+    honestly rather than being blocked or, worse, submitted silently.
+    """
+    from app.services.repo_rules import stated_rules_for_repo
+
+    try:
+        rules = stated_rules_for_repo(db, repo_id)
+    except Exception:
+        return body
+    if not rules or rules.get("ai_policy") != "disclosure_required":
+        return body
+    if body_has_disclosure(body):
+        return body
+    return body.rstrip() + _DISCLOSURE_BLOCK
+
+
 def draft_for_issue(repo_id: int, issue_id: int, run_id: int) -> None:
     """Persist a local PR draft; M2 never calls GitHub from this service."""
     db = session_scope()
@@ -147,6 +185,7 @@ def draft_for_issue(repo_id: int, issue_id: int, run_id: int) -> None:
         if title_body is None:
             title_body = _deterministic(title_pattern, issue, plan, patch, test_command)
         title, body = title_body
+        body = apply_repo_disclosure(db, repo_id=repo_id, body=body)
 
         median_hours = float(patterns.median_review_hours) if patterns and patterns.median_review_hours else None
         buf, grace = _buffer_window(median_hours)
