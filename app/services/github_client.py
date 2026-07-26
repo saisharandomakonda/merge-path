@@ -170,6 +170,21 @@ class GitHubClient:
     def get_repo(self, full_name: str) -> dict[str, Any]:
         return self._request("GET", f"/repos/{full_name}").body or {}
 
+    def list_notifications(
+        self, *, since: str | None = None, all_flag: bool = False, per_page: int = 50
+    ) -> list[dict[str, Any]]:
+        """Read the authenticated user's notification threads.
+
+        This is the only trigger available for repositories we do not own —
+        webhooks require admin rights on the upstream repo, so an @-mention or
+        a reply reaches us here (WP-ingress / architecture layer 1).
+        """
+        params: dict[str, Any] = {"per_page": per_page, "all": str(all_flag).lower()}
+        if since:
+            params["since"] = since
+        r = self._request("GET", "/notifications", params=params)
+        return r.body or []
+
     def get_readme(self, full_name: str) -> str | None:
         try:
             r = self._request("GET", f"/repos/{full_name}/readme")

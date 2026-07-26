@@ -56,6 +56,7 @@ try:
     from app.services.discussion_engager import run_discussion_engager
     from app.services.engagement_poller import auto_kickoff_engagement, poll_engagement
     from app.services.engagement_results import sync_engagement_results
+    from app.services.event_ingress import poll_event_ingress_job
     from app.services.operations_health import record_worker_heartbeat
     from app.services.outcome_observer import sync_outcome_observer
     from app.services.pipeline_maintenance import maintain_working_pool
@@ -65,7 +66,7 @@ try:
             run_pipeline_arq, poll_traction, discover_repos,
             poll_engagement, run_discussion_engager, auto_kickoff_engagement,
             sync_engagement_results, record_worker_heartbeat, maintain_working_pool,
-            sync_outcome_observer,
+            sync_outcome_observer, poll_event_ingress_job,
         ]
         on_startup = startup
         on_shutdown = shutdown
@@ -78,6 +79,14 @@ try:
             cron(
                 sync_engagement_results,
                 minute=set(range(4, 60, 5)),
+                run_at_startup=True,
+            ),
+            # Mention/reply trigger: the only usable ingress for repos we
+            # do not own. Frequent because maintainer replies are the signal
+            # the whole follow-through chain depends on.
+            cron(
+                poll_event_ingress_job,
+                minute=set(range(0, 60, 5)),
                 run_at_startup=True,
             ),
             cron(
