@@ -1,3 +1,28 @@
+From 5518c54933f41350115c0e15b1c453ee02971f25 Mon Sep 17 00:00:00 2001
+From: Sai Sharan <michael@aalphainnovations.com>
+Date: Sun, 26 Jul 2026 10:35:20 +0000
+Subject: [PATCH] fix(orchestrator-api): return the error envelope for unsafe
+ --mission slugs
+
+An unsafe --mission slug containing '..' escaped as a raw Python traceback
+instead of the normal error surface. The traversal guard in
+core/paths.py::assert_safe_path_segment fails closed with a plain ValueError,
+but _resolve_mission_dir_or_fail and the next slug resolver only caught
+StatusReadPathNotFound, so the ValueError reached the top level. For
+orchestrator-api that broke the JSON contract external orchestrators parse.
+
+Both call sites now catch the ValueError and report it through their existing
+envelopes. The traversal guard itself is unchanged.
+
+Fixes #2879
+Fixes #2878
+---
+ src/specify_cli/cli/commands/next_cmd.py      | 34 ++++++++
+ src/specify_cli/orchestrator_api/commands.py  | 12 +++
+ .../test_unsafe_mission_slug_envelope.py      | 86 +++++++++++++++++++
+ 3 files changed, 132 insertions(+)
+ create mode 100644 tests/adversarial/test_unsafe_mission_slug_envelope.py
+
 diff --git a/src/specify_cli/cli/commands/next_cmd.py b/src/specify_cli/cli/commands/next_cmd.py
 index a27208b..45cee3c 100644
 --- a/src/specify_cli/cli/commands/next_cmd.py
@@ -165,3 +190,6 @@ index 0000000..d9ed668
 +        assert not captured.out, "Human-mode diagnostics belong on stderr"
 +        assert "Not a safe path segment" in captured.err
 +        assert "Next:" in captured.err
+-- 
+2.43.0
+
