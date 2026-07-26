@@ -78,3 +78,24 @@ def test_python_env_makes_pytest_runnable(tmp_path):
         "pytest --version", cwd=tmp_path, timeout=120, env=environment_for(tmp_path)
     )
     assert result.exit_code == 0, result.stderr
+
+
+def test_validator_prefers_profile_language_over_disk_detection(tmp_path):
+    """The on-disk detector mislabels Python repos that ship package.json."""
+    from types import SimpleNamespace
+
+    from app.services.validator import _stack_for
+
+    (tmp_path / "package.json").write_text("{}")
+    profile = SimpleNamespace(primary_language="python")
+    assert _stack_for(profile, tmp_path) == "python"
+
+
+def test_validator_falls_back_to_disk_detection(tmp_path):
+    from types import SimpleNamespace
+
+    from app.services.validator import _stack_for
+
+    (tmp_path / "package.json").write_text("{}")
+    assert _stack_for(SimpleNamespace(primary_language=None), tmp_path) == "javascript"
+    assert _stack_for(None, tmp_path) == "javascript"
