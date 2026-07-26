@@ -1,32 +1,146 @@
-"""The sole future boundary for GitHub mutations.
+"""The sole boundary for GitHub mutations.
 
-M2 deliberately does not execute public actions.  It only prepares immutable
-proposals for the independent-review milestone.  Keeping the no-execution
-gateway in place makes it impossible for a pipeline stage to bypass the
-ledger while the system is in local shadow mode.
+WP1 (dev-northstar): the gateway now executes queued outbox rows for real.
+Every write still fails closed unless all of the following hold at the moment
+of execution: the environment write switch is on, the proposal's review verdict
+is ``allowed``, and the outbox row is in a non-terminal state.  Executing twice
+is safe — a ``succeeded`` row is returned as-is and never replayed against
+GitHub.
 """
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
+
+import httpx
 from sqlalchemy.orm import Session
 
+from app.db.models import ActionProposal, Issue, PublicAction, Repository, User
+from app.services.action_ledger import evaluate_proposal_reviews
+from app.services.github_client import GitHubClient, GitHubError
 from app.services.write_controls import github_writes_enabled
+from app.utils.logging import get_logger
+
+_log = get_logger(__name__)
 
 
 class PublicActionGatewayNotReady(RuntimeError):
-    """Raised until independent review and final freshness checks exist."""
+    """Raised when the environment-level write switch is off."""
 
 
-def execute_public_action(db: Session, *, public_action_id: int) -> None:
-    """Reserve the only GitHub-write entry point for the later M3 gateway.
+class PublicActionExecutionError(RuntimeError):
+    """Raised when an outbox row cannot (or must not) be executed."""
 
-    The argument intentionally remains unused in M2: no proposal can reach
-    GitHub before hard reviewers, outbox processing, a final GitHub re-read,
-    and idempotency reconciliation are implemented.  The write switch is
-    checked first so an accidental caller fails closed even during development.
+
+def execute_public_action(
+    db: Session, *, public_action_id: int, client: GitHubClient | None = None
+) -> PublicAction:
+    """Execute one queued outbox row against GitHub and record the receipt.
+
+    Idempotent: a ``succeeded`` row returns immediately; a ``cancelled`` or
+    ``executing`` row refuses.  Review status is re-evaluated at execution time
+    so a proposal invalidated after queueing can never reach GitHub.
     """
 
-    del db, public_action_id
     if not github_writes_enabled():
         raise PublicActionGatewayNotReady("GitHub writes are disabled")
-    raise PublicActionGatewayNotReady("M2 gateway execution is not implemented")
+
+    action = db.get(PublicAction, public_action_id)
+    if action is None:
+        raise PublicActionExecutionError("public action does not exist")
+    if action.status == "succeeded":
+        return action
+    if action.status in {"cancelled", "executing"}:
+        raise PublicActionExecutionError(f"public action is {action.status}")
+
+    proposal = db.get(ActionProposal, action.proposal_id)
+    if proposal is None:
+        raise PublicActionExecutionError("proposal does not exist")
+    if evaluate_proposal_reviews(db, proposal) != "allowed":
+        action.status = "failed"
+        action.last_error_code = "review_not_allowed"
+        db.flush()
+        raise PublicActionExecutionError("proposal is not allowed by review")
+
+    repo = db.get(Repository, proposal.repo_id)
+    issue = db.get(Issue, proposal.issue_id) if proposal.issue_id else None
+    if repo is None:
+        raise PublicActionExecutionError("repository does not exist")
+
+    if client is None:
+        user = db.get(User, repo.user_id)
+        if user is None:
+            raise PublicActionExecutionError("repository owner does not exist")
+        client = GitHubClient.for_user(user)
+
+    action.status = "executing"
+    action.attempt_count += 1
+    db.flush()
+
+    try:
+        resource_id, url = _dispatch(client, action=action, proposal=proposal, repo=repo, issue=issue)
+    except httpx.TimeoutException:
+        # The request may have reached GitHub; reconciliation must decide.
+        action.status = "uncertain"
+        action.last_error_code = "timeout"
+        db.flush()
+        raise PublicActionExecutionError("GitHub call timed out; outcome uncertain") from None
+    except GitHubError as exc:
+        action.status = "failed"
+        action.last_error_code = exc.code[:80]
+        db.flush()
+        _log.warning(
+            "public_action_failed",
+            extra={"public_action_id": action.id, "action_kind": action.action_type, "code": exc.code},
+        )
+        raise PublicActionExecutionError(f"GitHub rejected the action: {exc.code}") from exc
+
+    action.status = "succeeded"
+    action.github_resource_id = resource_id
+    action.github_url = url
+    action.executed_at = datetime.now(UTC)
+    db.flush()
+    _log.info(
+        "public_action_succeeded",
+        extra={"public_action_id": action.id, "action_kind": action.action_type, "url": url},
+    )
+    return action
+
+
+def _dispatch(
+    client: GitHubClient,
+    *,
+    action: PublicAction,
+    proposal: ActionProposal,
+    repo: Repository,
+    issue: Issue | None,
+) -> tuple[str, str | None]:
+    """Perform the single GitHub write for one outbox row."""
+
+    payload: dict = proposal.payload or {}
+    upstream_full = f"{repo.upstream_owner}/{repo.upstream_name}"
+
+    if action.action_type == "open_pr":
+        head_branch = payload.get("head")
+        if not head_branch:
+            raise GitHubError("payload_invalid", "open_pr payload is missing 'head'")
+        pr = client.create_pull(
+            upstream_full,
+            title=payload.get("title", ""),
+            body=payload.get("body", ""),
+            head=f"{repo.fork_owner}:{head_branch}",
+            base=payload.get("base") or repo.upstream_default_branch or "main",
+        )
+        return str(pr.get("number", "")), pr.get("html_url")
+
+    if action.action_type in {"ask_one_question", "reply_to_review"}:
+        number = payload.get("issue_number") or (issue.github_number if issue else None)
+        if number is None:
+            raise GitHubError("payload_invalid", f"{action.action_type} payload is missing 'issue_number'")
+        body = payload.get("body")
+        if not body:
+            raise GitHubError("payload_invalid", f"{action.action_type} payload is missing 'body'")
+        comment = client.create_issue_comment(upstream_full, int(number), body)
+        return str(comment.get("id", "")), comment.get("html_url")
+
+    raise GitHubError("payload_invalid", f"unsupported action type {action.action_type!r}")

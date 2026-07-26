@@ -216,13 +216,16 @@ def test_assigned_issue_becomes_one_idempotent_silent_skip(db):
     assert db.query(ActionProposal).filter(ActionProposal.run_id == run.id).count() == 1
 
 
-def test_gateway_is_non_executing_and_no_service_bypasses_it():
+def test_gateway_fails_closed_and_no_service_bypasses_it():
+    """WP1: the gateway executes for real, so the invariant becomes twofold —
+    it fails closed while the write switch is off, and it stays the ONLY
+    module (besides the client itself) that touches a GitHub write method."""
     with pytest.raises(PublicActionGatewayNotReady):
         execute_public_action(None, public_action_id=1)  # type: ignore[arg-type]
 
     callers: list[Path] = []
     for path in Path("app").rglob("*.py"):
-        if path.name == "github_client.py":
+        if path.name in {"github_client.py", "public_action_gateway.py"}:
             continue
         text = path.read_text(encoding="utf-8")
         if any(name in text for name in (".create_issue_comment", ".create_pull", ".fork_repo")):
