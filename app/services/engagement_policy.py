@@ -82,7 +82,13 @@ def public_comment_value_gate(
     """
     checks = issue.repro_checks if isinstance(issue.repro_checks, dict) else {}
     verified_reproduction = checks.get("verified_reproduction") is True
-    verified_diagnosis = evidence.get("verified_code_diagnosis") is True
+    # The reproduce stage records its verification in ``repro_checks``; older
+    # callers pass it alongside in ``evidence``. Accept either, since both are
+    # derived facts rather than model claims.
+    verified_diagnosis = (
+        evidence.get("verified_code_diagnosis") is True
+        or checks.get("verified_code_diagnosis") is True
+    )
     allowed = verified_reproduction or verified_diagnosis
     if verified_reproduction:
         value_type = "verified_reproduction"

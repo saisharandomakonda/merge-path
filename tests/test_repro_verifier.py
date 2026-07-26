@@ -106,3 +106,26 @@ def test_partial_path_resolves_against_nested_tree(tmp_path):
         tmp_path, "Guard `assert_safe_path_segment` in core/paths.py:85 raises."
     )
     assert result["verified_code_diagnosis"] is True
+
+
+def test_gate_opens_on_verification_recorded_in_repro_checks(db):
+    """The public-value gate must read the verifier's own output location."""
+    from types import SimpleNamespace
+
+    from app.services.engagement_policy import public_comment_value_gate
+
+    issue = SimpleNamespace(repro_checks={"verified_code_diagnosis": True})
+    gate = public_comment_value_gate(issue, {})
+    assert gate["allowed"] is True
+    assert gate["value_type"] == "verified_code_diagnosis"
+
+
+def test_gate_stays_closed_without_any_verification(db):
+    from types import SimpleNamespace
+
+    from app.services.engagement_policy import public_comment_value_gate
+
+    issue = SimpleNamespace(repro_checks={"confidence": 0.96})
+    gate = public_comment_value_gate(issue, {})
+    assert gate["allowed"] is False
+    assert gate["reason"] == "no_verified_public_value"
