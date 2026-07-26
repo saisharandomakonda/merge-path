@@ -80,3 +80,29 @@ def test_unverifiable_issue_leaves_gate_closed(tmp_path):
     checks = build_verification(root, issue_text="It just doesn't work.")
     assert checks["verified_code_diagnosis"] is False
     assert checks["public_value"] == "internal_analysis_only"
+
+
+def test_paths_are_found_in_tracebacks_and_with_line_numbers(tmp_path):
+    """Real issues cite files inside fenced tracebacks and with :line suffixes."""
+    from app.services.repro_verifier import _candidate_paths
+
+    body = (
+        "Root cause: `core/paths.py:85` raises.\n"
+        "```\n"
+        "orchestrator_api/commands.py:317 in _resolve_mission_dir_or_fail\n"
+        "```\n"
+    )
+    paths = _candidate_paths(body)
+    assert "core/paths.py" in paths
+    assert "orchestrator_api/commands.py" in paths
+
+
+def test_partial_path_resolves_against_nested_tree(tmp_path):
+    """A cited `core/paths.py` must resolve under src/pkg/core/paths.py."""
+    nested = tmp_path / "src" / "pkg" / "core"
+    nested.mkdir(parents=True)
+    (nested / "paths.py").write_text("def assert_safe_path_segment(v):\n    raise ValueError(v)\n")
+    result = verify_code_diagnosis(
+        tmp_path, "Guard `assert_safe_path_segment` in core/paths.py:85 raises."
+    )
+    assert result["verified_code_diagnosis"] is True

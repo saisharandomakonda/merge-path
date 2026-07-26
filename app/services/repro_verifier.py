@@ -30,19 +30,27 @@ _log = get_logger(__name__)
 
 VERIFIER_VERSION = "repro-verifier-v1"
 
-# Backtick-quoted code references: `path/to/file.py`, `func_name`, `Class.method`
-_PATH_REF = re.compile(r"`([\w./\-]+\.(?:py|js|ts|tsx|go|rs|java|rb))`")
+# Source paths as issues actually write them: inline (`core/paths.py:85`), inside
+# a traceback, or bare in prose. A trailing `:123` line reference is common and
+# must not stop the match — that omission made the verifier find nothing.
+_SOURCE_EXT = r"(?:py|js|ts|tsx|jsx|go|rs|java|rb|c|cc|cpp|h)"
+_PATH_REF = re.compile(rf"(?<![\w/])((?:[\w.\-]+/)*[\w.\-]+\.{_SOURCE_EXT})(?::\d+)?\b")
 _SYMBOL_REF = re.compile(r"`([A-Za-z_][A-Za-z0-9_]*)(?:\(\))?`")
 _MAX_FILES_SCANNED = 400
 
 
 def _candidate_paths(text: str) -> list[str]:
+    """Source paths referenced anywhere in the issue text.
+
+    Scans prose, inline code, and fenced blocks alike: tracebacks are where the
+    most reliable references live, and they are never backtick-quoted.
+    """
     seen: list[str] = []
     for match in _PATH_REF.finditer(text or ""):
         value = match.group(1)
         if value not in seen:
             seen.append(value)
-    return seen[:10]
+    return seen[:12]
 
 
 def _candidate_symbols(text: str) -> list[str]:
