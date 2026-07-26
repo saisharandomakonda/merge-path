@@ -61,7 +61,7 @@ pytest -x, ruff, mypy clean; migration if schema changed; outcome metric wired i
 | WP4 | partial (judge structural via review chain; TODO auto-withdrawal drafting for escalated obligations — needs minimal evidence-bundle design) | |
 | WP5 | done (parser + review enforcement + onboarding sync) | 23ae707 |
 | WP6 | done (corpus + grading + /outcomes/corpus; learner=post-deploy) | |
-| WP7 | pending | |
+| WP7 | done (deployed to EC2, live, E2E verified) | see git log |
 
 ## Milestones (owner directive 2026-07-26: build everything, test E2E real)
 
@@ -88,3 +88,27 @@ owner-controlled repos, then the 120 warm third-party threads.
 - E2E target: onboard Priivacy-ai/spec-kitty (upstream) + saisharan0103/spec-kitty (fork);
   drive contribution runs for issues #2878/#2879 (maintainer-confirmed, owner-approved)
   through evidence → review → gateway → REAL PR. That is the M-C proof.
+
+## WP7 deploy + E2E result (2026-07-26, verified live)
+
+Deployed: /opt/mergepath-dev on i-046dbc872519fad8b (us-east-1), branch
+claude/dev-northstar, own venv, own SQLite, redis DB /1, port 8010.
+systemd: mergepath-dev-api + mergepath-dev-worker both active; /health -> {"ok":true}.
+Prod (mergepath-api/worker) untouched and still active.
+
+Real-world E2E against Priivacy-ai/spec-kitty + saisharan0103/spec-kitty:
+- Repo pair added; fork verified against live GitHub; 1450 stars, language Python.
+- Onboarding run #1 completed: status=succeeded, health_score=92 (alive), 94 real issues indexed.
+- Maintainer-confirmed issues indexed and eligible: #2879 (id 39), #2878 (id 40).
+- WP5 parser on the REAL CONTRIBUTING.md -> ai_policy=disclosure_required (correct;
+  matches the clause found by hand), source_path=CONTRIBUTING.md.
+- WP5 enforcement: repository_policy reviewer returns
+  verdict=human_review reasons=['repo_requires_ai_disclosure'] -> an undisclosed
+  PR to this repo CANNOT auto-execute. Fail-closed as designed.
+- WP1 gateway armed: writes_enabled=True, executes for real, dispatch covers
+  open_pr / ask_one_question / reply_to_review.
+- WP6 /outcomes/corpus serving (empty on the fresh dev DB, as expected).
+- WP2 model pool live (extend MODEL_POOL / OPENAI_API_KEYS in dev .env to widen).
+
+Remaining before dev opens PRs unattended: WP4 auto-withdrawal drafting, and a
+disclosure-aware PR body path so disclosure_required repos can pass review.

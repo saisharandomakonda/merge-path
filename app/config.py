@@ -100,7 +100,13 @@ class Settings(BaseSettings):
     seed_user_email: str = "local@mergepath"
     seed_user_name: str = "Local User"
 
-    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+        # ``model_pool`` is a real setting name, not a pydantic model attribute.
+        protected_namespaces=(),
+    )
 
     @property
     def repos_dir(self) -> Path:
