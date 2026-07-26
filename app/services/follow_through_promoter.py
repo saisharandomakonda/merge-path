@@ -1,0 +1,90 @@
+"""WP3: convert pending follow-through obligations into contribution runs.
+
+The outcome observer records that a maintainer invited work (an ``open_pr``
+follow-through task with an SLA), but until now nothing consumed that signal —
+the defining gap that produced 807 comments and zero PRs.  This sweep promotes
+each pending invitation into a ``contribution`` pipeline run exactly once, and
+reports escalated (SLA-breached) obligations so the operator surface can show
+them instead of letting promises rot silently.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from sqlalchemy.orm import Session
+
+from app.db.models import FollowThroughTask, Issue, PipelineRun, PullRequest
+from app.pipeline.queue import enqueue_run
+from app.utils.logging import get_logger
+
+_log = get_logger(__name__)
+
+_ACTIVE_RUN_STATUSES = ("pending", "running", "paused")
+_PROMOTABLE_KINDS = ("contribution", "issue_fix")
+
+
+def _has_active_contribution_run(db: Session, issue_id: int) -> bool:
+    return (
+        db.query(PipelineRun)
+        .filter(
+            PipelineRun.issue_id == issue_id,
+            PipelineRun.kind.in_(_PROMOTABLE_KINDS),
+            PipelineRun.status.in_(_ACTIVE_RUN_STATUSES),
+        )
+        .first()
+        is not None
+    )
+
+
+def _has_opened_pr(db: Session, issue_id: int) -> bool:
+    return (
+        db.query(PullRequest)
+        .filter(PullRequest.issue_id == issue_id, PullRequest.opened_at.is_not(None))
+        .first()
+        is not None
+    )
+
+
+def promote_pending_follow_through(db: Session, *, limit: int = 10) -> dict[str, Any]:
+    """Enqueue a contribution run for each pending open_pr obligation.
+
+    Idempotent per issue: an active contribution/issue_fix run or an already
+    opened PR suppresses re-promotion; the task itself is only fulfilled by
+    the outcome observer once GitHub truth confirms the PR.
+    """
+    promoted: list[int] = []
+    skipped = 0
+    tasks = (
+        db.query(FollowThroughTask)
+        .filter(
+            FollowThroughTask.status.in_(("pending", "escalated")),
+            FollowThroughTask.action_type == "open_pr",
+            FollowThroughTask.issue_id.is_not(None),
+        )
+        .order_by(FollowThroughTask.due_at.asc())
+        .limit(limit * 4)
+        .all()
+    )
+    for task in tasks:
+        if len(promoted) >= limit:
+            break
+        issue = db.get(Issue, task.issue_id)
+        if issue is None:
+            skipped += 1
+            continue
+        if _has_active_contribution_run(db, issue.id) or _has_opened_pr(db, issue.id):
+            skipped += 1
+            continue
+        run_id = enqueue_run(db, repo_id=task.repo_id, kind="contribution", issue_id=issue.id)
+        promoted.append(run_id)
+        _log.info(
+            "follow_through_promoted",
+            extra={"task_id": task.id, "issue_id": issue.id, "run_id": run_id},
+        )
+    escalated = (
+        db.query(FollowThroughTask)
+        .filter(FollowThroughTask.status == "escalated")
+        .count()
+    )
+    return {"promoted": len(promoted), "skipped": skipped, "escalated_open": escalated}
