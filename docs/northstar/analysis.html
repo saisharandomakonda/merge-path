@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Merge Path — Full Analysis</title>
+<style>
+  :root{
+    --bg:#0e1117; --panel:#161b22; --panel2:#1c2230; --ink:#e7edf4; --muted:#9aa6b6;
+    --border:#2a3441; --green:#4ade80; --amber:#fbbf24; --blue:#60a5fa; --rose:#fb7185;
+    --accent:#8b9dff;
+  }
+  *{box-sizing:border-box}
+  body{margin:0; background:var(--bg); color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    line-height:1.6; -webkit-font-smoothing:antialiased}
+  .wrap{max-width:920px; margin:0 auto; padding:24px 18px 80px}
+  code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-size:.85em;
+    background:var(--panel2); padding:1px 6px; border-radius:5px; color:#cfe0ff; border:1px solid var(--border)}
+  h1{font-size:1.7rem; margin:.2em 0 .1em}
+  h2{font-size:1.25rem; margin:2em 0 .6em; padding-bottom:.35em; border-bottom:1px solid var(--border)}
+  h3{font-size:1rem; margin:1.2em 0 .4em; color:var(--muted); text-transform:uppercase; letter-spacing:.04em; font-weight:600}
+  p{margin:.5em 0}
+  .sub{color:var(--muted)}
+  .header{background:linear-gradient(160deg,#1a2130,#12161d); border:1px solid var(--border); border-radius:14px; padding:22px; margin-bottom:8px}
+  .meta{display:flex; flex-wrap:wrap; gap:8px 18px; margin-top:12px; font-size:.85rem; color:var(--muted)}
+  .meta b{color:var(--ink)}
+  .card{background:var(--panel); border:1px solid var(--border); border-radius:12px; padding:16px 18px; margin:12px 0}
+  .plain{border-left:3px solid var(--accent)}
+  .danger{border-left:3px solid var(--rose)}
+  .goodline{border-left:3px solid var(--green)}
+  .chip{font-size:.72rem; font-weight:700; padding:2px 9px; border-radius:999px; letter-spacing:.03em; text-transform:uppercase; display:inline-block; vertical-align:middle}
+  .c-green{background:rgba(74,222,128,.14); color:var(--green); border:1px solid rgba(74,222,128,.4)}
+  .c-amber{background:rgba(251,191,36,.14); color:var(--amber); border:1px solid rgba(251,191,36,.4)}
+  .c-rose{background:rgba(251,113,133,.14); color:var(--rose); border:1px solid rgba(251,113,133,.4)}
+  .c-blue{background:rgba(96,165,250,.14); color:var(--blue); border:1px solid rgba(96,165,250,.4)}
+  .toc{display:flex; flex-wrap:wrap; gap:8px; margin:14px 0 4px}
+  .toc a{background:var(--panel2); border:1px solid var(--border); border-radius:8px; padding:5px 11px; font-size:.84rem; text-decoration:none; color:var(--ink)}
+  .toc a:hover{border-color:var(--accent)}
+  a{color:var(--accent)}
+  ul.clean{list-style:none; padding-left:0; margin:.4em 0}
+  ul.clean>li{position:relative; padding:5px 0 5px 24px}
+  ul.clean>li::before{content:"✓"; position:absolute; left:0; color:var(--green); font-weight:700}
+  ul.bad{list-style:none; padding-left:0; margin:.4em 0}
+  ul.bad>li{position:relative; padding:5px 0 5px 24px}
+  ul.bad>li::before{content:"✗"; position:absolute; left:0; color:var(--rose); font-weight:700}
+  ul.idea{list-style:none; padding-left:0; margin:.4em 0}
+  ul.idea>li{position:relative; padding:5px 0 5px 26px}
+  ul.idea>li::before{content:"→"; position:absolute; left:0; color:var(--accent); font-weight:700}
+  ol.steps{counter-reset:s; list-style:none; padding-left:0; margin:.5em 0}
+  ol.steps>li{counter-increment:s; position:relative; padding:8px 0 8px 40px; border-bottom:1px dashed var(--border)}
+  ol.steps>li:last-child{border-bottom:none}
+  ol.steps>li::before{content:counter(s); position:absolute; left:0; top:8px; width:26px; height:26px; background:var(--panel2); border:1px solid var(--border); border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:.8rem; color:var(--accent); font-weight:700}
+  /* timeline */
+  .timeline{position:relative; margin:14px 0; padding-left:26px}
+  .timeline::before{content:""; position:absolute; left:8px; top:6px; bottom:6px; width:2px; background:var(--border)}
+  .tl{position:relative; margin:0 0 16px}
+  .tl::before{content:""; position:absolute; left:-24px; top:7px; width:10px; height:10px; border-radius:50%; background:var(--accent); border:2px solid var(--bg)}
+  .tl .when{font-size:.78rem; color:var(--muted); text-transform:uppercase; letter-spacing:.05em}
+  .tl .what{font-weight:600}
+  /* funnel */
+  .funnel{margin:14px 0}
+  .frow{display:flex; align-items:center; gap:10px; margin:7px 0}
+  .flabel{width:210px; font-size:.86rem; color:var(--muted); text-align:right; flex-shrink:0}
+  .fbarwrap{flex:1; background:var(--panel2); border-radius:6px; overflow:hidden; border:1px solid var(--border)}
+  .fbar{height:26px; display:flex; align-items:center; padding:0 10px; font-size:.8rem; font-weight:700; white-space:nowrap; border-radius:5px}
+  .fb1{background:linear-gradient(90deg,#3b82f6,#60a5fa); width:100%}
+  .fb2{background:linear-gradient(90deg,#6366f1,#818cf8); width:23%}
+  .fb3{background:linear-gradient(90deg,#8b5cf6,#a78bfa); width:12%}
+  .fb4{background:linear-gradient(90deg,#22c55e,#4ade80); width:11.4%; color:#052e12}
+  .fb5{background:var(--rose); width:2.2%; min-width:64px; color:#3d0714}
+  table{width:100%; border-collapse:collapse; margin:10px 0; font-size:.9rem}
+  th,td{padding:8px 10px; border-bottom:1px solid var(--border); text-align:left; vertical-align:top}
+  th{color:var(--muted); font-size:.78rem; text-transform:uppercase; letter-spacing:.04em}
+  .grid{display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:10px; margin:12px 0}
+  .stat{background:var(--panel); border:1px solid var(--border); border-radius:10px; padding:12px 14px}
+  .stat .k{font-size:.76rem; color:var(--muted)}
+  .stat .v{font-size:1.25rem; font-weight:800; margin-top:2px}
+  .big-rose{color:var(--rose)} .big-green{color:var(--green)} .big-amber{color:var(--amber)} .big-blue{color:var(--blue)}
+  footer{margin-top:40px; color:var(--muted); font-size:.82rem; text-align:center; border-top:1px solid var(--border); padding-top:16px}
+  @media(max-width:560px){ .flabel{width:120px; font-size:.74rem} h1{font-size:1.4rem} .wrap{padding:16px 12px 60px} }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="header">
+    <h1>Merge Path — Full Analysis</h1>
+    <div class="sub">What it's trying to do · what really happened · what's good · what went wrong · how to hit your goal</div>
+    <div class="meta">
+      <span><b>Date:</b> 2026-07-26</span>
+      <span><b>Sources:</b> full codebase (m3 branch), build_docs, git history, live AWS (read-only), production baseline audit (m0)</span>
+    </div>
+  </div>
+
+  <div class="toc">
+    <a href="#story">The story</a>
+    <a href="#mission">The mission</a>
+    <a href="#funnel">What really happened</a>
+    <a href="#live">Live right now</a>
+    <a href="#good">What's good</a>
+    <a href="#mistakes">Mistakes</a>
+    <a href="#better">Better approach</a>
+    <a href="#goal">1 PR/day — verdict</a>
+    <a href="#blind">What I couldn't see</a>
+    <a href="#next">Next actions</a>
+  </div>
+
+  <!-- ============ 1. STORY ============ -->
+  <h2 id="story">📖 The story in 60 seconds</h2>
+  <div class="card plain">
+    <div class="timeline">
+      <div class="tl"><div class="when">May 2026 — Generation 1</div>
+        <div class="what">A "comment-first" bot goes live on your personal GitHub account</div>
+        <p class="sub">Deployed to EC2. It scores repos, investigates issues, and posts helpful first-contact comments — the theory: comment, earn a maintainer's go-ahead, then PR.</p></div>
+      <div class="tl"><div class="when">June 28 — The hard look</div>
+        <div class="what">Internal gap-analysis admits the core problems</div>
+        <p class="sub">"Reproduction is not real reproduction" (it was an LLM opinion dressed up as evidence), commenting risks your personal reputation, maintainer-signal detection too shallow.</p></div>
+      <div class="tl"><div class="when">July 20 — The audit (m0)</div>
+        <div class="what">The numbers come in: lots of activity, zero contribution</div>
+        <p class="sub">700 comments posted → <b>0 PRs opened, 0 merged</b>. Official diagnosis: <i>"activity did not become contribution."</i></p></div>
+      <div class="tl"><div class="when">July 18–22 — Generation 2 (the pivot)</div>
+        <div class="what">Full rebuild: contribution-first, fail-closed, evidence-based</div>
+        <p class="sub">Milestones m0→m4 built in one week: truthful baseline, immutable evidence ledger, contribution-first pipeline, independent self-review, outcome dashboard. All GitHub writes hard-disabled until gates pass. <b>This is the code I reviewed — and it's good.</b></p></div>
+      <div class="tl"><div class="when">Today</div>
+        <div class="what">The new system is built but NOT deployed; the old bot is still what's running in production</div></div>
+    </div>
+  </div>
+
+  <!-- ============ 2. MISSION ============ -->
+  <h2 id="mission">🎯 What it's trying to do</h2>
+  <div class="card">
+    <p><b>Goal:</b> an autonomous agent that contributes to open-source like a careful senior developer — and gets PRs <i>merged</i>, using your account.</p>
+    <ol class="steps">
+      <li><b>Pick repos worth contributing to</b> — alive, welcoming, responsive maintainers.</li>
+      <li><b>Learn each repo's merge culture</b> from its recent merged PRs.</li>
+      <li><b>Find a small issue and PROVE it</b> — build a tamper-proof evidence bundle; no proof → silent skip.</li>
+      <li><b>Generate the smallest fix</b> via Codex in a sandbox, with tests.</li>
+      <li><b>Self-review through hard gates</b> (scope, security, validation, duplication) — gates can block, humans can't override a block.</li>
+      <li><b>Act through ONE audited gateway</b> — fork → PR → follow-up, all idempotent and logged.</li>
+      <li><b>Learn from real outcomes</b> — but learning can only <i>propose</i> policy; it can never deploy itself.</li>
+    </ol>
+    <p class="sub">Roadmap: m5 (offline learning/replay) → m6 (shadow, canary, rollback) → m7 (controlled autonomy). Public actions stay paused until m6 passes.</p>
+  </div>
+
+  <!-- ============ 3. FUNNEL ============ -->
+  <h2 id="funnel">📉 What really happened in production (audited, m0 baseline)</h2>
+  <div class="card">
+    <p>The Generation-1 bot's complete lifetime output across <b>149 repositories</b>:</p>
+    <div class="funnel">
+      <div class="frow"><div class="flabel">Comments posted</div><div class="fbarwrap"><div class="fbar fb1">700</div></div></div>
+      <div class="frow"><div class="flabel">Got any human reply</div><div class="fbarwrap"><div class="fbar fb2">161 (23%)</div></div></div>
+      <div class="frow"><div class="flabel">Maintainer engaged</div><div class="fbarwrap"><div class="fbar fb3">83 (12%)</div></div></div>
+      <div class="frow"><div class="flabel">Maintainer positive</div><div class="fbarwrap"><div class="fbar fb4">80 (11%)</div></div></div>
+      <div class="frow"><div class="flabel">PRs opened / merged</div><div class="fbarwrap"><div class="fbar fb5">0 / 0</div></div></div>
+    </div>
+    <p><b>Reading this honestly:</b> 77% of comments were never answered. But 80 threads ended with a <i>positive maintainer response</i> — real interest earned — and the system never converted a single one into a pull request. The funnel wasn't leaky at the top; it was <b>capped at the bottom</b>. That is exactly what the Gen-2 rebuild fixes.</p>
+    <div class="card goodline" style="margin-bottom:0">
+      💡 <b>Hidden asset:</b> those <b>80 maintainer-positive threads are warm leads</b>. When PR mode turns on, they are the highest-probability first PRs you can open — a maintainer already said yes.
+    </div>
+  </div>
+
+  <!-- ============ 4. LIVE ============ -->
+  <h2 id="live">🛰 Live right now (verified today, read-only)</h2>
+  <div class="card danger">
+    <p><b>⚠ Two things need your decision:</b></p>
+    <ul class="bad">
+      <li><b>Production is still running the OLD comment bot.</b> The EC2 box (<code>mergepath-prod-codex</code>, us-east-1) runs the legacy <code>comment-mode-hardening</code> code with auto-engagement ON — it was posting ~10 comments/day at the July-20 audit. The safe new system exists only in branches. Either pause the old bot or deploy the new one; right now your account's reputation is being spent by code you've already decided to replace.</li>
+      <li><b>The dashboard is publicly accessible.</b> I verified today: the CloudFront distribution has <b>no auth function attached</b> — Basic Auth was switched off (July 18 "make auth configurable" change). Anyone with the URL can watch your bot's activity, repo targets, and logs. Recommend switching <code>BasicAuthEnabled</code> back on.</li>
+    </ul>
+    <p class="sub">Correction to my earlier review: the deployment IS tracked by CloudFormation — stack <code>mergepath-private-dashboard</code> exists in us-east-1 (I had only checked ap-south-1). The infra-hardening findings (plain-HTTP origin hop, token inlined in function code) still stand.</p>
+  </div>
+  <div class="grid">
+    <div class="stat"><div class="k">Tests / types / lint</div><div class="v big-green">✓ all pass</div></div>
+    <div class="stat"><div class="k">New system deployed?</div><div class="v big-rose">No</div></div>
+    <div class="stat"><div class="k">GitHub writes (new code)</div><div class="v big-green">Hard-off</div></div>
+    <div class="stat"><div class="k">Dashboard auth</div><div class="v big-rose">Off (public)</div></div>
+  </div>
+
+  <!-- ============ 5. GOOD ============ -->
+  <h2 id="good">🌟 What's genuinely good</h2>
+  <div class="card">
+    <ul class="clean">
+      <li><b>The honest self-audit.</b> Most projects hide a 700-comments-0-PRs result. This one wrote it down, called it failure, and pivoted. That discipline is the project's best asset.</li>
+      <li><b>Fail-closed safety that's real.</b> I hunted for bypasses: no code path can post to GitHub; the single gateway refuses unconditionally; the write switch is env-only.</li>
+      <li><b>Evidence over vibes.</b> Tamper-evident hashed evidence bundles; the model literally cannot set "verified" itself.</li>
+      <li><b>Review gates that can't be sweet-talked.</b> A hard block always wins — advisory critics and even humans can't override it.</li>
+      <li><b>Learning can't self-deploy.</b> Policy changes go through replay → shadow → human approval → canary → rollback.</li>
+      <li><b>Milestone engineering discipline.</b> m0→m4 delivered in clean, focused branches with exit tests; ~418 tests pass, types clean.</li>
+      <li><b>Good taste in details:</b> secret redaction before storage, idempotency keys, two-URL fork model preserved everywhere, excellent dashboard theme fidelity.</li>
+    </ul>
+  </div>
+
+  <!-- ============ 6. MISTAKES ============ -->
+  <h2 id="mistakes">❌ Mistakes &amp; weaknesses</h2>
+
+  <h3>Strategic (the big ones)</h3>
+  <div class="card">
+    <ul class="bad">
+      <li><b>Comment-first was the wrong funnel.</b> 700 comments bought engagement but zero contribution. Comments spend reputation; PRs earn it. (Self-diagnosed — credit — but it cost ~2 months and your account's first impression on 149 repos.)</li>
+      <li><b>Ran live on a personal account before safety gates existed.</b> The gates were built <i>after</i> 700 public actions, not before.</li>
+      <li><b>"Reproduction" that wasn't.</b> Gen-1's confidence score was an LLM opinion labeled as reproduction — the system looked more grounded than it was. Gen-2 fixes this properly.</li>
+    </ul>
+  </div>
+
+  <h3>Operational</h3>
+  <div class="card">
+    <ul class="bad">
+      <li><b>Old bot still live while its replacement sits parked</b> — the riskiest component is the one still running.</li>
+      <li><b>Dashboard auth switched off</b> in production (verified today).</li>
+      <li><b>Doc hygiene:</b> the authoritative <code>DECISIONS.md</code> lives in a folder named <code>trash_docs/</code>; <code>CLAUDE.md</code> still describes the abandoned Postgres/Celery stack; <code>files/</code> holds stale spec duplicates. Confusing for any new contributor (or AI) touching the repo.</li>
+    </ul>
+  </div>
+
+  <h3>Code (detail in <code>review.html</code>)</h3>
+  <div class="card">
+    <ul class="bad">
+      <li><b>Two promised safety controls are not wired:</b> the Codex file-scope allowlist is never enforced after a run, and per-stage timeouts are dead code. Both MUST land before writes ever turn on.</li>
+      <li><b>Secrets handling gaps:</b> encryption key auto-saved next to the DB; PAT embedded in git clone URLs; dashboard token inlined in CloudFront function code; plain-HTTP CloudFront→origin hop.</li>
+      <li><b>SSE/live-log flaws:</b> sync Redis blocking the async loop, wrong terminal status, duplicate logs on reconnect, no connection cap.</li>
+      <li><b>Missing tests</b> for the most safety-relevant modules: <code>git_ops</code>, <code>codex_pipeline</code>, <code>validator</code>, <code>engagement_policy</code>.</li>
+    </ul>
+  </div>
+
+  <!-- ============ 7. BETTER ============ -->
+  <h2 id="better">🚀 What would be better / more efficient</h2>
+  <div class="card">
+    <ul class="idea">
+      <li><b>Convert the 80 warm leads first.</b> Before any cold outreach, revisit the maintainer-positive threads: still open &amp; unclaimed → those are your first PRs, with the highest merge probability you'll ever get.</li>
+      <li><b>Rank repos by maintainer responsiveness, not just health.</b> You already collect median-review-hours in the PR-pattern analyzer — make "fast, welcoming merge culture" the top selection signal. A perfect PR to a slow repo is wasted throughput.</li>
+      <li><b>Spend compute on depth-per-PR, not volume.</b> Your capacity advantage should go into: parallel evidence building, full validation matrices (install+test+lint+build per stack), and multi-angle self-review — the things that raise merge <i>rate</i>. Merge rate, not PR count, is what compounds reputation.</li>
+      <li><b>Detect per-repo AI policies.</b> More projects now ban or require disclosure of AI-generated PRs. Parse CONTRIBUTING/policies for AI rules and skip or disclose accordingly — one AI-spam accusation can poison the whole account.</li>
+      <li><b>Deploy order:</b> (1) pause legacy commenting, (2) restore dashboard auth, (3) wire scope-enforcement + timeouts, (4) deploy Gen-2 in shadow mode, (5) finish m5/m6, (6) first canary PRs — starting with the warm leads.</li>
+      <li><b>Small wins:</b> async Redis for SSE, the 4 missing test files, move DECISIONS.md into build_docs, refresh CLAUDE.md, delete stale <code>files/</code> copies.</li>
+    </ul>
+  </div>
+
+  <!-- ============ 8. GOAL ============ -->
+  <h2 id="goal">⚖️ Your goal: "1 merged PR per day" — honest verdict</h2>
+  <div class="card plain">
+    <p><b>Short answer: right target, wrong unit, too early to schedule.</b></p>
+    <p><b>The math.</b> Even excellent small PRs from a new contributor merge at maybe 30–60%, and median time-to-merge on healthy repos is days to weeks. Averaging 1 merge/day means keeping roughly <b>2–4 quality PRs going out every day</b>, sustained, across a wide pool — from an account whose current lifetime total is <b>0 merged PRs</b>.</p>
+    <p><b>The real bottleneck isn't compute — it's maintainer attention and your account's reputation.</b> You can't parallelize a maintainer's review queue. And 2–4 AI-assisted PRs/day from one personal account is exactly the pattern that gets called spam the moment quality dips once. Your own system's design (quality-first, silent skips, per-repo caps) is philosophically opposed to a fixed daily quota — a quota pressures the agent to lower the bar on thin days, which is how reputations die.</p>
+    <p><b>Reframe:</b> make <i>merge rate</i> the target and let volume follow:</p>
+    <table>
+      <tr><th>Phase</th><th>Volume</th><th>Gate to advance</th></tr>
+      <tr><td><b>A · Prove</b> (m6 canary)</td><td>2–3 PRs/week, warm leads first</td><td>≥50% merge rate, zero maintainer complaints</td></tr>
+      <tr><td><b>B · Scale</b></td><td>1 PR/day <i>attempted</i></td><td>Merge rate holds ≥50%, traction improving</td></tr>
+      <tr><td><b>C · Your goal</b></td><td>~1 <i>merged</i>/day (≈2/day attempted)</td><td>Sustained only while quality metrics hold</td></tr>
+    </table>
+    <p class="sub">For context: a sustained 365 merged PRs/year across third-party repos would put this account among the most prolific external OSS contributors anywhere. It's reachable as a ceiling with this architecture — but earn it through Phase A, don't schedule it from day one.</p>
+  </div>
+
+  <!-- ============ 9. BLIND ============ -->
+  <h2 id="blind">🔒 What I couldn't audit (needs your PAT)</h2>
+  <div class="card">
+    <p>My GitHub access is scoped to the <code>merge-path</code> repo only. The aggregate production numbers above come from the audited m0 baseline; what I <b>cannot</b> see without your PAT:</p>
+    <ul class="bad">
+      <li>The actual text/quality of the 700 posted comments, and per-thread state today</li>
+      <li>Whether the legacy bot has kept posting since July 20 (likely yes — it was active)</li>
+      <li>Which of the 80 warm-lead issues are still open and unclaimed</li>
+    </ul>
+    <p><b>→ Add <code>GITHUB_PAT</code> to the <code>.env</code> file</b> and I'll audit the real posted comments, verify current bot activity, and build the warm-leads target list.</p>
+  </div>
+
+  <!-- ============ 10. NEXT ============ -->
+  <h2 id="next">✅ Recommended next actions (in order)</h2>
+  <div class="card">
+    <ol class="steps">
+      <li><b>Decide on the legacy bot</b> — pause auto-engagement on prod (it's spending reputation on retired strategy).</li>
+      <li><b>Re-enable dashboard auth</b> (one CloudFormation parameter).</li>
+      <li><b>Give me the PAT</b> → I audit real comments + build the 80-warm-leads list.</li>
+      <li><b>Wire the two missing safety controls</b> (scope enforcement, stage timeouts) + missing tests.</li>
+      <li><b>Deploy Gen-2 in shadow mode</b>; build m5 (replay/learning) and m6 (canary/rollback).</li>
+      <li><b>First canary PRs from warm leads</b> → measure merge rate → ramp per the phase table.</li>
+    </ol>
+  </div>
+
+  <footer>Merge Path full analysis · 2026-07-26 · read-only (no code, infra, or GitHub state was changed) · companion: <code>review.html</code> (code-level findings)</footer>
+
+</div>
+</body>
+</html>

@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Merge Path — Code Review</title>
+<style>
+  :root{
+    --bg:#0e1117; --panel:#161b22; --panel2:#1c2230; --ink:#e7edf4; --muted:#9aa6b6;
+    --border:#2a3441; --green:#4ade80; --amber:#fbbf24; --blue:#60a5fa; --rose:#fb7185;
+    --accent:#8b9dff;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; background:var(--bg); color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    line-height:1.6; -webkit-font-smoothing:antialiased;
+  }
+  .wrap{max-width:900px; margin:0 auto; padding:24px 18px 80px}
+  code,.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-size:.86em}
+  code{background:var(--panel2); padding:1px 6px; border-radius:5px; color:#cfe0ff; border:1px solid var(--border)}
+  h1{font-size:1.7rem; margin:.2em 0 .1em}
+  h2{font-size:1.2rem; margin:1.8em 0 .6em; padding-bottom:.35em; border-bottom:1px solid var(--border); display:flex; align-items:center; gap:.5em}
+  h3{font-size:1rem; margin:1.3em 0 .4em; color:var(--muted); text-transform:uppercase; letter-spacing:.04em; font-weight:600}
+  p{margin:.5em 0}
+  a{color:var(--accent)}
+  .sub{color:var(--muted); margin-top:.2em}
+  .header{background:linear-gradient(160deg,#1a2130,#12161d); border:1px solid var(--border); border-radius:14px; padding:22px 22px 20px; margin-bottom:8px}
+  .meta{display:flex; flex-wrap:wrap; gap:8px 18px; margin-top:14px; font-size:.86rem; color:var(--muted)}
+  .meta b{color:var(--ink); font-weight:600}
+  .verdict{display:inline-flex; align-items:center; gap:8px; background:rgba(74,222,128,.12); border:1px solid rgba(74,222,128,.4); color:var(--green); padding:6px 14px; border-radius:999px; font-weight:600; font-size:.95rem; margin-top:14px}
+
+  .card{background:var(--panel); border:1px solid var(--border); border-radius:12px; padding:16px 18px; margin:12px 0}
+  .plain{background:var(--panel); border-left:3px solid var(--accent)}
+  ol.steps{counter-reset:s; list-style:none; padding-left:0; margin:.5em 0}
+  ol.steps>li{counter-increment:s; position:relative; padding:8px 0 8px 40px; border-bottom:1px dashed var(--border)}
+  ol.steps>li:last-child{border-bottom:none}
+  ol.steps>li::before{content:counter(s); position:absolute; left:0; top:8px; width:26px; height:26px; background:var(--panel2); border:1px solid var(--border); border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:.8rem; color:var(--accent); font-weight:700}
+
+  .grid{display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; margin:12px 0}
+  .stat{background:var(--panel); border:1px solid var(--border); border-radius:10px; padding:12px 14px}
+  .stat .k{font-size:.78rem; color:var(--muted)}
+  .stat .v{font-size:1.05rem; font-weight:700; margin-top:2px; display:flex; align-items:center; gap:6px}
+  .ok{color:var(--green)} .warn{color:var(--amber)}
+
+  ul.clean{list-style:none; padding-left:0; margin:.4em 0}
+  ul.clean>li{position:relative; padding:5px 0 5px 24px}
+  ul.clean>li::before{content:"✓"; position:absolute; left:0; color:var(--green); font-weight:700}
+
+  .finding{border:1px solid var(--border); border-radius:10px; padding:12px 14px; margin:10px 0; background:var(--panel)}
+  .finding .top{display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-bottom:4px}
+  .chip{font-size:.72rem; font-weight:700; padding:2px 9px; border-radius:999px; letter-spacing:.03em; text-transform:uppercase}
+  .med{background:rgba(251,191,36,.14); color:var(--amber); border:1px solid rgba(251,191,36,.4)}
+  .low{background:rgba(96,165,250,.14); color:var(--blue); border:1px solid rgba(96,165,250,.4)}
+  .id{font-weight:700; color:var(--ink)}
+  .loc{color:var(--muted); font-size:.82rem}
+  .finding p{margin:.35em 0 0; font-size:.95rem}
+
+  .note{background:rgba(251,113,133,.08); border:1px solid rgba(251,113,133,.35); border-radius:10px; padding:10px 14px; margin:10px 0; font-size:.9rem}
+  .note b{color:var(--rose)}
+  .toc{display:flex; flex-wrap:wrap; gap:8px; margin:14px 0 4px}
+  .toc a{background:var(--panel2); border:1px solid var(--border); border-radius:8px; padding:5px 11px; font-size:.85rem; text-decoration:none; color:var(--ink)}
+  .toc a:hover{border-color:var(--accent)}
+  footer{margin-top:40px; color:var(--muted); font-size:.82rem; text-align:center; border-top:1px solid var(--border); padding-top:16px}
+  @media(max-width:520px){ h1{font-size:1.4rem} .wrap{padding:16px 12px 60px} }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="header">
+    <h1>Merge Path — Code Review</h1>
+    <div class="sub">Review of the work done by Codex</div>
+    <div class="verdict">● Strong work · No high-severity issues · Safe to build on</div>
+    <div class="meta">
+      <span><b>Branch:</b> <code>codex/m3-independent-self-review</code></span>
+      <span><b>Tip:</b> <code>1f66cd2</code> (merges m0→m4)</span>
+      <span><b>Date:</b> 2026-07-26</span>
+      <span><b>Type:</b> read-only, no code changed</span>
+    </div>
+  </div>
+
+  <div class="toc">
+    <a href="#what">What it is</a>
+    <a href="#verdict">Verdict</a>
+    <a href="#good">What's good</a>
+    <a href="#findings">Findings</a>
+    <a href="#fixes">Fix order</a>
+  </div>
+
+  <h2 id="what">🧭 What this project is</h2>
+  <div class="card plain">
+    <p><b>Merge Path is a bot that contributes to open-source projects for you.</b> You give it two links — the real project and <i>your</i> copy (fork) of it. Then it:</p>
+    <ol class="steps">
+      <li><b>Checks the repo is alive</b> (skips dead ones).</li>
+      <li><b>Learns the project's habits</b> by reading its recent merged pull requests (do they want tests? small changes?).</li>
+      <li><b>Finds a small bug it can actually reproduce</b> — no proof, no action.</li>
+      <li><b>Writes the smallest fix</b> using the Codex AI tool in a sandbox.</li>
+      <li><b>Reviews its own fix</b> through safety gates that can allow, ask a human, or block.</li>
+      <li><b>Would then open the pull request</b> through one audited gateway and follow up.</li>
+      <li><b>Learns from the real outcome</b> — but learning can only <i>suggest</i>, never deploy itself.</li>
+    </ol>
+    <p style="margin-top:12px"><b>Important:</b> at this milestone (m3) the bot is deliberately <b>hands-off — it drafts everything but does NOT push anything to GitHub yet.</b> That safety switch is off, and it's built well.</p>
+  </div>
+
+  <h2 id="verdict">✅ Verdict</h2>
+  <p>This is genuinely well-engineered — clearly above typical AI-generated code. The safety design isn't just talk; it actually holds up when you try to find bypasses. The remaining work is mostly <b>finishing safety controls the design promises</b> and <b>hardening the AWS dashboard that's live right now.</b></p>
+  <div class="grid">
+    <div class="stat"><div class="k">Tests (pytest)</div><div class="v ok">✓ ~418 pass</div></div>
+    <div class="stat"><div class="k">Types (mypy)</div><div class="v ok">✓ Clean</div></div>
+    <div class="stat"><div class="k">Lint (ruff)</div><div class="v warn">⚠ 1 trivial</div></div>
+    <div class="stat"><div class="k">Commits</div><div class="v ok">✓ 31 focused</div></div>
+  </div>
+
+  <h2 id="good">🌟 What's done well</h2>
+  <div class="card">
+    <ul class="clean">
+      <li><b>The "can't post to GitHub" safety is real</b> — verified by searching for bypasses, not just reading docs. Nothing pushes; the one gateway refuses unconditionally.</li>
+      <li><b>Self-review is fail-closed</b> — a block always wins, a human can't override a hard block, and the style-critic can only raise concerns, never lower them.</li>
+      <li><b>Strong evidence/action ledger</b> — tamper-evident hashes, automatic secret scrubbing before anything is saved, safe retries.</li>
+      <li><b>Learning can't deploy itself</b> — it only proposes disabled "shadow" policies.</li>
+      <li><b>"Skip silently if confidence &lt; 0.7"</b> is actually enforced and tested.</li>
+      <li><b>One single AI (Codex) entry point</b> — no sneaky second path.</li>
+      <li><b>The two-URL model</b> (upstream + your fork) is respected everywhere.</li>
+      <li><b>Excellent frontend theme fidelity</b> and solid accessibility.</li>
+    </ul>
+  </div>
+
+  <h2 id="findings">🔍 Findings</h2>
+  <p class="sub">No high-severity issues. <span class="chip med" style="vertical-align:middle">Med</span> = worth doing soon · <span class="chip low" style="vertical-align:middle">Low</span> = minor.</p>
+
+  <h3>A · Safety controls not fully wired yet (do before enabling GitHub writes)</h3>
+
+  <div class="finding">
+    <div class="top"><span class="chip med">Med</span><span class="id">S1 — Scope allowlist is advisory only</span></div>
+    <div class="loc"><code>codex_runner.py:106-159</code>, <code>guardrails.py:27-38</code></div>
+    <p>The list of files Codex is <i>allowed</i> to edit is only sent as a hint in the prompt. Nothing checks afterward that it actually stayed within those files. Harmless today (nothing is pushed) but <b>critical once writes are turned on.</b></p>
+  </div>
+  <div class="finding">
+    <div class="top"><span class="chip med">Med</span><span class="id">S2 — Per-stage timeouts are dead code</span></div>
+    <div class="loc"><code>stages.py:65-93</code>, <code>orchestrator.py:136-166</code></div>
+    <p>A timeout table (<code>STAGE_TIMEOUTS_SECONDS</code>) is defined but never used, so some steps can hang forever. The spec says every stage has a hard timeout.</p>
+  </div>
+  <div class="finding">
+    <div class="top"><span class="chip low">Low</span><span class="id">S3 — Cancel only checked between stages</span></div>
+    <div class="loc"><code>validator.py</code>, <code>repro_engine.py:136</code></div>
+    <p>Pressing Stop during a long 10–15 min step isn't honored until it finishes.</p>
+  </div>
+  <div class="finding">
+    <div class="top"><span class="chip low">Low</span><span class="id">S4 — No clean shutdown of child processes</span></div>
+    <div class="loc"><code>worker.py:22-23</code></div>
+    <p>On kill, Codex/git subprocesses can be orphaned.</p>
+  </div>
+  <div class="finding">
+    <div class="top"><span class="chip low">Low</span><span class="id">S5 — Run-level pause advertised but unimplemented</span></div>
+    <div class="loc"><code>db.models</code>, <code>runs.py:126</code></div>
+    <p>Only per-repo pause exists; the run "paused" state is never set.</p>
+  </div>
+
+  <h3>B · Secrets &amp; the AWS dashboard</h3>
+  <div class="note">⚠ <b>These are real, not hypothetical</b> — the deploy template matches a <b>currently-running</b> dashboard: EC2 <code>mergepath-prod-codex-20260706</code> (us-east-1) behind the "Mergepath private dashboard" CloudFront.</div>
+
+  <div class="finding">
+    <div class="top"><span class="chip med">Med</span><span class="id">D1 — Dashboard password sent over plain HTTP internally</span></div>
+    <div class="loc"><code>deploy/aws-private-dashboard.yaml:109-111</code></div>
+    <p>You→CloudFront is HTTPS (good), but CloudFront→server is plain HTTP, so the Basic-Auth password and secret header cross the internet unencrypted.</p>
+  </div>
+  <div class="finding">
+    <div class="top"><span class="chip med">Med</span><span class="id">D2 — Auth token baked into readable function code</span></div>
+    <div class="loc"><code>deploy/aws-private-dashboard.yaml:53-59</code></div>
+    <p>The password is inlined into the CloudFront function body, which anyone with read access can fetch.</p>
+  </div>
+  <div class="finding">
+    <div class="top"><span class="chip med">Med</span><span class="id">D3 — Encryption key auto-saved next to the database</span></div>
+    <div class="loc"><code>app/utils/crypto.py:30-37</code></div>
+    <p>If no key is set, a random one is written in plaintext into <code>./data/</code> — the same folder as the encrypted PAT. One backup leak defeats the encryption. Require an explicit key instead.</p>
+  </div>
+  <div class="finding">
+    <div class="top"><span class="chip low">Low</span><span class="id">D4 — PAT embedded in git clone command</span></div>
+    <div class="loc"><code>git_ops.py:56-57</code></div>
+    <p>Token lands in <code>.git/config</code> and process list. Not logged today, but bypasses the encryption boundary — use a credential helper.</p>
+  </div>
+  <div class="finding">
+    <div class="top"><span class="chip low">Low</span><span class="id">D5 &amp; D6 — Timing-unsafe auth compare · dashboard allows write methods</span></div>
+    <div class="loc"><code>deploy/aws-private-dashboard.yaml:59, 117-124</code></div>
+    <p>Use a constant-time compare; restrict the read-only dashboard to <code>GET/HEAD/OPTIONS</code>.</p>
+  </div>
+
+  <h3>C · Frontend / live log streaming</h3>
+  <div class="finding">
+    <div class="top"><span class="chip med">Med</span><span class="id">F1 — Possible crash on the review queue</span></div>
+    <div class="loc"><code>web/app/queue/page.tsx:168</code></div>
+    <p>Code assumes a commit SHA is always present, but it can be empty — a null value crashes the queue card.</p>
+  </div>
+  <div class="finding">
+    <div class="top"><span class="chip med">Med</span><span class="id">F2–F4 — Live-stream (SSE) issues</span></div>
+    <div class="loc"><code>runs.py:164-186</code>, <code>live.py:102</code></div>
+    <p>Finished runs always report "succeeded" even if they failed; a synchronous Redis call blocks the async loop; reconnects duplicate log lines and there's no connection cap.</p>
+  </div>
+  <div class="finding">
+    <div class="top"><span class="chip low">Low</span><span class="id">F5 &amp; F6 — Lost type safety on run page · unlabeled filter (a11y)</span></div>
+    <div class="loc"><code>web/app/runs/[id]/page.tsx</code>, <code>web/app/live/page.tsx</code></div>
+  </div>
+
+  <h3>D · Missing tests (project rule: services need tests)</h3>
+  <div class="card">
+    <p>No direct tests for these non-trivial modules — worth adding:</p>
+    <ul class="clean" style="columns:2; column-gap:24px">
+      <li><code>git_ops.py</code> <span class="loc">(biggest gap)</span></li>
+      <li><code>codex_pipeline.py</code></li>
+      <li><code>validator.py</code></li>
+      <li><code>engagement_policy.py</code></li>
+      <li><code>contribution_decider.py</code></li>
+      <li><code>public_action_gateway.py</code></li>
+    </ul>
+  </div>
+
+  <h3>E · Documentation drift (not bugs, but misleading)</h3>
+  <div class="card">
+    <ul class="clean">
+      <li><b><code>CLAUDE.md</code> is stale</b> — it says Postgres + Celery + async, but the code uses SQLite + ARQ + sync (which the newer spec approves). The code is right; the doc is outdated.</li>
+      <li>A few stale docstrings, and the <code>ruff</code> config references a removed rule.</li>
+    </ul>
+  </div>
+
+  <h2 id="fixes">🛠 Recommended order of fixes</h2>
+  <div class="card">
+    <ol class="steps">
+      <li><b>Before turning GitHub writes on:</b> enforce the scope allowlist (S1) and wire up per-stage timeouts (S2).</li>
+      <li><b>Harden the live dashboard:</b> HTTPS to the origin (D1) and stop inlining the auth token (D2).</li>
+      <li><b>Require an explicit encryption key</b> (D3).</li>
+      <li><b>Fix the null-SHA crash</b> (F1) and the SSE issues (F2–F4).</li>
+      <li><b>Add the missing tests.</b></li>
+      <li><b>Housekeeping:</b> <code>ruff --fix</code>, refresh <code>CLAUDE.md</code>.</li>
+    </ol>
+  </div>
+
+  <footer>
+    Merge Path review · branch <code>codex/m3-independent-self-review</code> · read-only assessment
+  </footer>
+
+</div>
+</body>
+</html>

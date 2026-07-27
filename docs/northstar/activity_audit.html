@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Merge Path — Live Activity Audit</title>
+<style>
+  :root{--bg:#0e1117;--panel:#161b22;--panel2:#1c2230;--ink:#e7edf4;--muted:#9aa6b6;
+    --border:#2a3441;--green:#4ade80;--amber:#fbbf24;--blue:#60a5fa;--rose:#fb7185;--accent:#8b9dff}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;line-height:1.6}
+  .wrap{max-width:920px;margin:0 auto;padding:24px 18px 80px}
+  code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.85em;background:var(--panel2);padding:1px 6px;border-radius:5px;color:#cfe0ff;border:1px solid var(--border)}
+  h1{font-size:1.6rem;margin:.2em 0 .1em}
+  h2{font-size:1.2rem;margin:1.8em 0 .6em;padding-bottom:.35em;border-bottom:1px solid var(--border)}
+  p{margin:.5em 0}
+  .sub{color:var(--muted)}
+  .header{background:linear-gradient(160deg,#2b1a22,#12161d);border:1px solid rgba(251,113,133,.4);border-radius:14px;padding:22px;margin-bottom:8px}
+  .alert{display:inline-flex;align-items:center;gap:8px;background:rgba(251,113,133,.12);border:1px solid rgba(251,113,133,.45);color:var(--rose);padding:6px 14px;border-radius:999px;font-weight:700;font-size:.95rem;margin-top:12px}
+  .card{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:16px 18px;margin:12px 0}
+  .danger{border-left:3px solid var(--rose)}
+  .goodline{border-left:3px solid var(--green)}
+  .warnline{border-left:3px solid var(--amber)}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:12px 0}
+  .stat{background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:12px 14px}
+  .stat .k{font-size:.76rem;color:var(--muted)}
+  .stat .v{font-size:1.3rem;font-weight:800;margin-top:2px}
+  .rose{color:var(--rose)}.green{color:var(--green)}.amber{color:var(--amber)}.blue{color:var(--blue)}
+  table{width:100%;border-collapse:collapse;margin:10px 0;font-size:.86rem}
+  th,td{padding:7px 9px;border-bottom:1px solid var(--border);text-align:left;vertical-align:top}
+  th{color:var(--muted);font-size:.75rem;text-transform:uppercase;letter-spacing:.04em}
+  .tag{font-size:.7rem;font-weight:700;padding:1px 8px;border-radius:999px;white-space:nowrap}
+  .t-pr{background:rgba(74,222,128,.14);color:var(--green);border:1px solid rgba(74,222,128,.4)}
+  .t-reply{background:rgba(251,191,36,.14);color:var(--amber);border:1px solid rgba(251,191,36,.4)}
+  .t-close{background:rgba(96,165,250,.14);color:var(--blue);border:1px solid rgba(96,165,250,.4)}
+  .bars{margin:12px 0}
+  .brow{display:flex;align-items:center;gap:8px;margin:4px 0}
+  .blab{width:80px;text-align:right;font-size:.78rem;color:var(--muted);flex-shrink:0}
+  .bwrap{flex:1;background:var(--panel2);border-radius:4px;border:1px solid var(--border);overflow:hidden}
+  .bar{height:16px;background:linear-gradient(90deg,#3b82f6,#60a5fa);display:flex;align-items:center;padding:0 6px;font-size:.7rem;font-weight:700;border-radius:3px;min-width:26px}
+  .bar.hot{background:linear-gradient(90deg,#e11d48,#fb7185)}
+  blockquote{margin:.6em 0;padding:8px 14px;background:var(--panel2);border-left:3px solid var(--muted);border-radius:0 8px 8px 0;font-size:.9rem;color:var(--ink)}
+  blockquote .who{display:block;font-size:.76rem;color:var(--muted);margin-top:4px}
+  ol.steps{counter-reset:s;list-style:none;padding-left:0;margin:.5em 0}
+  ol.steps>li{counter-increment:s;position:relative;padding:8px 0 8px 40px;border-bottom:1px dashed var(--border)}
+  ol.steps>li:last-child{border-bottom:none}
+  ol.steps>li::before{content:counter(s);position:absolute;left:0;top:8px;width:26px;height:26px;background:var(--panel2);border:1px solid var(--border);border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:.8rem;color:var(--accent);font-weight:700}
+  footer{margin-top:40px;color:var(--muted);font-size:.8rem;text-align:center;border-top:1px solid var(--border);padding-top:16px}
+  a{color:var(--accent)}
+  @media(max-width:560px){.wrap{padding:16px 12px 60px}h1{font-size:1.35rem}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="header">
+    <h1>Live Activity Audit</h1>
+    <div class="sub">Source: the production database on your EC2 (read-only) · 2026-07-26</div>
+    <div class="alert">🔴 The old bot is STILL POSTING — 4 comments this morning (last: 07:52 UTC today)</div>
+  </div>
+
+  <h2>📊 The real numbers (live, from production)</h2>
+  <div class="grid">
+    <div class="stat"><div class="k">Comments posted (lifetime)</div><div class="v blue">807</div></div>
+    <div class="stat"><div class="k">Got a human reply</div><div class="v">218 <span class="sub" style="font-size:.8rem">(27%)</span></div></div>
+    <div class="stat"><div class="k">Maintainer replied</div><div class="v amber">120 <span class="sub" style="font-size:.8rem">(15%)</span></div></div>
+    <div class="stat"><div class="k">PRs opened · merged</div><div class="v rose">0 · 0</div></div>
+  </div>
+
+  <h2>📅 Posting timeline — including a spam-level burst</h2>
+  <div class="card warnline">
+    <p>Daily posted comments (last two weeks). Note <b>July 13–15: 526 comments in 3 days</b> — that volume from one personal account is firmly in "AI spam" territory. It was throttled afterwards to ~15–25/day, which is still high for zero follow-through.</p>
+    <div class="bars">
+      <div class="brow"><div class="blab">Jul 12</div><div class="bwrap"><div class="bar" style="width:18%">41</div></div></div>
+      <div class="brow"><div class="blab">Jul 13</div><div class="bwrap"><div class="bar hot" style="width:82%">184</div></div></div>
+      <div class="brow"><div class="blab">Jul 14</div><div class="bwrap"><div class="bar hot" style="width:100%">224</div></div></div>
+      <div class="brow"><div class="blab">Jul 15</div><div class="bwrap"><div class="bar hot" style="width:53%">118</div></div></div>
+      <div class="brow"><div class="blab">Jul 16</div><div class="bwrap"><div class="bar" style="width:8%">17</div></div></div>
+      <div class="brow"><div class="blab">Jul 17</div><div class="bwrap"><div class="bar" style="width:10%">22</div></div></div>
+      <div class="brow"><div class="blab">Jul 18</div><div class="bwrap"><div class="bar" style="width:6%">12</div></div></div>
+      <div class="brow"><div class="blab">Jul 19</div><div class="bwrap"><div class="bar" style="width:5%">10</div></div></div>
+      <div class="brow"><div class="blab">Jul 20</div><div class="bwrap"><div class="bar" style="width:5%">10</div></div></div>
+      <div class="brow"><div class="blab">Jul 21</div><div class="bwrap"><div class="bar" style="width:7%">16</div></div></div>
+      <div class="brow"><div class="blab">Jul 22</div><div class="bwrap"><div class="bar" style="width:7%">16</div></div></div>
+      <div class="brow"><div class="blab">Jul 23</div><div class="bwrap"><div class="bar" style="width:12%">27</div></div></div>
+      <div class="brow"><div class="blab">Jul 24</div><div class="bwrap"><div class="bar" style="width:8%">17</div></div></div>
+      <div class="brow"><div class="blab">Jul 25</div><div class="bwrap"><div class="bar" style="width:8%">17</div></div></div>
+      <div class="brow"><div class="blab">Jul 26</div><div class="bwrap"><div class="bar" style="width:2%">4</div></div></div>
+    </div>
+  </div>
+
+  <h2>💬 Comment quality — better than expected, with one fatal flaw</h2>
+  <div class="card">
+    <p><b>The good news:</b> the comments are genuinely substantive — they name real files and functions and propose a concrete starting point. Example (posted yesterday):</p>
+    <blockquote>"<code>ValidationMiddleware</code> looks ready for removal: the issue notes it is past the 2026-07-07 sunset, disabled by default, and still responsible for 37 deprecation warnings per <code>make test</code> run. <b>For a PR, I would start by</b> deleting the middleware and its registration…"
+      <span class="who">→ IBM/mcp-context-forge #5831</span></blockquote>
+    <p><b>The fatal flaw:</b> nearly every comment says <i>"For a PR, I would start by…"</i> — a public promise — and in 807 comments, <b>not one PR ever followed</b>. Maintainers noticed. This is the broken-promise pattern that damages an account faster than low-quality comments would.</p>
+  </div>
+
+  <h2>⚠️ Reputation alerts — maintainers are reacting</h2>
+  <div class="card danger">
+    <p>Found in the reply corpus — this is happening on your account <b>right now</b>:</p>
+    <blockquote>"@saisharan0103 hello, any updates?"
+      <span class="who">→ Maintainer (Gaohan123), vllm-project/vllm-omni #5123 — waiting on a promised follow-up, July 22</span></blockquote>
+    <blockquote>"@saisharan0103 that is abundantly clear. If you have anything that is <b>not surface-level</b> to contribute…"
+      <span class="who">→ Maintainer (SaschaCowley), nvaccess/nvda #20548 — openly irritated, July 24</span></blockquote>
+    <p class="sub">Plus multiple <code>/wait-feedback</code> flags on vllm-ascend threads where the project is formally waiting on your response, and stale-feedback bot warnings starting to close threads out.</p>
+  </div>
+
+  <h2>🔥 Warm leads — your best first PRs (verified open, maintainer engaged)</h2>
+  <div class="card goodline">
+    <p>Curated from the 120 maintainer-engaged threads. <span class="tag t-pr">PR NOW</span> = open a PR here first · <span class="tag t-reply">REPLY</span> = respond to the waiting human · <span class="tag t-close">CHECK</span> = verify then close out.</p>
+    <table>
+      <tr><th>Action</th><th>Where</th><th>Why it's warm</th></tr>
+      <tr><td><span class="tag t-pr">PR NOW</span></td><td><b>moj-analytical-services/splink</b> #3199</td><td>Maintainer (RobinL): <i>"Interesting find — thanks… I agree it suggests perhaps…"</i> Genuine interest in your reported m-probability bug. Well-scoped math fix.</td></tr>
+      <tr><td><span class="tag t-pr">PR NOW</span></td><td><b>Priivacy-ai/spec-kitty</b> #2879</td><td>Your report was triaged &amp; confirmed: <i>"type=Bug, priority=P2"</i> with the exact file cited. Confirmed + prioritized = invitation.</td></tr>
+      <tr><td><span class="tag t-pr">PR NOW</span></td><td><b>Priivacy-ai/spec-kitty</b> #2878</td><td>Same — confirmed P3 bug (unhandled ValueError on <code>'..'</code> path). Small, clean fix.</td></tr>
+      <tr><td><span class="tag t-pr">PR NOW</span></td><td><b>IBM/mcp-context-forge</b> #5831</td><td>Sunset-date removal task — the comment already mapped the exact steps. Low-risk deletion PR.</td></tr>
+      <tr><td><span class="tag t-reply">REPLY</span></td><td><b>vllm-project/vllm-omni</b> #5123</td><td>Maintainer is directly asking <i>"any updates?"</i> — answer honestly (deliver the PR or gracefully bow out). Silence here costs the most.</td></tr>
+      <tr><td><span class="tag t-reply">REPLY</span></td><td><b>nvaccess/nvda</b> #20548</td><td>Irritated maintainer. A short, humble close-out ("nothing deeper to add — withdrawing") stops the damage. Do not post more analysis there.</td></tr>
+      <tr><td><span class="tag t-reply">REPLY</span></td><td><b>vllm-project/vllm-ascend</b> (4 threads)</td><td><code>/wait-feedback</code> flags pending (#12345, #12627, #12693, #12725) — respond or withdraw before the stale-bot closes them on you.</td></tr>
+      <tr><td><span class="tag t-close">CHECK</span></td><td><b>ivre/ivre</b> #1651 · <b>CodeGraphContext</b> #1282</td><td>Maintainers report the work is done/resolved — verify and thank/close the loop. Free goodwill.</td></tr>
+    </table>
+  </div>
+
+  <h2>✅ What to do now (my recommendation, in order)</h2>
+  <div class="card">
+    <ol class="steps">
+      <li><b>Pause the commenting bot today.</b> Every new comment adds another unkept "For a PR, I would start by…" promise. I can do this on your word (one setting/service on the EC2) — say the word and I'll pause it.</li>
+      <li><b>Answer the humans who are waiting</b> — vllm-omni #5123, nvda #20548, the four /wait-feedback threads. One honest sentence each.</li>
+      <li><b>Open the first 2–4 PRs from the warm leads above</b> — splink #3199 and spec-kitty #2879/#2878 are the best candidates. First merges &gt; more comments.</li>
+      <li><b>Then</b> return to the roadmap: safety fixes → deploy Gen-2 in shadow → m5/m6 → controlled PR autonomy.</li>
+    </ol>
+  </div>
+
+  <footer>Audit sources: production SQLite DB via read-only SSM query (no changes made) · GitHub API was proxy-blocked in this session — DB data is richer anyway · companions: <code>analysis.html</code>, <code>review.html</code></footer>
+
+</div>
+</body>
+</html>

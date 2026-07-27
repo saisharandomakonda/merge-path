@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Merge Path — Current vs Target Architecture</title>
+<style>
+  :root{--bg:#0e1117;--panel:#161b22;--panel2:#1c2230;--ink:#e7edf4;--muted:#9aa6b6;
+    --border:#2a3441;--green:#4ade80;--amber:#fbbf24;--blue:#60a5fa;--rose:#fb7185;
+    --accent:#8b9dff;--violet:#c084fc;--teal:#2dd4bf}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);line-height:1.6;
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;-webkit-text-size-adjust:100%}
+  .wrap{max-width:960px;margin:0 auto;padding:24px 16px 80px}
+  code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.84em;background:var(--panel2);
+    padding:1px 6px;border-radius:5px;color:#cfe0ff;border:1px solid var(--border)}
+  h1{font-size:1.65rem;margin:.2em 0 .1em;letter-spacing:-.01em}
+  h2{font-size:1.25rem;margin:2.2em 0 .6em;padding-bottom:.35em;border-bottom:1px solid var(--border)}
+  h3{font-size:.95rem;margin:1.4em 0 .5em;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+  p{margin:.5em 0}.sub{color:var(--muted)}
+  .header{background:linear-gradient(160deg,#1a2130,#12161d);border:1px solid var(--border);border-radius:14px;padding:22px;margin-bottom:8px}
+  .northstar{display:inline-flex;align-items:center;gap:8px;background:rgba(139,157,255,.12);
+    border:1px solid rgba(139,157,255,.45);color:var(--accent);padding:6px 14px;border-radius:999px;
+    font-weight:700;font-size:.9rem;margin-top:12px}
+  .toc{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 4px}
+  .toc a{background:var(--panel2);border:1px solid var(--border);border-radius:8px;padding:5px 11px;
+    font-size:.84rem;text-decoration:none;color:var(--ink)}
+  .toc a:hover{border-color:var(--accent)}
+  a{color:var(--accent)}
+  .card{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:16px 18px;margin:12px 0}
+  .danger{border-left:3px solid var(--rose)}.goodline{border-left:3px solid var(--green)}
+  .warnline{border-left:3px solid var(--amber)}.info{border-left:3px solid var(--accent)}
+
+  /* ---- layer diagrams ---- */
+  .stack{display:flex;flex-direction:column;gap:0;margin:14px 0}
+  .layer{background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:11px 14px;position:relative}
+  .layer + .layer{margin-top:26px}
+  .layer + .layer::before{content:"▼";position:absolute;top:-22px;left:50%;transform:translateX(-50%);
+    color:var(--muted);font-size:.8rem}
+  .layer .t{font-weight:700;font-size:.92rem;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .layer .d{font-size:.83rem;color:var(--muted);margin-top:3px}
+  .lz{width:10px;height:10px;border-radius:3px;flex:none}
+  .z-sense{background:var(--blue)}.z-decide{background:var(--violet)}.z-act{background:var(--green)}
+  .z-follow{background:var(--amber)}.z-learn{background:var(--teal)}.z-infra{background:var(--muted)}
+  .dead{border-style:dashed;opacity:.75}
+  .dead .t{color:var(--rose)}
+  .fail{position:absolute;right:10px;top:9px;font-size:.68rem;font-weight:800;color:var(--rose);
+    background:rgba(251,113,133,.12);border:1px solid rgba(251,113,133,.4);border-radius:999px;padding:1px 8px}
+  .zones{display:flex;flex-wrap:wrap;gap:12px;margin:10px 0;font-size:.78rem;color:var(--muted)}
+  .zones span{display:inline-flex;align-items:center;gap:6px}
+
+  table{width:100%;border-collapse:collapse;margin:10px 0;font-size:.85rem}
+  th,td{padding:8px 10px;border-bottom:1px solid var(--border);text-align:left;vertical-align:top}
+  th{color:var(--muted);font-size:.74rem;text-transform:uppercase;letter-spacing:.05em}
+  .tablewrap{overflow-x:auto}
+  .chip{font-size:.7rem;font-weight:700;padding:2px 8px;border-radius:999px;white-space:nowrap;display:inline-block}
+  .c-rose{background:rgba(251,113,133,.14);color:var(--rose);border:1px solid rgba(251,113,133,.4)}
+  .c-green{background:rgba(74,222,128,.14);color:var(--green);border:1px solid rgba(74,222,128,.4)}
+  .c-amber{background:rgba(251,191,36,.14);color:var(--amber);border:1px solid rgba(251,191,36,.4)}
+  .c-blue{background:rgba(96,165,250,.14);color:var(--blue);border:1px solid rgba(96,165,250,.4)}
+  .c-teal{background:rgba(45,212,191,.14);color:var(--teal);border:1px solid rgba(45,212,191,.4)}
+
+  ul.clean{list-style:none;padding-left:0;margin:.4em 0}
+  ul.clean>li{position:relative;padding:5px 0 5px 24px}
+  ul.clean>li::before{content:"✓";position:absolute;left:0;color:var(--green);font-weight:700}
+  ul.bad{list-style:none;padding-left:0;margin:.4em 0}
+  ul.bad>li{position:relative;padding:5px 0 5px 24px}
+  ul.bad>li::before{content:"✗";position:absolute;left:0;color:var(--rose);font-weight:700}
+  ol.steps{counter-reset:s;list-style:none;padding-left:0;margin:.5em 0}
+  ol.steps>li{counter-increment:s;position:relative;padding:8px 0 8px 40px;border-bottom:1px dashed var(--border)}
+  ol.steps>li:last-child{border-bottom:none}
+  ol.steps>li::before{content:counter(s);position:absolute;left:0;top:8px;width:26px;height:26px;
+    background:var(--panel2);border:1px solid var(--border);border-radius:50%;display:flex;
+    align-items:center;justify-content:center;font-size:.8rem;color:var(--accent);font-weight:700}
+
+  /* state machine */
+  .flow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}
+  .st{background:var(--panel2);border:1px solid var(--border);border-radius:8px;padding:6px 12px;
+    font-size:.82rem;font-weight:600;white-space:nowrap}
+  .st.hot{border-color:var(--green);color:var(--green)}
+  .st.warn{border-color:var(--amber);color:var(--amber)}
+  .arr{color:var(--muted);font-size:.85rem}
+  footer{margin-top:40px;color:var(--muted);font-size:.8rem;text-align:center;border-top:1px solid var(--border);padding-top:16px}
+  @media(max-width:560px){.wrap{padding:16px 10px 60px}h1{font-size:1.35rem}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="header">
+    <h1>Merge Path — Architecture: Now → Target</h1>
+    <div class="sub">Current system as deployed · why the funnel dies at zero PRs · the full target design with every fallback, trigger, monitor, and learning loop</div>
+    <div class="northstar">🎯 North star: a self-improving contributor that earns ~1 merged PR/day</div>
+  </div>
+
+  <div class="toc">
+    <a href="#now">1 · Current architecture</a>
+    <a href="#breaks">2 · Where it breaks</a>
+    <a href="#gen2">3 · What's already built</a>
+    <a href="#target">4 · Target architecture</a>
+    <a href="#lifecycle">5 · Comment lifecycle</a>
+    <a href="#resilience">6 · Fallbacks &amp; switching</a>
+    <a href="#learning">7 · Learning loop</a>
+    <a href="#migration">8 · Migration plan</a>
+    <a href="#metrics">9 · North-star metrics</a>
+  </div>
+
+  <!-- ================= 1 CURRENT ================= -->
+  <h2 id="now">1 · Current architecture (running on EC2 today)</h2>
+  <p class="sub">Branch <code>codex/comment-mode-hardening</code> · FastAPI + SQLite + ARQ workers + Redis · single Codex CLI subprocess path · dashboard behind CloudFront.</p>
+
+  <div class="stack">
+    <div class="layer"><div class="t"><span class="lz z-sense"></span>Discovery &amp; Selection</div>
+      <div class="d"><code>repo_discovery</code> → <code>health_scorer</code> (alive/weak/stale) → <code>profiler</code> + <code>code_mapper</code> → <code>pr_pattern_analyzer</code> (merge culture) → <code>issue_scorer</code> (eligibility + score). Works well — 149 repos onboarded, 10.5k issues indexed.</div></div>
+    <div class="layer"><div class="t"><span class="lz z-decide"></span>Investigation</div>
+      <div class="d"><code>issue_investigation</code> + <code>repro_engine</code> — an LLM "engageability" judgment labeled as reproduction confidence. Gate: &lt; 0.7 ⇒ silent skip.</div>
+      <span class="fail">FAKE REPRO</span></div>
+    <div class="layer"><div class="t"><span class="lz z-act"></span>Comment Planner → Post</div>
+      <div class="d"><code>comment_planner</code> drafts a first-contact comment ("…the part I would inspect first. For a PR, I would start by…") → posts via <code>github_client</code>. 807 posted.</div>
+      <span class="fail">PROMISES A PR</span></div>
+    <div class="layer"><div class="t"><span class="lz z-follow"></span>Engagement Poller</div>
+      <div class="d"><code>engagement_poller</code> snapshots replies (who replied, association, excerpt) into <code>issue_engagement_snapshots</code>. <b>It only records. Nothing consumes the signal.</b></div>
+      <span class="fail">DEAD END</span></div>
+    <div class="layer dead"><div class="t"><span class="lz z-act"></span>PR Writer / Fix Pipeline</div>
+      <div class="d"><code>pr_writer</code>, <code>patches</code>, <code>validation_results</code> exist in code — <b>0 rows ever written</b>. Comment mode blocks PR creation; no promotion path from a positive reply to a fix run.</div>
+      <span class="fail">NEVER FIRES</span></div>
+  </div>
+
+  <!-- ================= 2 BREAKS ================= -->
+  <h2 id="breaks">2 · Where it breaks — measured, not guessed</h2>
+  <div class="card danger">
+    <div class="tablewrap"><table>
+      <tr><th>Failure</th><th>Evidence (production DB)</th><th>Root cause</th></tr>
+      <tr><td><b>Funnel capped at zero</b></td><td>807 comments → 218 replies → 120 maintainer-engaged → <b>0 PRs</b></td><td>No layer converts a positive reply into work. The poller stores the signal; nobody reads it.</td></tr>
+      <tr><td><b>Broken promises</b></td><td>Comments literally say "For a PR, I would start by…" — then silence. Maintainers reply "any updates?"</td><td>The comment template writes cheques the system has no path to cash.</td></tr>
+      <tr><td><b>No rate discipline</b></td><td>526 comments in 3 days (peak 224/day), then throttled to ~17/day</td><td>Volume knob, no reputation model. Nothing asks "should this account say more today?"</td></tr>
+      <tr><td><b>No comment QA</b></td><td>31 <code>invalid</code>, 61 <code>skipped</code>, rest posted un-reviewed</td><td>Single-shot generation; no judge before posting, no grading after.</td></tr>
+      <tr><td><b>No mention trigger</b></td><td>Maintainers @-mention the account; nothing happens until the next poll — and even then, nothing acts</td><td>Poll-only, record-only. No event → action routing.</td></tr>
+      <tr><td><b>No repo-rules check</b></td><td>Posted to repos whose CONTRIBUTING sets explicit conditions the bot never read</td><td>No policy parser in the pipeline.</td></tr>
+      <tr><td><b>Fragile execution</b></td><td>Stage timeout table exists but is dead code; cancel only between stages; no SIGTERM cleanup; single API key, no provider fallback</td><td>Resilience was specced, not wired.</td></tr>
+    </table></div>
+  </div>
+
+  <!-- ================= 3 GEN2 ================= -->
+  <h2 id="gen2">3 · What's already built and parked (branches m0–m4)</h2>
+  <div class="card goodline">
+    <p>The rebuild already solves the <i>integrity</i> half. Don't redesign these — deploy them:</p>
+    <ul class="clean">
+      <li><b>Evidence ledger</b> (<code>action_ledger</code>) — hashed, immutable evidence bundles; the model can't set "verified"; secrets redacted at write.</li>
+      <li><b>Contribution-first pipeline</b> — decide contribute / ask / skip from evidence, not vibes.</li>
+      <li><b>Independent review</b> — 8 hard gates + advisory critic; a block can't be overridden.</li>
+      <li><b>Public Action Gateway</b> — single audited, idempotent exit for every external write.</li>
+      <li><b>Outcome observer</b> — records GitHub truth per action.</li>
+    </ul>
+    <p class="sub">Missing from Gen-2: everything in the reply/mention direction (its poller still only records), the learning loop (m5), canary/rollback (m6), and the resilience wiring below.</p>
+  </div>
+
+  <!-- ================= 4 TARGET ================= -->
+  <h2 id="target">4 · Target architecture</h2>
+  <p>Six zones. The two the current system lacks entirely are <b>Follow-through</b> and <b>Learning</b> — they're what turn activity into merged PRs.</p>
+  <div class="zones">
+    <span><span class="lz z-sense"></span>Sensing</span>
+    <span><span class="lz z-decide"></span>Decision</span>
+    <span><span class="lz z-act"></span>Action</span>
+    <span><span class="lz z-follow"></span>Follow-through</span>
+    <span><span class="lz z-learn"></span>Learning</span>
+    <span><span class="lz z-infra"></span>Resilience substrate</span>
+  </div>
+
+  <div class="stack">
+    <div class="layer"><div class="t"><span class="lz z-sense"></span>① Event Ingress — <i>new</i></div>
+      <div class="d"><b>Mention trigger:</b> GitHub notifications API polled every 2–5 min (webhooks can't reach a repo you don't own) → any @-mention, reply, review comment, or CI event on a tracked thread becomes an <b>event</b> on an internal queue. Every event carries thread id, author, association (maintainer?), and text. Priority lane: maintainer replies jump the queue.</div></div>
+
+    <div class="layer"><div class="t"><span class="lz z-sense"></span>② Repo Rules Parser — <i>new</i></div>
+      <div class="d">On onboarding and weekly: parse CONTRIBUTING / templates / labels for contribution conditions — required checks, commit conventions, claim-first rules, AI policies, "PRs welcome" signals. Output: a per-repo <b>rules object</b> every downstream layer must consult. Repos whose rules the system can't satisfy → deprioritized automatically.</div></div>
+
+    <div class="layer"><div class="t"><span class="lz z-decide"></span>③ Signal Classifier — <i>new</i></div>
+      <div class="d">Every ingress event classified: <code>go_ahead</code> ("PR welcome", assigned to us) · <code>soft_interest</code> ("interesting, thanks") · <code>question</code> (needs our answer) · <code>rejection</code> / <code>already_owned</code> / <code>duplicate</code> (stop signals) · <code>irritation</code> (back off this repo, cool-down). Two-model vote on ambiguous cases; ambiguous stays <code>no_action</code> — never promote on a guess.</div></div>
+
+    <div class="layer"><div class="t"><span class="lz z-decide"></span>④ Evidence &amp; Decision Core — <i>from Gen-2</i></div>
+      <div class="d">Real reproduction in sandbox where possible; honest evidence bundle either way (<code>action_ledger</code>). <code>contribution_decider</code>: confidence ≥ 0.7 AND rules satisfied AND repo budget OK → <b>contribute</b>; else ask one precise question or skip silently.</div></div>
+
+    <div class="layer"><div class="t"><span class="lz z-decide"></span>⑤ Comment Judge — <i>new</i></div>
+      <div class="d">Nothing posts on first draft. A separate judge pass scores every draft against the learned style rubric (§7): adds a checkable fact? cites real file/function? makes <b>no promise the system can't schedule</b>? within this repo's tone? Below threshold → one rewrite, then drop. Hard rule: a draft containing a commitment ("I'll open a PR") is only postable if a fix run is <b>already queued</b> — the promise registry (⑦) enforces it.</div></div>
+
+    <div class="layer"><div class="t"><span class="lz z-act"></span>⑥ Public Action Gateway — <i>from Gen-2</i></div>
+      <div class="d">The only exit: comment, fork, branch push, PR, review reply. Idempotent keys, full audit row, per-repo and per-day caps (default: ≤ 2 comments/repo/week, ≤ 5 public actions/day account-wide), cool-downs on <code>irritation</code> signals. Independent review gates every action; kill-switch env var stays.</div></div>
+
+    <div class="layer"><div class="t"><span class="lz z-follow"></span>⑦ Follow-through Engine — <i>new, the missing organ</i></div>
+      <div class="d"><b>Promise registry:</b> every public commitment becomes a tracked obligation with an SLA (reply ≤ 48 h, promised PR ≤ 7 days, else post a graceful withdrawal — auto-drafted, judged, gated). <b>Promotion path:</b> <code>go_ahead</code>/<code>soft_interest</code> on our thread → auto-enqueue fix pipeline → PR drafted → gateway → PR posted <b>as a reply on the same thread</b>. <b>PR shepherd:</b> after a PR opens, review comments and CI failures come back through ingress ① and spawn fix-up runs until merged or closed. This layer alone converts the 120 maintainer-engaged threads the current system wastes.</div></div>
+
+    <div class="layer"><div class="t"><span class="lz z-learn"></span>⑧ Outcome Store &amp; Corpus — <i>new home for "the space"</i></div>
+      <div class="d">One place where every comment + PR lives with its full arc: draft → judge score → posted text → replies → classification → PR? → merged? → time-to-each. Versioned, queryable, powers the dashboard and the learner. (Extends <code>issue_engagement_snapshots</code> + outcome observer into one joined view.)</div></div>
+
+    <div class="layer"><div class="t"><span class="lz z-learn"></span>⑨ Style &amp; Strategy Learner — <i>new</i></div>
+      <div class="d">Nightly agent reads the corpus: which comment patterns got maintainer engagement? which repos/languages/issue types convert to merges? Produces <b>candidate</b> rubric updates and repo-strategy changes. Guarded promotion only: replay on history → shadow (judge new drafts with both rubrics, compare) → your approval → canary (1 repo) → full. The learner can never touch the gateway or post directly.</div></div>
+
+    <div class="layer"><div class="t"><span class="lz z-infra"></span>⑩ Resilience Substrate — <i>under everything</i></div>
+      <div class="d">Provider failover + key pool (§6) · per-stage hard timeouts (wire the existing table) · cancel checkpoints inside long stages · SIGTERM child cleanup · dead-letter queue with exponential-backoff retry (3×, then park + alert) · circuit breakers per external service · health endpoint that actually checks Codex binary, GitHub quota, queue depth, DB.</div></div>
+  </div>
+
+  <!-- ================= 5 LIFECYCLE ================= -->
+  <h2 id="lifecycle">5 · One comment's life in the target system</h2>
+  <div class="card">
+    <div class="flow">
+      <span class="st">evidence ready</span><span class="arr">→</span>
+      <span class="st">drafted</span><span class="arr">→</span>
+      <span class="st warn">judged</span><span class="arr">→</span>
+      <span class="st hot">posted</span><span class="arr">→</span>
+      <span class="st">monitored</span><span class="arr">→</span>
+      <span class="st warn">reply classified</span>
+    </div>
+    <div class="flow" style="margin-left:24px">
+      <span class="arr">↳ go-ahead →</span><span class="st hot">fix run queued</span><span class="arr">→</span>
+      <span class="st hot">PR posted on thread</span><span class="arr">→</span>
+      <span class="st">shepherded to merge/close</span>
+    </div>
+    <div class="flow" style="margin-left:24px">
+      <span class="arr">↳ question →</span><span class="st">answer drafted → judged → posted (SLA 48 h)</span>
+    </div>
+    <div class="flow" style="margin-left:24px">
+      <span class="arr">↳ rejection/irritation →</span><span class="st">withdraw + repo cool-down</span>
+    </div>
+    <div class="flow" style="margin-left:24px">
+      <span class="arr">↳ silence 14 d →</span><span class="st">close obligation, log outcome</span>
+    </div>
+    <p class="sub">Every terminal state writes to the corpus ⑧. No state is ever "posted and forgotten" — that's the current system's defining bug.</p>
+  </div>
+
+  <!-- ================= 6 RESILIENCE ================= -->
+  <h2 id="resilience">6 · Fallbacks, error handling, model &amp; key switching</h2>
+
+  <h3>Model / provider ladder</h3>
+  <div class="card info">
+    <div class="tablewrap"><table>
+      <tr><th>Tier</th><th>Provider</th><th>Used for</th><th>Falls back when</th></tr>
+      <tr><td>1</td><td><b>Codex CLI</b> (subprocess, <code>codex_runner</code> — keep the single path)</td><td>Patch generation, code investigation</td><td>Binary missing · timeout ×2 · non-zero exit ×3 in 10 min → open circuit 15 min</td></tr>
+      <tr><td>2</td><td><b>OpenAI API</b> direct (<code>openai_client</code>)</td><td>Same prompts via API when CLI circuit is open; all text tasks (comments, classification, judging)</td><td>429/5xx with backoff exhausted · key invalid</td></tr>
+      <tr><td>3</td><td><b>Key pool</b></td><td>N API keys, round-robin, per-key cool-down on 429, per-key spend cap; a dead key is quarantined and alerted, never retried hot</td><td>All keys down → queue pauses, dashboard + alert; nothing silently drops</td></tr>
+    </table></div>
+    <p class="sub">Rules: classification/judging use cheap models; generation uses strong models; the judge may never be the same model instance that drafted (no self-grading). Every call logs model, key id (hashed), tokens, latency to the corpus for cost tuning.</p>
+  </div>
+
+  <h3>Failure → fallback matrix</h3>
+  <div class="card">
+    <div class="tablewrap"><table>
+      <tr><th>Failure</th><th>Detection</th><th>Fallback</th><th>Recovery</th></tr>
+      <tr><td>Stage hang</td><td>Per-stage hard timeout (wire <code>STAGE_TIMEOUTS_SECONDS</code>)</td><td>Kill stage, mark run <code>failed:timeout</code></td><td>Retry ×2 with backoff, then DLQ</td></tr>
+      <tr><td>GitHub 403/429</td><td>Response codes + quota header watch</td><td>Global action pause, resume at reset time</td><td>Automatic; alert if &gt; 30 min</td></tr>
+      <tr><td>Sandbox repro crash</td><td>Non-zero exit / OOM guard</td><td>Evidence marked "not reproduced" honestly — never fake confidence</td><td>Issue stays eligible for human pick-up</td></tr>
+      <tr><td>Worker killed</td><td>SIGTERM handler + orphan sweep on boot</td><td>Children killed cleanly; interrupted runs re-queued from last stage</td><td>Idempotent stages make resume safe</td></tr>
+      <tr><td>Judge unavailable</td><td>Circuit breaker</td><td><b>Fail closed: nothing posts unjudged</b></td><td>Queue drains when judge returns</td></tr>
+      <tr><td>Promise SLA breach</td><td>Promise registry sweep (hourly)</td><td>Auto-draft withdrawal → judge → gateway</td><td>Obligation closed, outcome logged</td></tr>
+      <tr><td>Repo turns hostile</td><td><code>irritation</code> classification</td><td>Repo cool-down 90 d, open obligations withdrawn</td><td>Learner decides re-entry later</td></tr>
+      <tr><td>DB / Redis down</td><td>Health checks</td><td>Workers pause (no half-written state); gateway refuses</td><td>Auto-resume on health green</td></tr>
+    </table></div>
+  </div>
+
+  <!-- ================= 7 LEARNING ================= -->
+  <h2 id="learning">7 · The comment-improvement loop (your "space")</h2>
+  <div class="card goodline">
+    <ol class="steps">
+      <li><b>Everything lands in the corpus</b> — draft, judge score, final text, every reply, classification, and the eventual PR/merge outcome. One row = one public act and its whole story.</li>
+      <li><b>Grading agent</b> labels each finished arc: <span class="chip c-green">good</span> engaged a maintainer or led to a PR · <span class="chip c-amber">neutral</span> ignored · <span class="chip c-rose">bad</span> irritated, rejected, or broke a promise.</li>
+      <li><b>Learner mines the labels</b> — nightly: what do good ones share (specific file refs? short? question-shaped? repo size? language?), what do bad ones share. Emits candidate rubric + strategy diffs, with the evidence attached.</li>
+      <li><b>Guarded promotion</b> — replay candidates against history → shadow-judge new drafts under both rubrics → <b>you approve</b> → canary on one repo → fleet. Rollback is one flag.</li>
+      <li><b>Once metrics prove the judge out</b> (judge-approved comments ≥ X% good over N weeks), widen autonomy: auto-post judged comments → auto-open PRs on <code>go_ahead</code> → the north star loop.</li>
+    </ol>
+  </div>
+
+  <!-- ================= 8 MIGRATION ================= -->
+  <h2 id="migration">8 · Migration — current → target, without stopping the learning</h2>
+  <div class="card">
+    <ol class="steps">
+      <li><b>Wire resilience into what runs now</b> (small, immediate): stage timeouts, SIGTERM cleanup, DLQ, provider ladder + key pool. The running bot gets safer without changing behavior.</li>
+      <li><b>Ship Event Ingress + Signal Classifier</b> reading the existing <code>issue_engagement_snapshots</code> + notifications API. First consumer: a dashboard queue of classified signals. (Read-only — zero risk.)</li>
+      <li><b>Ship the Follow-through Engine on the 120 warm threads</b>: promotion path from <code>go_ahead</code>/<code>soft_interest</code> → Gen-2 fix pipeline → gateway → PR on thread. This is the first merged-PR engine. Start with review-gated (you approve each PR), loosen as it proves out.</li>
+      <li><b>Deploy Gen-2 core</b> (ledger, review, gateway) as the only write path; retire the legacy comment planner's direct posting. New comments now flow draft → judge → gateway.</li>
+      <li><b>Stand up corpus + grading + learner</b> in shadow. Backfill from the 807-comment history — it's already a labeled dataset.</li>
+      <li><b>Canary autonomy</b> per §7 step 5, repo by repo, gated on metrics — not on optimism.</li>
+    </ol>
+  </div>
+
+  <!-- ================= 9 METRICS ================= -->
+  <h2 id="metrics">9 · North-star metrics (what "working" means)</h2>
+  <div class="card info">
+    <div class="tablewrap"><table>
+      <tr><th>Metric</th><th>Now</th><th>Gate to scale up</th><th>North star</th></tr>
+      <tr><td>Maintainer-positive rate per comment</td><td>~12%</td><td>≥ 25%</td><td>≥ 40%</td></tr>
+      <tr><td>Positive signal → PR conversion</td><td><b>0%</b></td><td>≥ 60% within 7 d</td><td>≥ 90% within 72 h</td></tr>
+      <tr><td>PR merge rate</td><td>— (no PRs)</td><td>≥ 50%</td><td>≥ 60%</td></tr>
+      <tr><td>Broken promises outstanding</td><td>~120</td><td>0</td><td>0, always</td></tr>
+      <tr><td>Merged PRs / day (30-day avg)</td><td>0</td><td>0.3 (≈ 2/week)</td><td><b>1.0</b></td></tr>
+      <tr><td>Repos in cool-down for irritation</td><td>untracked</td><td>&lt; 5%</td><td>&lt; 2%</td></tr>
+    </table></div>
+    <p class="sub">Volume is never a target — it's a consequence. The system earns the right to speak more by converting what it already said.</p>
+  </div>
+
+  <footer>Merge Path architecture · 2026-07-26 · grounded in the production DB audit (807 comments, 120 maintainer-engaged, 0 PRs), the m0–m4 branches, and the build_docs specs</footer>
+</div>
+</body>
+</html>
