@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 
 from app.db.models import ActionProposal, Issue, PublicAction, Repository, User
 from app.services.action_ledger import evaluate_proposal_reviews
+from app.services.git_ops import push_branch_to_fork
 from app.services.github_client import GitHubClient, GitHubError
 from app.services.write_controls import github_writes_enabled
 from app.utils.logging import get_logger
@@ -124,6 +125,10 @@ def _dispatch(
         head_branch = payload.get("head")
         if not head_branch:
             raise GitHubError("payload_invalid", "open_pr payload is missing 'head'")
+        # The branch is committed locally by prepare_branch but never pushed —
+        # GitHub cannot open a PR from a head it has not seen. Pushing here
+        # keeps every external mutation inside the one audited boundary.
+        push_branch_to_fork(repo, head_branch)
         pr = client.create_pull(
             upstream_full,
             title=payload.get("title", ""),

@@ -25,6 +25,15 @@ from tests.test_action_ledger import (
 )
 
 
+@pytest.fixture(autouse=True)
+def _no_real_push(monkeypatch):
+    """The gateway pushes the branch for real; stub it like the GitHub client."""
+    monkeypatch.setattr(
+        "app.services.public_action_gateway.push_branch_to_fork",
+        lambda repo, branch, **kw: branch,
+    )
+
+
 def _queued_open_pr(db):
     """An allowed, queued open_pr outbox row with a complete payload."""
     repo, issue, playbook, policy, evidence, _ = _ledger_context(db)

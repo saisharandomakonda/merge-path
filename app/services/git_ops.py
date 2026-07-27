@@ -6,6 +6,7 @@ can still produce a real diff and a `pull_requests` row.
 
 from __future__ import annotations
 
+import base64
 import shutil
 import subprocess
 from datetime import UTC, datetime
@@ -103,6 +104,49 @@ def _commit_local(target: Path, branch: str, message: str, run_id: int) -> str |
     rc, sha, _ = _git(target, "rev-parse", "HEAD")
     sha = sha.strip()
     return sha or None
+
+
+def push_branch_to_fork(repo: Repository, branch: str, *, pat: str | None = None) -> str:
+    """Push a locally prepared branch to the user's fork.
+
+    Called only from the Public Action Gateway. A branch that exists solely in
+    the local checkout cannot be the head of a pull request, so this is the
+    step that makes a prepared contribution reachable by GitHub. The token is
+    supplied per-invocation through an HTTP header, so it never lands in the
+    checkout's stored remote URL.
+    """
+    token = pat
+    if token is None:
+        db = session_scope()
+        try:
+            user = db.query(User).filter(User.id == repo.user_id).first()
+            if user and user.github_pat_encrypted:
+                try:
+                    token = decrypt(user.github_pat_encrypted)
+                except Exception:
+                    token = None
+        finally:
+            db.close()
+    if token is None:
+        token = settings.github_token
+    if not token:
+        raise RuntimeError("no GitHub token available to push the contribution branch")
+
+    target = ensure_clone(repo, pat=token)
+    fork_url = f"https://github.com/{repo.fork_owner}/{repo.fork_name}.git"
+    auth = base64.b64encode(f"x-access-token:{token}".encode()).decode()
+    code, _out, err = _git(
+        target,
+        "-c",
+        f"http.extraheader=Authorization: Basic {auth}",
+        "push",
+        "--force-with-lease",
+        fork_url,
+        f"{branch}:{branch}",
+    )
+    if code != 0:
+        raise RuntimeError(f"branch push failed: {err.strip()[:200]}")
+    return branch
 
 
 def prepare_for_issue(repo_id: int, issue_id: int, run_id: int) -> None:
