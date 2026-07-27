@@ -170,12 +170,29 @@ def _draft_promise_withdrawals() -> dict[str, Any]:
         db.close()
 
 
+def _schedule_autonomous_contributions() -> dict[str, Any]:
+    """G1: the system picks its own next contribution targets."""
+    from app.services.contribution_scheduler import schedule_contributions
+
+    db = session_scope()
+    try:
+        result = schedule_contributions(db)
+        db.commit()
+        return result
+    except Exception as exc:  # keep maintenance alive; retried next sweep
+        _log.warning("contribution scheduling failed: %s", exc)
+        return {"scheduled": 0, "error": type(exc).__name__}
+    finally:
+        db.close()
+
+
 def maintain_working_pool_sync() -> dict[str, Any]:
     """Promote, recover, onboard, and rescan in bounded batches."""
     recovery = recover_stale_pipeline_runs_sync()
     retried = retry_due_failed_runs_sync()
     promotion_sweep = _promote_follow_through_obligations()
     withdrawal_sweep = _draft_promise_withdrawals()
+    autonomy_sweep = _schedule_autonomous_contributions()
     db = session_scope()
     try:
         backlog_limit = max(settings.max_concurrent_runs * 4, settings.max_concurrent_runs)
@@ -186,6 +203,7 @@ def maintain_working_pool_sync() -> dict[str, Any]:
                 "retried": retried,
                 "follow_through": promotion_sweep,
                 "withdrawals": withdrawal_sweep,
+                "autonomy": autonomy_sweep,
                 "promoted": 0,
                 "onboarding_queued": 0,
                 "rescans_queued": 0,
@@ -284,6 +302,7 @@ def maintain_working_pool_sync() -> dict[str, Any]:
                 "retried": retried,
                 "follow_through": promotion_sweep,
                 "withdrawals": withdrawal_sweep,
+                "autonomy": autonomy_sweep,
                 "promoted": promotion.get("promoted", 0),
                 "promotion_skipped": promotion.get("skipped", 0),
                 "active_repos": promotion.get("active", len(repos)),

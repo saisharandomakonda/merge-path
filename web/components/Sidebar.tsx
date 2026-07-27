@@ -8,6 +8,7 @@ import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 
 const NAV: { href: string; label: string }[] = [
+  { href: "/northstar", label: "North Star" },
   { href: "/results", label: "Results" },
   { href: "/outcomes", label: "Outcomes" },
   { href: "/", label: "Operations" },

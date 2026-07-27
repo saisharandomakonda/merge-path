@@ -37,6 +37,18 @@ def _has_active_contribution_run(db: Session, issue_id: int) -> bool:
     )
 
 
+def _has_active_run_of_any_kind(db: Session, issue_id: int) -> bool:
+    return (
+        db.query(PipelineRun)
+        .filter(
+            PipelineRun.issue_id == issue_id,
+            PipelineRun.status.in_(_ACTIVE_RUN_STATUSES),
+        )
+        .first()
+        is not None
+    )
+
+
 def _has_opened_pr(db: Session, issue_id: int) -> bool:
     return (
         db.query(PullRequest)
@@ -59,7 +71,7 @@ def promote_pending_follow_through(db: Session, *, limit: int = 10) -> dict[str,
         db.query(FollowThroughTask)
         .filter(
             FollowThroughTask.status.in_(("pending", "escalated")),
-            FollowThroughTask.action_type == "open_pr",
+            FollowThroughTask.action_type.in_(("open_pr", "reply_to_review")),
             FollowThroughTask.issue_id.is_not(None),
         )
         .order_by(FollowThroughTask.due_at.asc())
@@ -73,10 +85,21 @@ def promote_pending_follow_through(db: Session, *, limit: int = 10) -> dict[str,
         if issue is None:
             skipped += 1
             continue
-        if _has_active_contribution_run(db, issue.id) or _has_opened_pr(db, issue.id):
-            skipped += 1
-            continue
-        run_id = enqueue_run(db, repo_id=task.repo_id, kind="contribution", issue_id=issue.id)
+        if task.action_type == "open_pr":
+            # An invitation to contribute: an already-opened PR fulfils it.
+            if _has_active_contribution_run(db, issue.id) or _has_opened_pr(db, issue.id):
+                skipped += 1
+                continue
+            run_kind = "contribution"
+        else:
+            # G2 PR shepherd: a review comment awaits our reply. The engagement
+            # pipeline drafts and reviews the response; an opened PR is exactly
+            # the situation this runs in, so only an active run suppresses it.
+            if _has_active_run_of_any_kind(db, issue.id):
+                skipped += 1
+                continue
+            run_kind = "engagement"
+        run_id = enqueue_run(db, repo_id=task.repo_id, kind=run_kind, issue_id=issue.id)
         promoted.append(run_id)
         _log.info(
             "follow_through_promoted",

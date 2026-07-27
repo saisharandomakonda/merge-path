@@ -183,6 +183,17 @@ def by_repo(db: Session = Depends(get_db), user: User = Depends(current_user)) -
     return {"items": items}
 
 
+@router.get("/metrics/northstar")
+def metrics_northstar(
+    db: Session = Depends(get_db), user: User = Depends(current_user)
+) -> dict[str, Any]:
+    """G3: the single aggregate behind the North Star dashboard page."""
+
+    from app.services.northstar_metrics import build_northstar_metrics
+
+    return build_northstar_metrics(db)
+
+
 @router.get("/metrics/funnel")
 def funnel(db: Session = Depends(get_db), user: User = Depends(current_user)) -> dict:
     repo_ids = [r.id for r in db.query(Repository).filter(Repository.user_id == user.id).all()]

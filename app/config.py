@@ -60,6 +60,9 @@ class Settings(BaseSettings):
     buffer_max_days: int = 21
     grace_days: int = 5
     max_concurrent_runs: int = 3
+    # G1 autonomy: how much contribution work may be in flight at once.
+    max_inflight_contributions: int = 5
+    max_inflight_per_repo: int = 1
     min_health_score: int = 40
 
     # Legacy comment-first settings retained for historical replay. New local

@@ -99,3 +99,22 @@ def test_escalated_obligations_are_counted(db):
     # escalated invitations still promote (better late than silent) and are surfaced
     assert result["promoted"] == 1
     assert result["escalated_open"] >= 1
+
+
+def test_reply_to_review_promotes_an_engagement_run(db):
+    """G2 PR shepherd: a review comment awaiting our reply spawns the reply pipeline."""
+    task = _invitation(db, name="shepherd")
+    task.action_type = "reply_to_review"
+    db.flush()
+    result = promote_pending_follow_through(db)
+    assert result["promoted"] == 1
+    run = db.query(PipelineRun).filter(PipelineRun.issue_id == task.issue_id).one()
+    assert run.kind == "engagement"
+
+
+def test_reply_to_review_not_duplicated_while_run_active(db):
+    task = _invitation(db, name="shepherd2")
+    task.action_type = "reply_to_review"
+    db.flush()
+    assert promote_pending_follow_through(db)["promoted"] == 1
+    assert promote_pending_follow_through(db)["promoted"] == 0
