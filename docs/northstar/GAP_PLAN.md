@@ -66,3 +66,18 @@ origin = EC2:8080. URL = the distribution domain.
 pytest -x / ruff / mypy clean · web typecheck+build clean · deployed to
 `/opt/mergepath-dev` · G1–G2 observed live on the box · dashboard numbers
 verified against DB · URL loads from the public internet.
+
+## 4. Result (2026-07-27) — ALL GAPS CLOSED, VERIFIED LIVE
+
+- G1 ✅ scheduler live: with zero manual input the system picked and processed
+  a second issue by itself (funnel patches 1→2, review-allowed 1→2, all while
+  the URL was being provisioned).
+- G2 ✅ reply_to_review obligations promote to engagement runs (tested).
+- G3 ✅ /metrics/northstar + North Star page live; every number is a direct DB
+  count (parity proven by tests).
+- G4 ✅ public URL: https://d1yp2osofvyqxd.cloudfront.net
+  (CloudFront E1AVHCZ9UQH69B → nginx :8080 → web :3010 / api :8010; origin
+  port reachable ONLY from the CloudFront origin-facing prefix list via
+  dedicated SG sg-07766fa2f6b1671d2).
+- Verified through the URL: 10/10 pages HTTP 200; northstar, operations-health
+  and corpus APIs 200 with live data.
