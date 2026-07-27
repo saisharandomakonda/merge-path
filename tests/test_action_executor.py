@@ -1,0 +1,103 @@
+"""F1/Q7: allowed proposals are queued and executed by the system itself."""
+
+from __future__ import annotations
+
+import pytest
+
+from app.config import settings
+from app.db.models import PublicAction
+from app.services.action_executor import (
+    execute_requested_actions,
+    queue_allowed_proposals,
+    run_action_executor,
+)
+from tests.fixtures import patch_github
+from tests.test_action_ledger import (
+    _allow_all_required_reviews,
+    _ledger_context,
+)
+
+
+@pytest.fixture(autouse=True)
+def _no_real_push(monkeypatch):
+    monkeypatch.setattr(
+        "app.services.public_action_gateway.push_branch_to_fork",
+        lambda repo, branch, **kw: branch,
+    )
+
+
+def _allowed_proposal(db):
+    repo, issue, playbook, policy, evidence, proposal = _ledger_context(db)
+    proposal.payload = {
+        "title": "t",
+        "body": "b",
+        "head": "mergepath/x",
+        "base": "main",
+        "issue_number": issue.github_number,
+    }
+    from app.services.action_ledger import canonical_hash
+
+    proposal.payload_hash = canonical_hash(proposal.payload)
+    _allow_all_required_reviews(db, proposal)
+    from app.services.action_ledger import evaluate_proposal_reviews
+
+    proposal.status = evaluate_proposal_reviews(db, proposal)
+    db.flush()
+    assert proposal.status == "allowed"
+    return proposal
+
+
+def test_allowed_proposal_is_queued(db):
+    proposal = _allowed_proposal(db)
+    queued = queue_allowed_proposals(db)
+    assert len(queued) == 1
+    action = db.query(PublicAction).one()
+    assert action.proposal_id == proposal.id and action.status == "requested"
+
+
+def test_unallowed_proposal_is_never_queued(db):
+    _ledger_context(db)  # no reviews appended -> proposal not allowed
+    assert queue_allowed_proposals(db) == []
+    assert db.query(PublicAction).count() == 0
+
+
+def test_sweep_reviews_orphan_drafts(db):
+    """Proposals created outside a pipeline run still get judged by the sweep."""
+    from app.db.models import ActionProposal
+    from app.services.action_executor import review_pending_proposals
+
+    _ledger_context(db)  # leaves a draft proposal with no reviews
+    outcomes = review_pending_proposals(db)
+    assert sum(outcomes.values()) == 1
+    proposal = db.query(ActionProposal).one()
+    assert proposal.status in ("allowed", "human_review", "blocked", "reviewing")
+
+
+def test_full_sweep_executes_through_gateway(db, monkeypatch):
+    monkeypatch.setattr(settings, "github_writes_enabled", True)
+    patch_github(monkeypatch)
+    _allowed_proposal(db)
+    result = run_action_executor(db)
+    assert result["enabled"] is True
+    assert len(result["queued"]) == 1
+    assert len(result["executed"]) == 1
+    assert result["executed"][0]["url"]
+    action = db.query(PublicAction).one()
+    assert action.status == "succeeded"
+
+
+def test_writes_disabled_leaves_rows_queued(db, monkeypatch):
+    monkeypatch.setattr(settings, "github_writes_enabled", False)
+    _allowed_proposal(db)
+    queue_allowed_proposals(db)
+    result = execute_requested_actions(db)
+    assert result["writes_disabled"] is True
+    assert db.query(PublicAction).one().status == "requested"
+
+
+def test_executor_can_be_disabled(db, monkeypatch):
+    monkeypatch.setattr(settings, "action_executor_enabled", False)
+    _allowed_proposal(db)
+    result = run_action_executor(db)
+    assert result["enabled"] is False
+    assert db.query(PublicAction).count() == 0

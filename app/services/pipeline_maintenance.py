@@ -186,6 +186,22 @@ def _schedule_autonomous_contributions() -> dict[str, Any]:
         db.close()
 
 
+def _run_action_executor() -> dict[str, Any]:
+    """F1/Q7: queue allowed proposals and execute the outbox."""
+    from app.services.action_executor import run_action_executor
+
+    db = session_scope()
+    try:
+        result = run_action_executor(db)
+        db.commit()
+        return result
+    except Exception as exc:  # keep maintenance alive; retried next sweep
+        _log.warning("action executor failed: %s", exc)
+        return {"enabled": True, "error": type(exc).__name__}
+    finally:
+        db.close()
+
+
 def maintain_working_pool_sync() -> dict[str, Any]:
     """Promote, recover, onboard, and rescan in bounded batches."""
     recovery = recover_stale_pipeline_runs_sync()
@@ -193,6 +209,7 @@ def maintain_working_pool_sync() -> dict[str, Any]:
     promotion_sweep = _promote_follow_through_obligations()
     withdrawal_sweep = _draft_promise_withdrawals()
     autonomy_sweep = _schedule_autonomous_contributions()
+    executor_sweep = _run_action_executor()
     db = session_scope()
     try:
         backlog_limit = max(settings.max_concurrent_runs * 4, settings.max_concurrent_runs)
@@ -204,6 +221,7 @@ def maintain_working_pool_sync() -> dict[str, Any]:
                 "follow_through": promotion_sweep,
                 "withdrawals": withdrawal_sweep,
                 "autonomy": autonomy_sweep,
+                "executor": executor_sweep,
                 "promoted": 0,
                 "onboarding_queued": 0,
                 "rescans_queued": 0,
@@ -303,6 +321,7 @@ def maintain_working_pool_sync() -> dict[str, Any]:
                 "follow_through": promotion_sweep,
                 "withdrawals": withdrawal_sweep,
                 "autonomy": autonomy_sweep,
+                "executor": executor_sweep,
                 "promoted": promotion.get("promoted", 0),
                 "promotion_skipped": promotion.get("skipped", 0),
                 "active_repos": promotion.get("active", len(repos)),

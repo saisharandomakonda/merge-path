@@ -63,6 +63,8 @@ class Settings(BaseSettings):
     # G1 autonomy: how much contribution work may be in flight at once.
     max_inflight_contributions: int = 5
     max_inflight_per_repo: int = 1
+    # F1: the outbox executor sweep (Q7). Off = proposals queue but never send.
+    action_executor_enabled: bool = True
     min_health_score: int = 40
 
     # Legacy comment-first settings retained for historical replay. New local
