@@ -13,11 +13,6 @@ export default function SettingsPage() {
   const [pat, setPat] = useState("");
   const [bm, setBm] = useState("");
   const [pauseAll, setPauseAll] = useState<boolean | null>(null);
-  const [autoEngage, setAutoEngage] = useState<boolean | null>(null);
-  const [perRepoCap, setPerRepoCap] = useState("");
-  const [globalCap, setGlobalCap] = useState("");
-  const [commentInterval, setCommentInterval] = useState("");
-  const [outstandingWindow, setOutstandingWindow] = useState("");
 
   const savePat = useMutation({
     mutationFn: () => putJson("/settings/pat", { github_pat: pat }),
@@ -31,11 +26,6 @@ export default function SettingsPage() {
       const body: any = {};
       if (bm) body.buffer_multiplier = Number(bm);
       if (pauseAll !== null) body.pause_all = pauseAll;
-      if (autoEngage !== null) body.auto_engage_after_onboarding = autoEngage;
-      if (perRepoCap) body.max_outstanding_comments_per_repo = Number(perRepoCap);
-      if (globalCap) body.max_outstanding_comments_global = Number(globalCap);
-      if (commentInterval) body.comment_global_min_interval_minutes = Number(commentInterval);
-      if (outstandingWindow) body.outstanding_comment_window_hours = Number(outstandingWindow);
       return putJson("/settings", body);
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ["settings"] }),
@@ -49,20 +39,16 @@ export default function SettingsPage() {
     <div className="space-y-6 max-w-2xl">
       <h1 className="text-2xl">Settings</h1>
 
-      <OperatingModeCard current={s.operating_mode} />
-
       <div className="card">
-        <h3 className="font-serif text-lg mb-1">External write safety</h3>
+        <h3 className="font-serif text-lg mb-1">Autonomous posting</h3>
         <p className="text-sm mb-2">
-          GitHub mutations: {" "}
-          <span className={`badge ${s.github_writes_enabled ? "red" : "green"}`}>
-            {s.github_writes_enabled ? "enabled" : "blocked"}
+          GitHub writes: {" "}
+          <span className={`badge ${s.github_writes_enabled ? "green" : "red"}`}>
+            {s.github_writes_enabled ? "on — agent can comment and open PRs" : "off"}
           </span>
         </p>
         <p className="text-xs text-gray-600">
-          This environment-only kill switch cannot be changed from the dashboard.
-          Local evidence, patching, tests, replay, and shadow decisions continue while
-          comments, forks, PRs, and branch pushes remain blocked.
+          Environment-level switch on the server; not changeable from the dashboard.
         </p>
       </div>
 
@@ -91,73 +77,6 @@ export default function SettingsPage() {
           Pause all
         </label>
         <button className="btn mt-3" onClick={() => saveSettings.mutate()}>Save</button>
-      </div>
-
-      <div className="card">
-        <h3 className="font-serif text-lg mb-1">Legacy comment pipeline</h3>
-        <p className="text-xs text-gray-600 mb-3">
-          Retained for historical replay during migration. It cannot publish while
-          external writes are blocked.
-        </p>
-        <label className="text-sm flex items-center gap-2 mb-3">
-          <input
-            type="checkbox"
-            checked={autoEngage ?? s.auto_engage_after_onboarding}
-            onChange={(e) => setAutoEngage(e.target.checked)}
-          />
-          Auto-engage after onboarding
-        </label>
-        <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
-          <div>
-            <label className="text-xs uppercase text-gray-600">Per repo outstanding</label>
-            <input
-              type="number"
-              className="input"
-              placeholder={String(s.max_outstanding_comments_per_repo)}
-              value={perRepoCap}
-              onChange={(e) => setPerRepoCap(e.target.value)}
-            />
-          </div>
-          <div>
-            <label className="text-xs uppercase text-gray-600">Global outstanding</label>
-            <input
-              type="number"
-              className="input"
-              placeholder={String(s.max_outstanding_comments_global)}
-              value={globalCap}
-              onChange={(e) => setGlobalCap(e.target.value)}
-            />
-          </div>
-          <div>
-            <label className="text-xs uppercase text-gray-600">Global interval min</label>
-            <input
-              type="number"
-              className="input"
-              placeholder={String(s.comment_global_min_interval_minutes)}
-              value={commentInterval}
-              onChange={(e) => setCommentInterval(e.target.value)}
-            />
-          </div>
-          <div>
-            <label className="text-xs uppercase text-gray-600">Outstanding window hr</label>
-            <input
-              type="number"
-              className="input"
-              placeholder={String(s.outstanding_comment_window_hours)}
-              value={outstandingWindow}
-              onChange={(e) => setOutstandingWindow(e.target.value)}
-            />
-          </div>
-        </div>
-        <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm mt-3">
-          <span>Per repo: <strong>{s.max_outstanding_comments_per_repo}</strong></span>
-          <span>Global: <strong>{s.max_outstanding_comments_global}</strong></span>
-          <span>Interval: <strong>{s.comment_global_min_interval_minutes}m</strong></span>
-          <span>Window: <strong>{s.outstanding_comment_window_hours}h</strong></span>
-        </div>
-        <button className="btn mt-3" onClick={() => saveSettings.mutate()} disabled={saveSettings.isPending}>
-          {saveSettings.isPending ? "Saving..." : "Save cadence"}
-        </button>
       </div>
 
       <div className="card">
@@ -322,62 +241,6 @@ function DiscoveryFiltersCard() {
       >
         {save.isPending ? "Saving…" : "Save filters"}
       </button>
-    </div>
-  );
-}
-
-
-function OperatingModeCard({ current }: { current?: string }) {
-  const qc = useQueryClient();
-  const [err, setErr] = useState<string | null>(null);
-  const mode = current ?? "commenting";
-  const set = useMutation({
-    mutationFn: (m: "commenting" | "dev") => putJson("/settings", { operating_mode: m }),
-    onSuccess: () => {
-      setErr(null);
-      qc.invalidateQueries({ queryKey: ["settings"] });
-    },
-    onError: (e: any) => {
-      setErr(e?.body?.detail?.message || "Could not switch mode");
-    },
-  });
-
-  const isCommenting = mode === "commenting";
-  return (
-    <div className="card">
-      <h3 className="font-serif text-lg mb-1">Operating mode</h3>
-      <p className="text-xs text-gray-600 mb-4">
-        Legacy pipeline selector used during migration. <strong>Commenting</strong> schedules
-        the historical engagement path; <strong>Dev</strong> allows local fix stages. Neither
-        mode bypasses the environment-only external-write switch.
-      </p>
-      <div className="flex gap-2">
-        <button
-          type="button"
-          onClick={() => set.mutate("commenting")}
-          disabled={set.isPending || isCommenting}
-          className={`px-3 py-2 rounded-sm border text-sm ${
-            isCommenting
-              ? "border-forest bg-forest/10 text-forest"
-              : "border-edge hover:bg-edge/40"
-          }`}
-        >
-          Commenting mode {isCommenting && "·"} {isCommenting && <span className="ml-1">active</span>}
-        </button>
-        <button
-          type="button"
-          onClick={() => set.mutate("dev")}
-          disabled={set.isPending || !isCommenting}
-          className={`px-3 py-2 rounded-sm border text-sm ${
-            !isCommenting
-              ? "border-oxblood bg-oxblood/10 text-oxblood"
-              : "border-edge hover:bg-edge/40"
-          }`}
-        >
-          Dev mode {!isCommenting && "·"} {!isCommenting && <span className="ml-1">active</span>}
-        </button>
-      </div>
-      {err && <p className="text-oxblood text-sm mt-2">{err}</p>}
     </div>
   );
 }
