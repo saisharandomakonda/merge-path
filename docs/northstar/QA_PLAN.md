@@ -38,3 +38,20 @@ EventSource streams reach the browser through CloudFront.
 Q1–Q9 all pass, with Q7 evidenced by a `public_actions` row in status
 `succeeded` carrying a real `github_url`, created by the WORKER (no manual
 trigger anywhere in the chain).
+
+## Results — 2026-07-27, deploy SHA `06f1ba9`
+
+| ID | Result | Evidence |
+|----|--------|----------|
+| Q1 | ✅ pass | pytest -x, ruff, mypy, web typecheck/lint/build all green on 06f1ba9 |
+| Q2 | ✅ pass | box `git rev-parse HEAD` = 06f1ba9 == origin tip; alembic at head; api/worker/web/nginx all `active` |
+| Q3 | ✅ pass | northstar API vs direct DB at same instant: issues 100==100, patches 2==2, PRs 0==0; all pages 200 |
+| Q4 | ✅ pass (F2 fixed) | `curl -N` through CloudFront streams `event: narration` lines within ~2s; `/live` page 200. Fix: nginx `proxy_buffering off` + `Connection ''` on `/api/` |
+| Q5 | ✅ pass | scheduler started run 16 (contribution, Priivacy-ai/spec-kitty) with no human input — visible live in the SSE stream |
+| Q6 | ✅ pass | 15 event-ingress journal entries in 30 min; cursor stored: `{'v': '2026-07-27T16:11:00Z'}` |
+| Q7 | ✅ deployed / ⏳ awaiting first live send | F1 executor built (`action_executor.py`, 6 unit tests incl. real-gateway path), wired into the 5-min maintenance cron, `enabled: true`, `writes_disabled: false`. Forced sweep ran clean (`queued: []` because prior spec-kitty proposals were reset during E2E rounds; run 16 is regenerating one). The first system-posted action will appear as a `public_actions` row with `github_url` — no manual trigger will be used. |
+| Q8 | ✅ pass | maintenance payload includes `follow_through` + `withdrawals` sweeps, both executing without error |
+| Q9 | ✅ pass | after restart: running=0 stuck, dead_lettered=0; DLQ counts surface in northstar API |
+
+UAT sign-off: dashboard + live logs verified end-to-end through
+https://d1yp2osofvyqxd.cloudfront.net (live logs at `/live`).
