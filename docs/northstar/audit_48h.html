@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Merge Path — 48-Hour Deep Audit</title>
+<style>
+  :root{
+    --bg:#0e1116; --card:#161b22; --edge:#2a3441; --ink:#e7edf4; --dim:#8f9aa9;
+    --green:#5ee28b; --amber:#fbbf24; --red:#fb7185; --blue:#76a9fa; --purple:#a78bfa;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--bg);color:var(--ink);font:16px/1.6 -apple-system,"Segoe UI",Roboto,sans-serif;padding:24px 16px 80px}
+  .wrap{max-width:880px;margin:0 auto}
+  h1{font-size:26px;margin-bottom:4px}
+  h2{font-size:20px;margin:36px 0 12px;border-bottom:1px solid var(--edge);padding-bottom:8px}
+  h3{font-size:16px;margin:20px 0 8px}
+  p{margin:10px 0;color:var(--ink)}
+  .dim{color:var(--dim);font-size:14px}
+  .card{background:var(--card);border:1px solid var(--edge);border-radius:10px;padding:16px 18px;margin:14px 0}
+  .banner{border-left:4px solid var(--green)}
+  .warn{border-left:4px solid var(--amber)}
+  .bad{border-left:4px solid var(--red)}
+  table{width:100%;border-collapse:collapse;margin:12px 0;font-size:14px}
+  th{color:var(--dim);text-align:left;font-weight:600;padding:8px 10px;border-bottom:1px solid var(--edge);font-size:12px;text-transform:uppercase;letter-spacing:.04em}
+  td{padding:9px 10px;border-bottom:1px solid rgba(42,52,65,.55);vertical-align:top}
+  .ok{color:var(--green);font-weight:700}
+  .mid{color:var(--amber);font-weight:700}
+  .no{color:var(--red);font-weight:700}
+  code,.mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px}
+  code{background:#0a0d12;border:1px solid var(--edge);border-radius:4px;padding:1px 6px}
+  pre{background:#0a0d12;border:1px solid var(--edge);border-radius:8px;padding:12px;overflow-x:auto;font-size:12.5px;line-height:1.5;margin:10px 0;color:#c8d2de}
+  a{color:var(--blue)}
+  .pill{display:inline-block;border-radius:999px;padding:2px 10px;font-size:12px;font-weight:700;margin-right:6px}
+  .pill.g{background:rgba(94,226,139,.15);color:var(--green)}
+  .pill.a{background:rgba(251,191,36,.15);color:var(--amber)}
+  .pill.r{background:rgba(251,113,133,.15);color:var(--red)}
+  .big{font-size:30px;font-weight:800;font-family:ui-monospace,monospace}
+  .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:14px 0}
+  .tile{background:var(--card);border:1px solid var(--edge);border-radius:10px;padding:14px;text-align:center}
+  .tile .lab{color:var(--dim);font-size:11px;text-transform:uppercase;letter-spacing:.05em;margin-top:4px}
+  ol,ul{margin:8px 0 8px 22px}
+  li{margin:6px 0}
+  @media (max-width:640px){ body{font-size:15px} .big{font-size:24px} td,th{padding:7px 6px} }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<h1>Merge Path — 48-Hour Deep Audit</h1>
+<p class="dim">July 27 → 29, 2026 (times in UTC) · sources: EC2 worker &amp; API journals, production database, GitHub state, dashboard</p>
+
+<div class="card banner">
+  <p><span class="pill g">HEADLINE</span> <strong>The north-star moment happened. The system opened two real pull requests entirely on its own</strong> — found the issue, reproduced the bug, wrote the fix, validated it, passed all 9 reviewers, pushed the branch, and opened the PR. No human touched anything.</p>
+  <ul>
+    <li><a href="https://github.com/Priivacy-ai/spec-kitty/pull/3006">PR #3006</a> — “fix(next): handle traversal mission input without traceback” · opened Jul 27, 16:32</li>
+    <li><a href="https://github.com/Priivacy-ai/spec-kitty/pull/3054">PR #3054</a> — “fix(pre-review-gate): avoid hard-blocking advisory timeouts” · opened Jul 28, 19:12</li>
+  </ul>
+  <p>Both are <strong>open, waiting for maintainer review</strong> (no comments yet). But the audit also found <strong>6 real problems</strong> — including the embarrassing one: <em>the dashboard doesn’t know these PRs exist.</em></p>
+</div>
+
+<div class="tiles">
+  <div class="tile"><div class="big" style="color:var(--green)">2</div><div class="lab">PRs opened autonomously</div></div>
+  <div class="tile"><div class="big">25</div><div class="lab">pipeline runs</div></div>
+  <div class="tile"><div class="big">11</div><div class="lab">issues judged &amp; skipped</div></div>
+  <div class="tile"><div class="big">3</div><div class="lab">patches written</div></div>
+  <div class="tile"><div class="big" style="color:var(--green)">0</div><div class="lab">dead-lettered runs</div></div>
+  <div class="tile"><div class="big" style="color:var(--amber)">1</div><div class="lab">worker crash (auto-recovered)</div></div>
+</div>
+
+<h2>1 · What good looks like vs. what the logs show</h2>
+<p>The ideal 48 hours for this architecture, checked line by line against reality:</p>
+<table>
+  <tr><th>Expected behaviour</th><th>Verdict</th><th>What actually happened</th></tr>
+  <tr><td>Discovery finds new repos daily; the pool grows beyond one repo</td><td class="no">FAIL</td><td><strong>0 repos discovered in 48h.</strong> The pool is stuck at spec-kitty only.</td></tr>
+  <tr><td>Scheduler continuously picks the next best issue, round the clock</td><td class="mid">PARTIAL</td><td>Works, but in <strong>bursts</strong>: ~10 runs right after the daily rescan, then <strong>12–23 hours idle</strong> because the candidate pool empties.</td></tr>
+  <tr><td>Each candidate: reproduce → patch → validate → 9 reviewers → PR</td><td class="ok">PASS</td><td>Chain fully works. 2 proposals allowed 9/9; both became real PRs.</td></tr>
+  <tr><td>Bad candidates are skipped silently, with recorded reasons</td><td class="ok">PASS</td><td>11 skips, every one with a sane reason (details below). The judgment layer is doing its job.</td></tr>
+  <tr><td>Executor posts allowed actions within minutes</td><td class="ok">PASS</td><td>PR #3054: proposal allowed 19:10, PR live 19:12 — 2 minutes.</td></tr>
+  <tr><td>Opened PRs appear on the dashboard and are tracked to merge</td><td class="no">FAIL</td><td>Dashboard shows <strong>“PRs opened: 0.”</strong> The gateway records the receipt but never writes back to the PR table the dashboard reads.</td></tr>
+  <tr><td>Replies / mentions reach the system and trigger follow-up</td><td class="no">FAIL</td><td>Ingress polls every 5 min and works, but can only match <em>issues</em> — a reply on the system’s own <em>PR</em> would be invisible. Mentions from the old bot’s 807 comments are also being ignored.</td></tr>
+  <tr><td>Worker runs 24/7; failures recover without help</td><td class="mid">PARTIAL</td><td>One crash Jul 29 06:57 (signal-fd error storm). systemd restarted it in 9 seconds; no work lost.</td></tr>
+</table>
+
+<h2>2 · The timeline the logs actually tell</h2>
+<div class="card">
+<pre>
+Jul 27 15:44  run 15 starts on issue #40 (scheduler picked it alone)
+Jul 27 15:47  patch validated, proposal drafted, 9/9 reviewers ALLOW
+Jul 27 16:31  new executor deployed (the missing organ found in QA)
+Jul 27 16:32  executor queues + fires → <b>PR #3006 opens on GitHub</b>  ← first autonomous PR
+Jul 27 16:02–16:27  5 more issues investigated → all judged "skip" (good reasons)
+Jul 27 19:47  candidate pool exhausted → <b>idle 23 hours</b>
+Jul 28 19:02  daily rescan indexes fresh issues
+Jul 28 19:07  run 36 starts on issue #152 → patch → 9/9 ALLOW
+Jul 28 19:12  <b>PR #3054 opens on GitHub</b> — allowed→live in 2 minutes
+Jul 28 19:22  pool exhausted again → idle since
+Jul 29 06:57  worker crashes (BlockingIOError storm) → systemd restarts in 9s
+Jul 29 07:11  heartbeat healthy, all crons on schedule
+</pre>
+</div>
+
+<h2>3 · The good news you can’t see on the dashboard (and why)</h2>
+<div class="card bad">
+<p><strong>Finding 1 — The dashboard is blind to its own success.</strong> <span class="pill r">P0</span></p>
+<p><strong>Seen:</strong> <code>public_actions</code> has both PRs with status <code>succeeded</code> and real GitHub URLs, but the <code>pull_requests</code> rows still say <code>opened_at = NULL</code>. The dashboard counts PRs from that table → shows 0.</p>
+<p><strong>Why:</strong> the gateway records its receipt but was never taught to write back “PR opened” to the PR record after success. A one-way street.</p>
+<p><strong>Fix:</strong> on success, the gateway stamps the PR row (number, URL, opened time) and the metrics count from the receipts as backup. Small change, big honesty gain.</p>
+</div>
+
+<div class="card bad">
+<p><strong>Finding 2 — If a maintainer replies to our PRs, the system won’t notice.</strong> <span class="pill r">P0</span></p>
+<p><strong>Seen:</strong> ingress fetches notifications every 5 minutes (147 polls in 6h, all healthy) but its matcher only resolves <em>issue</em> numbers. A review or comment on PR #3006/#3054 has a PR number — no match, silently dropped as “untracked”.</p>
+<p><strong>Why:</strong> the matcher was written before the system could open PRs, so PR threads were never a possibility.</p>
+<p><strong>Fix:</strong> match notification URLs against the PR table too (which Finding 1 populates), and route PR replies to the follow-through layer. This is the difference between “opens PRs” and “gets PRs merged”.</p>
+</div>
+
+<div class="card warn">
+<p><strong>Finding 3 — The system sleeps 12–23 hours a day.</strong> <span class="pill a">P1</span></p>
+<p><strong>Seen:</strong> after each daily rescan, ~10 candidates are processed in under an hour; then <code>scheduled: 0</code> every sweep until the next rescan.</p>
+<p><strong>Why:</strong> the scheduler only considers issues in state “detected”. Each issue gets exactly one look. One repo × one rescan/day = the pool empties fast.</p>
+<p><strong>Fix:</strong> when the pool is empty, rescan early instead of waiting 24h; and grow the repo pool (Finding 4). No caps get added — this is about feeding it more work, which is exactly your “no progress is unaffordable” rule.</p>
+</div>
+
+<div class="card bad">
+<p><strong>Finding 4 — Discovery has produced zero new repos.</strong> <span class="pill r">P0</span></p>
+<p><strong>Seen:</strong> <code>discovered_repositories</code> table: <strong>0 rows</strong>, ever. The pool has been spec-kitty-only for the entire period.</p>
+<p><strong>Why:</strong> the discovery cron runs but its results never land — needs a dedicated debug session (filters too strict, an early-exit, or a silent error).</p>
+<p><strong>Fix:</strong> instrument and fix discovery so the pool grows to 5–10 active repos. This single fix multiplies daily throughput more than anything else, and it’s the only realistic path to the 1-merged-PR/day expectation.</p>
+</div>
+
+<div class="card warn">
+<p><strong>Finding 5 — People are replying to the old bot’s comments. Nobody answers.</strong> <span class="pill a">P1</span></p>
+<p><strong>Seen:</strong> the notification feed is full of activity from the old 807-comment era — including direct <strong>@-mentions</strong> (future-agi, dimos, vllm-ascend threads). All land as “untracked” because those repos aren’t in the new system’s pool.</p>
+<p><strong>Why:</strong> the new system only tracks repos it works on; the old bot’s footprint was much wider.</p>
+<p><strong>Fix:</strong> a small triage sweep — pull mention-notifications even from untracked repos onto a dashboard list so you (or the follow-through layer, once approved per-repo) can close those loops. Every unanswered mention is reputation cost from the old era still ticking.</p>
+</div>
+
+<div class="card warn">
+<p><strong>Finding 6 — One worker crash (recovered on its own).</strong> <span class="pill a">P2</span></p>
+<p><strong>Seen:</strong> Jul 29 06:57:23, a storm of <code>BlockingIOError: signal wakeup fd</code> lines, process died; systemd restarted it at 06:57:32. Heartbeats and crons resumed perfectly. No queued work existed at that moment, so nothing was lost.</p>
+<p><strong>Why:</strong> the signal file-descriptor overflowed — a known async-worker failure mode under signal bursts; exact trigger not identifiable from journals.</p>
+<p><strong>Fix:</strong> resilience worked as designed (that’s the DLQ/systemd layer earning its keep). Add a restart-counter panel to the dashboard so silent crash-loops could never hide; investigate only if it repeats.</p>
+</div>
+
+<h2>4 · Proof the judgment layer is real (the 11 skips)</h2>
+<p>Every skipped issue recorded its reason. This is exactly the “don’t embarrass me” behaviour you asked for:</p>
+<table>
+  <tr><th>Reason the system refused to act</th><th>Count</th><th>Meaning</th></tr>
+  <tr><td class="mono">linked_pr_or_duplicate_ref</td><td>4</td><td>Someone already has a PR/fix linked — jumping in would be noise.</td></tr>
+  <tr><td class="mono">maintainer_rejected_or_closed_direction</td><td>4</td><td>Maintainers signalled they don’t want this direction — respect it.</td></tr>
+  <tr><td class="mono">no_verified_public_value</td><td>3</td><td>Couldn’t prove the fix truly matters — silence over spam.</td></tr>
+  <tr><td class="mono">preflight_issue_assigned / not_open</td><td>7 runs</td><td>Issue already taken or closed — backed off before doing any work.</td></tr>
+</table>
+<p class="dim">Compare with the old system: 807 comments, zero judgment. The new one investigated 25 candidates and spoke only twice — both times with a working, validated fix.</p>
+
+<h2>5 · Priority fix plan</h2>
+<table>
+  <tr><th>#</th><th>Fix</th><th>Effect</th><th>Size</th></tr>
+  <tr><td><span class="pill r">P0</span></td><td>Gateway writes back PR rows on success; metrics count receipts</td><td>Dashboard finally tells the truth about PRs</td><td>Small</td></tr>
+  <tr><td><span class="pill r">P0</span></td><td>Ingress matches PR threads + routes replies to follow-through</td><td>Maintainer feedback on our PRs gets answered → merges</td><td>Medium</td></tr>
+  <tr><td><span class="pill r">P0</span></td><td>Debug discovery → grow pool to 5–10 repos</td><td>The single biggest throughput multiplier</td><td>Medium</td></tr>
+  <tr><td><span class="pill a">P1</span></td><td>Early rescan when candidate pool is empty</td><td>Kills the 12–23h idle gaps</td><td>Small</td></tr>
+  <tr><td><span class="pill a">P1</span></td><td>Mention-triage list for old-bot threads</td><td>Stops legacy reputation bleed</td><td>Small</td></tr>
+  <tr><td><span class="pill a">P2</span></td><td>Worker restart counter on dashboard</td><td>Crash-loops can never hide</td><td>Tiny</td></tr>
+</table>
+
+<h2>6 · Honest bottom line</h2>
+<div class="card">
+  <p><strong>What has been proven:</strong> the machine can go from “here’s a repository” to “here’s an open, validated pull request under your name” with zero human input, and it knows when <em>not</em> to act. That was the entire bet, and it’s no longer theoretical — there are two URLs.</p>
+  <p><strong>What’s in the way of 1 merged PR/day:</strong> not intelligence — <em>supply and follow-through</em>. One repo produces ~1–2 PR-worthy issues per day at best; and until the reply loop closes (Finding 2), merges depend on maintainers who get no response from us. Fix the three P0s and the math changes: 5–10 repos × continuous scheduling × answered reviews is how the merge count starts moving.</p>
+  <p><strong>Nothing found suggests the architecture is wrong.</strong> Every failure above is a missing wire between organs that individually work — the exact class of bug this audit exists to catch.</p>
+</div>
+
+<p class="dim" style="margin-top:28px">Audit sources: 407-line DB dump (runs, proposals, reviews, receipts, validations), worker/API journald (48h), live GitHub reads through the system’s own client, dashboard checks through the public URL. No writes were made to GitHub during this audit.</p>
+
+</div>
+</body>
+</html>
