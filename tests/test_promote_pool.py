@@ -264,7 +264,7 @@ def test_refresh_with_promote_combined(client):
             "owner": {"login": "o"},
             "language": "Python",
             "stargazers_count": 500 - i,
-            "open_issues_count": 3,
+            "open_issues_count": 350,
             "pushed_at": "2026-05-01T00:00:00Z",
             "description": None,
         }

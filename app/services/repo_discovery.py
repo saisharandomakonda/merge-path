@@ -81,11 +81,10 @@ def build_search_query(filters: DiscoveryFilters) -> str:
     elif filters.min_open_issues > 0:
         parts.append(f"good-first-issues:>={filters.min_open_issues}")
 
-    # Total-open-issues qualifier — bigger pool, higher chance of finding a
-    # reproducible bug. 0 disables.
-    min_total = getattr(filters, "min_total_open_issues", 0) or 0
-    if min_total > 0:
-        parts.append(f"open-issues:>={min_total}")
+    # NOTE: `open-issues:` is NOT a valid repository-search qualifier — GitHub
+    # treats it as literal text and returns zero results. The
+    # min_total_open_issues filter is applied client-side in discover_for_user
+    # using each item's `open_issues_count`.
 
     if filters.pushed_within_days > 0:
         cutoff = (datetime.now(timezone.utc) - timedelta(days=filters.pushed_within_days)).date().isoformat()
@@ -135,6 +134,10 @@ def discover_for_user(
 
     items = result.get("items") or []
     fetched = len(items)
+    # Client-side filter for total open issues (see build_search_query note).
+    min_total = getattr(filters, "min_total_open_issues", 0) or 0
+    if min_total > 0:
+        items = [i for i in items if (i.get("open_issues_count") or 0) >= min_total]
     skip_keys = _existing_repo_keys(db, user.id)
 
     new_count = 0

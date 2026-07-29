@@ -14,7 +14,7 @@ def _gh_item(owner: str, name: str, stars: int = 200) -> dict:
         "language": "Python",
         "stargazers_count": stars,
         "description": "x",
-        "open_issues_count": 4,
+        "open_issues_count": 400,
         "pushed_at": "2026-05-09T12:00:00Z",
     }
 
