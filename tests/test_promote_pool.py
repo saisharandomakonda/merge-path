@@ -262,6 +262,30 @@ def test_awaiting_fork_entries_are_retried(db, tmp_env):
     assert entry.status == "promoted"
 
 
+def test_promote_resolves_missing_username_from_token(db, tmp_env):
+    """An env-provided PAT means github_username may be unset; resolve it."""
+    from app.db.models import Repository, User
+    from app.services.promote_pool import promote_pool_for_user
+
+    user = db.query(User).first()
+    _seed_pool(db, user.id, count=1)
+    user.github_username = None
+    db.commit()
+
+    with patch(
+        "app.services.promote_pool.GitHubClient.get_authenticated_user",
+        return_value={"login": "viewer"},
+    ), patch(
+        "app.services.promote_pool.GitHubClient.get_repo",
+        side_effect=lambda full, **_: _fork_response(full),
+    ), patch("app.services.promote_pool.enqueue_run", return_value=1):
+        result = promote_pool_for_user(db, user)
+
+    assert user.github_username == "viewer"
+    assert result["promoted"] == 1
+    assert db.query(Repository).filter(Repository.user_id == user.id).count() == 1
+
+
 def test_promote_one_entry_endpoint_path(client):
     from app.db.models import DiscoveredRepository, User
     from app.db.session import session_scope

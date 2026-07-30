@@ -30,6 +30,25 @@ def _active_count(db: Session, user_id: int) -> int:
     )
 
 
+def _ensure_github_username(db: Session, user: User, gh: GitHubClient) -> None:
+    """Self-heal an empty ``github_username`` from the authenticated token.
+
+    The PAT can be provided via the environment, in which case nothing ever
+    wrote the login to the user row — and every promotion would bail out.
+    """
+    if (user.github_username or "").strip():
+        return
+    try:
+        login = (gh.get_authenticated_user() or {}).get("login") or ""
+    except GitHubError as exc:
+        _log.warning("promote: could not resolve github username: %s", exc.code)
+        return
+    if login:
+        user.github_username = login
+        db.flush()
+        _log.info("promote: resolved github username from token")
+
+
 def _promote_one(
     db: Session,
     user: User,
@@ -148,6 +167,7 @@ def promote_pool_for_user(
         return {"promoted": 0, "skipped": 0, "active": active, "cap": cap}
 
     gh = gh or GitHubClient.for_user(user)
+    _ensure_github_username(db, user, gh)
     promoted = 0
     skipped = 0
 
