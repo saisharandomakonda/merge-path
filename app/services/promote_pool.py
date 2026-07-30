@@ -37,12 +37,19 @@ def _promote_one(
     *,
     gh: GitHubClient,
 ) -> Repository | None:
-    """Promote only an already-existing fork discovered by a read request.
+    """Promote a pool entry, creating the fork when it does not exist yet.
 
-    Fork creation is a GitHub mutation and therefore belongs to the future
-    Public Action Gateway.  M2 deliberately leaves an entry awaiting a fork
-    instead of silently creating one during a local/shadow run.
+    Forking is infrastructure for the fork→upstream PR model, not a public
+    social action, so it happens here rather than in the Public Action
+    Gateway — but only while the environment write switch is on. GitHub
+    creates forks asynchronously, so an entry whose fork is not readable yet
+    stays ``awaiting_fork`` and is retried on the next sweep.
     """
+    from app.services.public_action_gateway import (
+        PublicActionGatewayNotReady,
+        ensure_fork,
+    )
+
     full_name = f"{entry.upstream_owner}/{entry.upstream_name}"
     username = (user.github_username or "").strip()
     if not username:
@@ -50,10 +57,23 @@ def _promote_one(
         return None
     try:
         fork = gh.get_repo(f"{username}/{entry.upstream_name}")
-    except GitHubError as exc:
-        entry.status = "awaiting_fork"
-        _log.info("promote: fork unavailable for %s: %s", full_name, exc.code)
-        return None
+    except GitHubError:
+        try:
+            ensure_fork(gh, full_name)
+        except PublicActionGatewayNotReady:
+            entry.status = "awaiting_fork"
+            _log.info("promote: fork missing and writes disabled for %s", full_name)
+            return None
+        except GitHubError as exc:
+            entry.status = "awaiting_fork"
+            _log.warning("promote: fork creation failed for %s: %s", full_name, exc.code)
+            return None
+        try:
+            fork = gh.get_repo(f"{username}/{entry.upstream_name}")
+        except GitHubError:
+            entry.status = "awaiting_fork"  # fork still materialising; retry next sweep
+            _log.info("promote: fork requested for %s, not readable yet", full_name)
+            return None
 
     fork_full = fork.get("full_name") or ""
     fork_url = fork.get("html_url") or ""
@@ -116,7 +136,9 @@ def promote_pool_for_user(
         db.query(DiscoveredRepository)
         .filter(
             DiscoveredRepository.user_id == user.id,
-            DiscoveredRepository.status == "pool",
+            # awaiting_fork entries are retried: the fork may exist by now
+            # (async creation) or can be created once writes are enabled.
+            DiscoveredRepository.status.in_(("pool", "awaiting_fork")),
         )
         .order_by(DiscoveredRepository.stars.desc().nullslast())
         .limit(limit)
@@ -163,7 +185,7 @@ def promote_one_entry(
         )
         .first()
     )
-    if entry is None or entry.status != "pool":
+    if entry is None or entry.status not in ("pool", "awaiting_fork"):
         return None
 
     gh = gh or GitHubClient.for_user(user)

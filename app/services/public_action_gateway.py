@@ -33,6 +33,21 @@ class PublicActionExecutionError(RuntimeError):
     """Raised when an outbox row cannot (or must not) be executed."""
 
 
+def ensure_fork(client: GitHubClient, full_name: str) -> None:
+    """Request a fork of ``full_name`` for the authenticated user.
+
+    Forking is infrastructure for the fork→upstream PR model rather than a
+    public social action, but it is still a GitHub mutation — so it lives in
+    this audited boundary and honours the environment write switch. GitHub
+    creates forks asynchronously; callers must read the fork back and retry
+    later if it is not visible yet.
+    """
+    if not github_writes_enabled():
+        raise PublicActionGatewayNotReady("GitHub writes are disabled")
+    client.fork_repo(full_name, default_branch_only=True)
+    _log.info("fork_requested", extra={"repo": full_name})
+
+
 def execute_public_action(
     db: Session, *, public_action_id: int, client: GitHubClient | None = None
 ) -> PublicAction:

@@ -210,6 +210,58 @@ def test_promote_marks_entry_awaiting_fork_when_read_fails(db, tmp_env):
     assert awaiting_fork is not None
 
 
+def test_promote_creates_fork_when_writes_enabled(db, tmp_env):
+    """A missing fork is created through the client, then promoted once readable."""
+    from app.db.models import Repository, User
+    from app.services.github_client import GitHubError
+    from app.services.promote_pool import promote_pool_for_user
+
+    user = db.query(User).first()
+    _seed_pool(db, user.id, count=1)
+
+    calls = {"get": 0}
+
+    def _get_repo(full, **_):
+        calls["get"] += 1
+        if calls["get"] == 1:  # fork does not exist before creation
+            raise GitHubError("not_found", "missing", status=404)
+        return _fork_response(f"owner0/{full.split('/', 1)[1]}")
+
+    with patch(
+        "app.services.public_action_gateway.github_writes_enabled", return_value=True
+    ), patch(
+        "app.services.promote_pool.GitHubClient.get_repo", side_effect=_get_repo
+    ), patch(
+        "app.services.github_client.GitHubClient.fork_repo", return_value={}
+    ) as fork_call, patch("app.services.promote_pool.enqueue_run", return_value=1):
+        result = promote_pool_for_user(db, user)
+
+    fork_call.assert_called_once_with("owner0/repo0", default_branch_only=True)
+    assert result["promoted"] == 1
+    assert db.query(Repository).filter(Repository.user_id == user.id).count() == 1
+
+
+def test_awaiting_fork_entries_are_retried(db, tmp_env):
+    """awaiting_fork survives one sweep and promotes on the next when the fork appears."""
+    from app.db.models import DiscoveredRepository, User
+    from app.services.promote_pool import promote_pool_for_user
+
+    user = db.query(User).first()
+    rows = _seed_pool(db, user.id, count=1)
+    rows[0].status = "awaiting_fork"
+    db.commit()
+
+    with patch(
+        "app.services.promote_pool.GitHubClient.get_repo",
+        side_effect=lambda full, **_: _fork_response(full),
+    ), patch("app.services.promote_pool.enqueue_run", return_value=1):
+        result = promote_pool_for_user(db, user)
+
+    assert result["promoted"] == 1
+    entry = db.query(DiscoveredRepository).first()
+    assert entry.status == "promoted"
+
+
 def test_promote_one_entry_endpoint_path(client):
     from app.db.models import DiscoveredRepository, User
     from app.db.session import session_scope
