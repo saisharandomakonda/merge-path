@@ -425,6 +425,10 @@ def observe_repository_outcomes(
             seen_subjects=seen_subjects,
             issue_id=issue.id,
         )
+        # Commit per thread so the SQLite write lock is held for milliseconds,
+        # not for the whole repo sweep with network calls in between (the
+        # 2026-07-31 dead-letters were writers timing out behind this txn).
+        db.commit()
 
     for pr in db.query(PullRequest).filter(PullRequest.repo_id == repo.id).all():
         if pr.upstream_pr_number is None:
