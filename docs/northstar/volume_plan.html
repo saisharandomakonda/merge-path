@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Volume Plan — 70–100 comments, 15–20 PRs / day</title>
+<style>
+  :root{--bg:#0e1116;--card:#161b22;--edge:#2a3441;--ink:#e7edf4;--dim:#8f9aa9;
+        --green:#5ee28b;--amber:#fbbf24;--red:#fb7185;--blue:#76a9fa}
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--bg);color:var(--ink);font:17px/1.65 -apple-system,"Segoe UI",Roboto,sans-serif;padding:24px 16px 80px}
+  .wrap{max-width:780px;margin:0 auto}
+  h1{font-size:25px;margin-bottom:6px}
+  h2{font-size:19px;margin:34px 0 10px}
+  p{margin:10px 0}
+  .dim{color:var(--dim);font-size:14px}
+  .card{background:var(--card);border:1px solid var(--edge);border-radius:10px;padding:16px 18px;margin:14px 0}
+  table{width:100%;border-collapse:collapse;margin:10px 0;font-size:14.5px}
+  th{color:var(--dim);text-align:left;font-weight:600;padding:8px;border-bottom:1px solid var(--edge);font-size:12px;text-transform:uppercase}
+  td{padding:9px 8px;border-bottom:1px solid rgba(42,52,65,.6);vertical-align:top}
+  .mono{font-family:ui-monospace,monospace}
+  .g{color:var(--green)}.a{color:var(--amber)}.r{color:var(--red)}.b{color:var(--blue)}
+  .pill{display:inline-block;border-radius:999px;padding:2px 10px;font-size:12px;font-weight:700}
+  .pill.g{background:rgba(94,226,139,.15);color:var(--green)}
+  .pill.a{background:rgba(251,191,36,.15);color:var(--amber)}
+  .big{font-size:26px;font-weight:800;font-family:ui-monospace,monospace}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<h1>Volume Plan: 70–100 comments &amp; 15–20 PRs per day</h1>
+<p class="dim">Drafted July 31, 2026 · based on real funnel numbers from the last 24h · nothing implemented yet — this is the plan for your approval</p>
+
+<h2>1 · Is your target too much? Honest answer</h2>
+<div class="card">
+<table>
+  <tr><th>Target</th><th>Verdict</th><th>Why</th></tr>
+  <tr><td><strong>15–20 PRs/day</strong></td><td class="a"><strong>Reachable in ~3 days</strong></td><td>Yesterday alone, 94 bugs were fully reproduced and 60+ fixes were drafted — then thrown away by the strictness gates. The raw material already exists; we’re discarding it.</td></tr>
+  <tr><td><strong>70–100 comments/day</strong></td><td class="a"><strong>Reachable immediately</strong></td><td>Every reproduced bug can become one genuinely useful comment (“reproduced on main, here’s the traceback, suspected cause is X”). 94 reproductions/day ≈ 90+ comments/day of real substance — not the old empty spam.</td></tr>
+  <tr><td>200–300 PRs / 1000 comments/day (future)</td><td class="r">Not yet</td><td>Two hard walls: Codex compute cost (~$30–100/day already at 20 PRs) and GitHub’s abuse detection, which can flag an account posting at bot speed. Cross those later, deliberately.</td></tr>
+</table>
+</div>
+
+<h2>2 · What exactly blocks volume today (the 6 dials)</h2>
+<table>
+  <tr><th>#</th><th>Dial</th><th>Now</th><th>Change to</th><th>Unlocks/day</th></tr>
+  <tr><td>1</td><td><strong>Proof bar for PRs</strong> — “no repro → total silence”</td><td class="mono">confidence ≥ 0.7</td><td class="mono">≥ 0.4, or tests-pass without live repro</td><td class="g">~8–12 PRs</td></tr>
+  <tr><td>2</td><td><strong>Repro-comments</strong> — reproduced but no PR → currently silent</td><td class="mono">off</td><td class="mono">on: post the reproduction evidence as a comment</td><td class="g">~60–90 comments</td></tr>
+  <tr><td>3</td><td><strong>Duplicate rule</strong> — any linked PR → skip</td><td class="mono">any</td><td class="mono">skip only if the other PR is active &lt;30 days</td><td class="g">~3–5 PRs</td></tr>
+  <tr><td>4</td><td><strong>Engageability bar</strong> for questions/replies</td><td class="mono">high</td><td class="mono">lower one notch</td><td class="g">~10–15 comments</td></tr>
+  <tr><td>5</td><td><strong>Size guardrails</strong></td><td class="mono">small PRs only</td><td class="mono">up to ~15 files / 400 LOC</td><td class="g">~1–2 PRs</td></tr>
+  <tr><td>6</td><td><strong>Throughput</strong> — parallel work + retries</td><td class="mono">5 in flight, 1 try/issue</td><td class="mono">12 in flight, 2 tries, pool → 50 repos</td><td class="g">multiplies all of the above</td></tr>
+</table>
+
+<h2>3 · What I will NOT loosen (the floor)</h2>
+<div class="card" style="border-left:4px solid var(--red)">
+<ul style="margin-left:20px">
+  <li><strong>No claims without evidence.</strong> A comment states only what actually happened in the sandbox. Lowering the bar means posting <em>partial</em> evidence, never fake evidence.</li>
+  <li><strong>A PR must pass its own tests.</strong> Shipping a patch that fails validation converts volume into reputation damage with zero upside.</li>
+  <li><strong>Per-repo politeness cap: max 3 comments + 2 PRs per repo per day.</strong> Volume comes from breadth (50 repos), never from flooding one maintainer. This is also our main shield against GitHub abuse-flagging.</li>
+  <li><strong>One problem per PR.</strong> Unchanged.</li>
+</ul>
+</div>
+
+<h2>4 · The new expected funnel</h2>
+<div class="card">
+<table>
+  <tr><th></th><th>Today</th><th>After the dials</th></tr>
+  <tr><td>Repos worked</td><td class="mono">30</td><td class="mono">50</td></tr>
+  <tr><td>Attempts/day</td><td class="mono">161</td><td class="mono">~350</td></tr>
+  <tr><td>Comments posted/day</td><td class="mono r">0</td><td class="mono g">70–100</td></tr>
+  <tr><td>PRs opened/day</td><td class="mono r">~0.3</td><td class="mono g">15–20</td></tr>
+  <tr><td>Expected junk rate</td><td class="mono">~0%</td><td class="mono a">~10–20% will be ignored or mildly wrong — the price of signal</td></tr>
+</table>
+</div>
+
+<h2>5 · Rollout — 3 phases, self-correcting</h2>
+<table>
+  <tr><th>Phase</th><th>When</th><th>What</th></tr>
+  <tr><td><span class="pill g">P1</span></td><td>Day 1</td><td>Flip all 6 dials, but capped at <strong>30 comments + 8 PRs/day</strong>. Watch 24h of real behaviour: what gets replies, what gets ignored, any hostile reactions.</td></tr>
+  <tr><td><span class="pill g">P2</span></td><td>Day 2–3</td><td>Raise caps to <strong>100 comments + 20 PRs/day</strong>. Pool at 50 repos. Reply-handling (already built) starts converting responses into follow-ups.</td></tr>
+  <tr><td><span class="pill a">P3</span></td><td>Week 2</td><td>The outcome corpus (already recording every reaction) tells us which comment/PR types earn replies and merges. Re-tighten only what loses, double down on what wins. Quality returns — driven by data, exactly as you said.</td></tr>
+</table>
+
+<h2>6 · What this needs from you</h2>
+<div class="card">
+<ol style="margin-left:20px">
+  <li><strong>Say “go”</strong> — one word approves the dial changes (I’ll also update the spec docs, since the 0.7-silence rule is written there as a hard rule and you’re overriding it as the owner).</li>
+  <li><strong>Model-pool keys</strong> — at 350 attempts/day, Codex becomes the bottleneck and the $200 credits burn in roughly a week. Add the OpenAI/pool keys to the box <span class="mono">.env</span> so it can rotate. Cost estimate at full volume: <strong>$30–100/day</strong>.</li>
+  <li><strong>PAT renewal before Aug 8</strong> — everything stops when it expires.</li>
+</ol>
+</div>
+
+<h2>7 · One-line summary</h2>
+<div class="card" style="border-left:4px solid var(--green)">
+<p>Your target is not crazy — the system already produces the raw material every day and burns it. Loosen 6 dials, keep 4 floors, ramp over 3 days, let real replies teach us where quality pays. <strong>Waiting on your “go”.</strong></p>
+</div>
+
+</div>
+</body>
+</html>
