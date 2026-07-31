@@ -373,6 +373,11 @@ def observe_repository_outcomes(
     issues = db.query(Issue).filter(Issue.repo_id == repo.id).all()
     for issue in issues:
         has_local_contributor_context = _has_local_contributor_context(db, issue.id)
+        if not has_local_contributor_context:
+            # We never acted on this thread, so there is no outcome of ours to
+            # observe. Skipping keeps the sweep's API cost proportional to our
+            # footprint instead of the repo's issue count (REST quota).
+            continue
         try:
             comments = github.list_issue_comments(full_name, issue.github_number)
         except GitHubError as exc:
