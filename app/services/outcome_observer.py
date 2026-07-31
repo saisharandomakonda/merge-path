@@ -93,11 +93,24 @@ def _action_for_signal(action: str) -> str:
 
 
 def _has_local_contributor_context(db: Session, issue_id: int) -> bool:
-    """Require a prior local posted comment before treating an issue reply as ours."""
+    """True when we actually acted on this thread (legacy or gateway path)."""
 
-    return (
+    if (
         db.query(IssueComment.id)
         .filter(IssueComment.issue_id == issue_id, IssueComment.status == "posted")
+        .first()
+        is not None
+    ):
+        return True
+    from app.db.models import ActionProposal, PublicAction
+
+    return (
+        db.query(PublicAction.id)
+        .join(ActionProposal, ActionProposal.id == PublicAction.proposal_id)
+        .filter(
+            ActionProposal.issue_id == issue_id,
+            PublicAction.status == "succeeded",
+        )
         .first()
         is not None
     )
