@@ -205,10 +205,14 @@ def execute_requested_actions(db: Session, *, limit: int = 5) -> dict[str, Any]:
 
 
 def run_action_executor(db: Session) -> dict[str, Any]:
-    """One full sweep: queue what is allowed, execute what is queued."""
+    """One full sweep: queue what is allowed, execute what is queued.
+
+    Per-sweep limits are sized so the 5-minute cron drains a large backlog in
+    hours, not days (owner directive: throughput over trickle).
+    """
     if not settings.action_executor_enabled:
         return {"enabled": False, "queued": [], "executed": [], "failed": []}
-    reviewed = review_pending_proposals(db)
-    queued = queue_allowed_proposals(db)
-    result = execute_requested_actions(db)
+    reviewed = review_pending_proposals(db, limit=40)
+    queued = queue_allowed_proposals(db, limit=40)
+    result = execute_requested_actions(db, limit=40)
     return {"enabled": True, "reviewed": reviewed, "queued": queued, **result}
