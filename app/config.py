@@ -77,11 +77,14 @@ class Settings(BaseSettings):
     max_patch_files: int = 15
     review_scope_max_files: int = 15
     review_scope_max_loc: int = 400
-    # Daily action caps (phase 1 values; phase 2 raises to 100/20).
-    daily_comment_cap: int = 30
-    daily_pr_cap: int = 8
-    per_repo_daily_comment_cap: int = 3
-    per_repo_daily_pr_cap: int = 2
+    # Daily action caps. Owner directive 2026-07-31: no global throttle —
+    # volume is the goal. The per-repo values are a spread, not a brake: they
+    # never reduce total output across the pool, they only stop any single
+    # maintainer's repo from absorbing a burst (GitHub abuse-flag shield).
+    daily_comment_cap: int = 1000
+    daily_pr_cap: int = 1000
+    per_repo_daily_comment_cap: int = 25
+    per_repo_daily_pr_cap: int = 10
     # F1: the outbox executor sweep (Q7). Off = proposals queue but never send.
     action_executor_enabled: bool = True
     min_health_score: int = 40
