@@ -222,6 +222,9 @@ def test_edited_and_deleted_github_facts_keep_history_and_current_semantics(db):
 
 
 def test_generic_invitation_without_our_prior_contact_never_creates_a_task(db):
+    """Threads we never acted on are skipped entirely (API quota: observing
+    every indexed issue at 30 volume-mode repos exhausted the REST budget on
+    2026-07-31). No observation and, above all, no follow-through task."""
     now = datetime.now(UTC)
     user, repo, overdue_issue, _fulfilled_issue, _pr = _seed_repo(db, now=now)
     db.query(IssueComment).filter(IssueComment.issue_id == overdue_issue.id).delete()
@@ -232,9 +235,12 @@ def test_generic_invitation_without_our_prior_contact_never_creates_a_task(db):
 
     observe_repository_outcomes(db, repo=repo, user=user, github=github)  # type: ignore[arg-type]
 
-    label = db.query(OutcomeLabel).join(ObservedEvent).filter(ObservedEvent.subject_external_id == "issue-comment:301").one()
-    assert label.label == "unaddressed_maintainer_context"
-    assert label.action_required == "none"
+    observed = (
+        db.query(ObservedEvent)
+        .filter(ObservedEvent.subject_external_id == "issue-comment:301")
+        .first()
+    )
+    assert observed is None
     assert db.query(FollowThroughTask).filter(FollowThroughTask.issue_id == overdue_issue.id).count() == 0
 
 
