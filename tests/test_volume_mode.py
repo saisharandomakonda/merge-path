@@ -79,6 +79,44 @@ def test_executor_daily_pr_cap_leaves_rows_requested(db, monkeypatch):
     assert _cap_reached(db, action) is None
 
 
+def test_second_proposal_for_same_issue_is_never_queued(db, monkeypatch):
+    """A first-pass and retry-pass proposal for one issue must not both post."""
+    from tests.fixtures import patch_github
+    from tests.test_action_executor import _allowed_proposal
+    from tests.test_action_ledger import _allow_all_required_reviews
+    from app.services.action_executor import queue_allowed_proposals
+    from app.services.action_ledger import canonical_hash, evaluate_proposal_reviews
+
+    monkeypatch.setattr(
+        "app.services.public_action_gateway.push_branch_to_fork",
+        lambda repo, branch, **kw: branch,
+    )
+    first = _allowed_proposal(db)
+    assert len(queue_allowed_proposals(db)) == 1
+
+    second = ActionProposal(
+        repo_id=first.repo_id,
+        issue_id=first.issue_id,
+        run_id=first.run_id,
+        action_type=first.action_type,
+        evidence_bundle_id=first.evidence_bundle_id,
+        policy_version_id=first.policy_version_id,
+        payload=dict(first.payload),
+        payload_hash=canonical_hash({**first.payload, "v": 2}),
+        risk_tier="low",
+    )
+    db.add(second)
+    db.flush()
+    _allow_all_required_reviews(db, second)
+    second.status = evaluate_proposal_reviews(db, second)
+    db.flush()
+    assert second.status == "allowed"
+
+    assert queue_allowed_proposals(db) == []
+    assert second.status == "invalidated"
+    assert second.invalidated_reason == "duplicate_action_for_issue"
+
+
 def test_scheduler_retries_reproduced_issue_once(db):
     from app.db.models import Repository, User
     from app.services.contribution_scheduler import _retry_candidate
