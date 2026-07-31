@@ -104,8 +104,10 @@ class Settings(BaseSettings):
     stale_pending_run_hours: int = 2
     promotion_batch_size: int = 5
     onboarding_recovery_batch_size: int = 3
-    repo_rescan_batch_size: int = 2
-    repo_rescan_interval_hours: int = 24
+    # Volume mode: fresh issues are the machine's food supply. A once-daily
+    # rescan starves it for ~20h/day once the backlog is digested.
+    repo_rescan_batch_size: int = 10
+    repo_rescan_interval_hours: int = 6
     worker_heartbeat_stale_seconds: int = 300
     # When True, both onboarding (kickoff_engagement stage) AND the periodic
     # auto_kickoff_engagement cron queue engagement (first-contact comment) runs
