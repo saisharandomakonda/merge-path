@@ -9,6 +9,19 @@
     ]
   },
   "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write|NotebookEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=$(jq -r '.tool_input.file_path // .tool_input.notebook_path // empty'); b=$(basename \"${f:-file}\"); flock -w 30 /tmp/mergepath-autocommit.lock sh -c \"git add -A && git commit -q -m 'auto-commit: edit $b' && git push -q origin HEAD\" 2>/dev/null || true",
+            "timeout": 60,
+            "statusMessage": "auto-commit + push"
+          }
+        ]
+      }
+    ],
     "PreToolUse": [
       {
         "matcher": "Glob|Grep",

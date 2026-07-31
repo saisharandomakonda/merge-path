@@ -55,4 +55,5 @@ trigger anywhere in the chain).
 
 UAT sign-off: dashboard + live logs verified end-to-end through
 https://d1yp2osofvyqxd.cloudfront.net (live logs at `/live`).
+Auto-commit hook active since 2026-07-31: every file edit is committed and pushed.
 
