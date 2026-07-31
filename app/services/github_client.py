@@ -166,6 +166,7 @@ class GitHubClient:
                     if attempt >= self.max_retries:
                         raise GitHubError("upstream_5xx", f"GitHub {r.status_code}", status=502)
                     time.sleep(backoffs[min(attempt, len(backoffs) - 1)])
+                    attempt += 1
                     continue
 
                 try:
