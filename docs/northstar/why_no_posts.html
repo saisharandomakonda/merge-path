@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Why is it not posting?</title>
+<style>
+  :root{--bg:#0e1116;--card:#161b22;--edge:#2a3441;--ink:#e7edf4;--dim:#8f9aa9;
+        --green:#5ee28b;--amber:#fbbf24;--red:#fb7185;--blue:#76a9fa}
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--bg);color:var(--ink);font:17px/1.65 -apple-system,"Segoe UI",Roboto,sans-serif;padding:24px 16px 80px}
+  .wrap{max-width:760px;margin:0 auto}
+  h1{font-size:26px;margin-bottom:6px}
+  h2{font-size:19px;margin:32px 0 10px}
+  p{margin:10px 0}
+  .dim{color:var(--dim);font-size:14px}
+  .card{background:var(--card);border:1px solid var(--edge);border-radius:10px;padding:16px 18px;margin:14px 0}
+  .big{font-size:34px;font-weight:800;font-family:ui-monospace,monospace}
+  .row{display:flex;gap:12px;flex-wrap:wrap;margin:14px 0}
+  .tile{flex:1;min-width:140px;background:var(--card);border:1px solid var(--edge);border-radius:10px;padding:14px;text-align:center}
+  .lab{color:var(--dim);font-size:11px;text-transform:uppercase;letter-spacing:.05em;margin-top:4px}
+  table{width:100%;border-collapse:collapse;margin:10px 0;font-size:15px}
+  td{padding:10px 8px;border-bottom:1px solid rgba(42,52,65,.6);vertical-align:top}
+  td.n{font-family:ui-monospace,monospace;font-weight:800;text-align:right;white-space:nowrap;font-size:20px}
+  .g{color:var(--green)}.a{color:var(--amber)}.r{color:var(--red)}.b{color:var(--blue)}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<h1>Why is it not posting?</h1>
+<p class="dim">Last 24 hours · July 30–31, 2026 · straight from the EC2 database</p>
+
+<div class="card" style="border-left:4px solid var(--blue)">
+<p><strong>The system is NOT idle and NOT stuck.</strong> It attempted a contribution every <strong>9 minutes</strong>, around the clock. It wrote patches, ran tests, judged evidence — and then <strong>its own safety judge said “no” 109 times in a row.</strong></p>
+</div>
+
+<div class="row">
+  <div class="tile"><div class="big">161</div><div class="lab">attempts in 24h</div></div>
+  <div class="tile"><div class="big a">109</div><div class="lab">judged &amp; refused</div></div>
+  <div class="tile"><div class="big r">0</div><div class="lab">posted</div></div>
+</div>
+
+<h2>The 109 refusals — every single reason</h2>
+<table>
+  <tr><td class="n a">59×</td><td><strong>“I can’t prove this bug is real.”</strong> It could not reproduce the bug well enough to guarantee the fix matters. The hard rule says: below 0.7 confidence → total silence.</td></tr>
+  <tr><td class="n b">26×</td><td><strong>“Someone already has a PR for this.”</strong> Jumping in would be noise on the maintainer’s desk.</td></tr>
+  <tr><td class="n b">19×</td><td><strong>“This thread isn’t worth a comment.”</strong> The engageability score said speaking adds nothing.</td></tr>
+  <tr><td class="n r">4×</td><td><strong>“My own fix didn’t pass the tests.”</strong> It refused to ship a patch it couldn’t validate.</td></tr>
+  <tr><td class="n r">1×</td><td><strong>“The fix touches too many files.”</strong> Guardrail: one PR = one small problem.</td></tr>
+</table>
+
+<h2>So what is really going on? Two things.</h2>
+<div class="card">
+<p><strong>1 — The quality bar you asked for is doing exactly its job, at maximum strictness.</strong> After the 807-comments disaster, the whole architecture was built around one promise: <em>never speak without proof</em>. Reproduce the bug → fix it → pass tests → 9 reviewers. Most issues in the new big repos (pytorch, sentry, sumo…) are feature requests, discussions, or bugs that need special hardware — not cleanly reproducible in a sandbox. They fail the proof step, so the system stays silent. Silence here is a decision, not a failure.</p>
+<p style="margin-top:12px"><strong>2 — “Comments” barely exist by design anymore.</strong> The old first-contact commenting pipeline (the 807-comments machine) was deliberately retired. The new system only comments when someone <em>replies to it</em> or when it asks one precise question. Nobody has replied to the 2 PRs yet → comments stay at 0. That metric will not move until conversations start.</p>
+</div>
+
+<h2>The honest funnel (all 30 repos, right now)</h2>
+<table>
+  <tr><td>Issues indexed</td><td class="n">1,734</td></tr>
+  <tr><td>Passed eligibility filters</td><td class="n">334</td></tr>
+  <tr><td>Bug actually reproduced in sandbox</td><td class="n">94</td></tr>
+  <tr><td>Survived every gate → posted as PR (7 days)</td><td class="n g">2</td></tr>
+</table>
+<p class="dim">Each layer is working. The last gate — proof — is simply the strictest thing in the building.</p>
+
+<h2>Bottom line</h2>
+<div class="card" style="border-left:4px solid var(--amber)">
+<p>Nothing is broken, nothing is stuck, and no compute limit is holding it back. <strong>The volume you want and the strictness I built are in direct tension.</strong> The thresholds (0.7 proof confidence, engageability bar, first-contact comments off) are dials, not laws of physics — they can be loosened to trade some quality for a lot more output. You said don’t change anything, so <strong>nothing has been changed</strong>. When you decide where you want the dial — maximum quality (as now), maximum volume, or somewhere in between — say the word.</p>
+</div>
+
+</div>
+</body>
+</html>
