@@ -81,11 +81,10 @@ def test_executor_daily_pr_cap_leaves_rows_requested(db, monkeypatch):
 
 def test_second_proposal_for_same_issue_is_never_queued(db, monkeypatch):
     """A first-pass and retry-pass proposal for one issue must not both post."""
-    from tests.fixtures import patch_github
-    from tests.test_action_executor import _allowed_proposal
-    from tests.test_action_ledger import _allow_all_required_reviews
     from app.services.action_executor import queue_allowed_proposals
     from app.services.action_ledger import canonical_hash, evaluate_proposal_reviews
+    from tests.test_action_executor import _allowed_proposal
+    from tests.test_action_ledger import _allow_all_required_reviews
 
     monkeypatch.setattr(
         "app.services.public_action_gateway.push_branch_to_fork",
