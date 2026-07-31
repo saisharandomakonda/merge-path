@@ -114,8 +114,13 @@ class GitHubClient:
         owns = self._client is None
         backoffs = [2, 8, 30]
         last_exc: Exception | None = None
+        # Rate-limit waits are budgeted separately from transport retries so a
+        # long quota window does not eat the attempts meant for flaky networks.
+        rate_limit_waits = 0
+        max_rate_limit_waits = 10
         try:
-            for attempt in range(self.max_retries + 1):
+            attempt = 0
+            while attempt <= self.max_retries:
                 try:
                     r = client.request(method, path, params=params, json=json, headers=self._headers())
                 except (httpx.TransportError, httpx.TimeoutException) as exc:
@@ -123,6 +128,7 @@ class GitHubClient:
                     if attempt >= self.max_retries:
                         raise GitHubError("network_error", str(exc), status=502) from exc
                     time.sleep(backoffs[min(attempt, len(backoffs) - 1)])
+                    attempt += 1
                     continue
 
                 if r.status_code == 401:
@@ -131,13 +137,27 @@ class GitHubClient:
                     remaining = r.headers.get("X-RateLimit-Remaining")
                     reset = r.headers.get("X-RateLimit-Reset")
                     if remaining == "0" and reset:
+                        if rate_limit_waits >= max_rate_limit_waits:
+                            raise GitHubError(
+                                "rate_limited",
+                                "GitHub REST quota exhausted; giving up after bounded waits",
+                                status=429,
+                            )
                         wait = max(0, int(reset) - int(time.time())) + 2
                         _log.warning("rate-limited; sleeping %ss", wait)
                         time.sleep(min(wait, 60))
+                        rate_limit_waits += 1
                         continue
                     retry_after = r.headers.get("Retry-After")
                     if retry_after:
+                        if rate_limit_waits >= max_rate_limit_waits:
+                            raise GitHubError(
+                                "rate_limited",
+                                "GitHub secondary rate limit persists; giving up",
+                                status=429,
+                            )
                         time.sleep(min(int(retry_after) + 5, 60))
+                        rate_limit_waits += 1
                         continue
                     raise GitHubError("forbidden", "GitHub forbidden", status=403)
                 if r.status_code == 404:
