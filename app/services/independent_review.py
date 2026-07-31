@@ -175,7 +175,9 @@ def _scope(context: ReviewContext) -> ReviewDraft:
         return _hard_draft("scope", "block", "missing_patch_scope")
     if any(path.startswith((".github/workflows/", "infra/", "terraform/")) for path in changed):
         return _hard_draft("scope", "human_review", "sensitive_automation_or_infrastructure_scope")
-    if len(changed) > 8 or total_loc > 300:
+    from app.config import settings as _settings
+
+    if len(changed) > _settings.review_scope_max_files or total_loc > _settings.review_scope_max_loc:
         return _hard_draft(
             "scope",
             "human_review",
@@ -209,13 +211,22 @@ def _duplication(context: ReviewContext) -> ReviewDraft:
     issue = context.issue
     if issue is None:
         return _hard_draft("duplication", "human_review", "issue_context_missing")
-    checks = issue.repro_checks or {}
-    if checks.get("assigned") or checks.get("assignee"):
-        return _hard_draft("duplication", "block", "issue_assigned")
-    if checks.get("duplicate") or checks.get("linked_pr") or checks.get("competing_work"):
-        return _hard_draft("duplication", "block", "duplicate_or_competing_work")
     if issue.github_state and issue.github_state.lower() != "open":
         return _hard_draft("duplication", "block", "issue_not_open")
+    checks = issue.repro_checks or {}
+    owned_elsewhere = bool(
+        checks.get("assigned")
+        or checks.get("assignee")
+        or checks.get("duplicate")
+        or checks.get("linked_pr")
+        or checks.get("competing_work")
+    )
+    if owned_elsewhere:
+        # A competing PR is never allowed; a short evidence comment alongside
+        # existing work is (volume mode) — it adds information, not noise.
+        if context.proposal.action_type == "open_pr":
+            return _hard_draft("duplication", "block", "duplicate_or_competing_work")
+        return _hard_draft("duplication", "allow", "comment_alongside_existing_work_allowed")
     return _hard_draft("duplication", "allow", "no_duplicate_or_ownership_signal")
 
 

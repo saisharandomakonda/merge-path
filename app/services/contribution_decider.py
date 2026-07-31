@@ -7,6 +7,7 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
+from app.config import settings
 from app.db.models import (
     ActionProposal,
     Issue,
@@ -111,7 +112,8 @@ def _decide(db: Session, *, repo: Repository, issue: Issue) -> ContributionDecis
     issue_context: dict[str, Any] = raw_issue_context if isinstance(raw_issue_context, dict) else {}
     if issue_context.get("assignees"):
         return _skip("issue_assigned", investigation_id=investigation.id)
-    if structured.get("linked_pr_refs"):
+    has_linked_pr = bool(structured.get("linked_pr_refs"))
+    if has_linked_pr and not settings.volume_mode:
         return _skip("linked_pr_or_duplicate_ref", investigation_id=investigation.id)
 
     pr = (
@@ -168,7 +170,18 @@ def _decide(db: Session, *, repo: Repository, issue: Issue) -> ContributionDecis
     confidence = float(issue.reproducibility_confidence or 0)
     verified = public_gate.get("allowed") is True
     strong_diagnosis = float(evidence.get("strength_score") or 0) >= 0.45
-    if verified and strong_diagnosis and confidence >= 0.7:
+    # Volume mode lowers the confidence bar for a PR attempt; validation
+    # downstream still requires the patch to pass its own tests, and an issue
+    # with an existing linked PR never gets a competing PR — only a comment.
+    contribute_ok = (
+        verified
+        and strong_diagnosis
+        and confidence >= settings.min_contribute_confidence
+        and not has_linked_pr
+    )
+    if not settings.volume_mode:
+        contribute_ok = verified and strong_diagnosis and confidence >= 0.7
+    if contribute_ok:
         return ContributionDecision(
             path="contribute",
             reason="verified_evidence_supports_small_tested_patch",
@@ -179,11 +192,63 @@ def _decide(db: Session, *, repo: Repository, issue: Issue) -> ContributionDecis
                 "verification_source": public_gate.get("value_type"),
             },
         )
+    question = _evidence_question(issue, has_linked_pr=has_linked_pr)
+    if (
+        settings.volume_mode
+        and settings.evidence_comments_enabled
+        and confidence >= 0.3
+        and question is not None
+    ):
+        return ContributionDecision(
+            path="ask_one_question",
+            reason="sharing_reproduction_evidence",
+            context={"investigation_id": investigation.id, "question": question},
+        )
     return _skip(
         "insufficient_verified_evidence_for_contribution",
         investigation_id=investigation.id,
         confidence=confidence,
     )
+
+
+def _evidence_question(issue: Issue, *, has_linked_pr: bool) -> str | None:
+    """Build one short, honest evidence comment ending in a single question.
+
+    Constraints come from the maintainer-style reviewer: ≤120 words, exactly
+    one question mark, no generic-contributor phrases. Every sentence states
+    only what the local investigation actually recorded — an unverified hint
+    is phrased as an assessment, never as a claim.
+    """
+    checks = issue.repro_checks if isinstance(issue.repro_checks, dict) else {}
+    reason = str(checks.get("reason") or "").strip()
+    file_hint = str(checks.get("file_hint") or "").strip()
+    verified = bool(checks.get("public_value") or checks.get("verified_paths"))
+    if not reason and not file_hint:
+        return None
+
+    def _flat(text: str, max_words: int) -> str:
+        cleaned = " ".join(text.replace("?", ".").split())
+        words = cleaned.split()
+        out = " ".join(words[:max_words]).rstrip(".,;:")
+        return out
+
+    parts: list[str] = []
+    if reason:
+        parts.append(f"Looked into this locally: {_flat(reason, 40)}.")
+    if file_hint:
+        if verified:
+            parts.append(f"Confirmed the referenced code in `{_flat(file_hint, 12)}` on the current default branch.")
+        else:
+            parts.append(f"The likely area seems to be `{_flat(file_hint, 12)}`.")
+    if has_linked_pr:
+        parts.append("Sharing in case it helps the existing PR.")
+        parts.append("Does this match what you are seeing?")
+    else:
+        parts.append("Would a focused PR for this be useful?")
+    text = " ".join(parts)
+    if len(text.split()) > 118 or text.count("?") != 1:
+        return None
+    return text
 
 
 def _material_unresolved_decision(issue: Issue, structured: dict[str, Any]) -> str | None:

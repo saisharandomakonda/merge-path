@@ -6,6 +6,7 @@ import re
 from datetime import UTC, datetime
 from typing import Any
 
+from app.config import settings
 from app.db.models import Issue, IssueInvestigation, Repository, User
 from app.db.session import session_scope
 from app.log_bus import emit_log
@@ -151,13 +152,15 @@ def _decide(payload: dict[str, Any]) -> tuple[str, str, float]:
         return "skip", "issue_assigned", min(confidence, 0.3)
     if labels & _BLOCKING_LABELS:
         return "skip", "blocking_label", min(confidence, 0.3)
-    if payload["linked_pr_refs"]:
+    if payload["linked_pr_refs"] and not settings.volume_mode:
+        # Volume mode: an existing PR blocks a *competing PR* downstream in the
+        # decider, but a short evidence comment alongside it is still allowed.
         return "skip", "linked_pr_or_duplicate_ref", min(confidence, 0.4)
     if "rejection" in comments["maintainer_stances"]:
         return "skip", "maintainer_rejected_or_closed_direction", min(confidence, 0.3)
     if "needs_info" in comments["maintainer_stances"]:
         return "skip", "maintainer_needs_more_info", min(confidence, 0.5)
-    if confidence < 0.7:
+    if confidence < settings.min_engageability_confidence:
         return "skip", "engageability_below_threshold", confidence
     if not repo_understanding_present:
         return "skip", "missing_repo_understanding", min(confidence, 0.5)
@@ -166,6 +169,10 @@ def _decide(payload: dict[str, Any]) -> tuple[str, str, float]:
     if comments["total_comments"] > 15 and "go_ahead" not in comments["maintainer_stances"]:
         return "skip", "thread_too_complex_without_signal", min(confidence, 0.6)
     if not public_gate.get("allowed"):
+        if settings.volume_mode and settings.evidence_comments_enabled:
+            # Partial evidence is still worth one honest comment; the comment
+            # text states only what was actually checked (built in the decider).
+            return "comment", "partial_evidence_report", min(confidence, 0.6)
         return "skip", "no_verified_public_value", min(confidence, 0.6)
     if float(evidence.get("strength_score") or 0) < 0.45:
         return "comment", "clear_issue_but_weak_code_evidence", min(confidence, 0.75)

@@ -115,10 +115,60 @@ def queue_allowed_proposals(db: Session, *, limit: int = 10) -> list[int]:
     return queued
 
 
+_COMMENT_TYPES = ("ask_one_question", "reply_to_review")
+
+
+def _sent_today(db: Session, *, action_types: tuple[str, ...], repo_id: int | None = None) -> int:
+    """Count actions the system already sent since UTC midnight."""
+    from datetime import UTC, datetime
+
+    midnight = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
+    q = (
+        db.query(PublicAction)
+        .join(ActionProposal, ActionProposal.id == PublicAction.proposal_id)
+        .filter(
+            PublicAction.status == "succeeded",
+            PublicAction.executed_at >= midnight,
+            PublicAction.action_type.in_(action_types),
+        )
+    )
+    if repo_id is not None:
+        q = q.filter(ActionProposal.repo_id == repo_id)
+    return q.count()
+
+
+def _cap_reached(db: Session, action: PublicAction) -> str | None:
+    """Politeness floor: daily global and per-repo caps, per action class."""
+    proposal = db.get(ActionProposal, action.proposal_id)
+    repo_id = proposal.repo_id if proposal else None
+    if action.action_type in _COMMENT_TYPES:
+        if _sent_today(db, action_types=_COMMENT_TYPES) >= settings.daily_comment_cap:
+            return "daily_comment_cap"
+        if repo_id is not None and (
+            _sent_today(db, action_types=_COMMENT_TYPES, repo_id=repo_id)
+            >= settings.per_repo_daily_comment_cap
+        ):
+            return "per_repo_daily_comment_cap"
+    elif action.action_type == "open_pr":
+        if _sent_today(db, action_types=("open_pr",)) >= settings.daily_pr_cap:
+            return "daily_pr_cap"
+        if repo_id is not None and (
+            _sent_today(db, action_types=("open_pr",), repo_id=repo_id)
+            >= settings.per_repo_daily_pr_cap
+        ):
+            return "per_repo_daily_pr_cap"
+    return None
+
+
 def execute_requested_actions(db: Session, *, limit: int = 5) -> dict[str, Any]:
-    """Drive requested outbox rows through the gateway."""
+    """Drive requested outbox rows through the gateway, honouring daily caps.
+
+    A capped action stays ``requested`` — it is not a failure, it simply waits
+    for the next UTC day (or the next sweep for per-repo caps).
+    """
     executed: list[dict[str, Any]] = []
     failed: list[int] = []
+    capped: list[dict[str, Any]] = []
     rows = (
         db.query(PublicAction)
         .filter(PublicAction.status == "requested")
@@ -127,6 +177,10 @@ def execute_requested_actions(db: Session, *, limit: int = 5) -> dict[str, Any]:
         .all()
     )
     for action in rows:
+        cap = _cap_reached(db, action)
+        if cap is not None:
+            capped.append({"action_id": action.id, "cap": cap})
+            continue
         try:
             result = execute_public_action(db, public_action_id=action.id)
             executed.append(
@@ -138,11 +192,16 @@ def execute_requested_actions(db: Session, *, limit: int = 5) -> dict[str, Any]:
             )
         except PublicActionGatewayNotReady:
             # Writes are switched off in this environment: leave rows queued.
-            return {"executed": executed, "failed": failed, "writes_disabled": True}
+            return {
+                "executed": executed,
+                "failed": failed,
+                "capped": capped,
+                "writes_disabled": True,
+            }
         except PublicActionExecutionError as exc:
             failed.append(action.id)
             _log.warning("public action %s failed: %s", action.id, exc)
-    return {"executed": executed, "failed": failed, "writes_disabled": False}
+    return {"executed": executed, "failed": failed, "capped": capped, "writes_disabled": False}
 
 
 def run_action_executor(db: Session) -> dict[str, Any]:

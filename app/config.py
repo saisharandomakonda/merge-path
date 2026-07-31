@@ -53,16 +53,35 @@ class Settings(BaseSettings):
     codex_binary: str = "codex"
     codex_text_timeout: int = 240
     codex_default_timeout: int = 600
-    codex_max_loc_default: int = 200
+    codex_max_loc_default: int = 400
 
     buffer_multiplier: float = 2.0
     buffer_min_days: int = 7
     buffer_max_days: int = 21
     grace_days: int = 5
-    max_concurrent_runs: int = 3
+    max_concurrent_runs: int = 8
     # G1 autonomy: how much contribution work may be in flight at once.
-    max_inflight_contributions: int = 5
+    max_inflight_contributions: int = 12
     max_inflight_per_repo: int = 1
+
+    # Volume mode (owner-approved 2026-07-31, see docs/northstar/volume_plan.html):
+    # trade strictness for output volume; floors that stay: no unverified claims,
+    # PRs must pass validation, per-repo politeness caps, one problem per PR.
+    volume_mode: bool = True
+    min_engageability_confidence: float = 0.5  # pre-volume hard value: 0.7
+    min_contribute_confidence: float = 0.4  # pre-volume hard value: 0.7
+    # Reproduced-or-investigated but no PR path → share the evidence as one
+    # short comment ending in a single question, through the full review chain.
+    evidence_comments_enabled: bool = True
+    # Patch size guardrails and reviewer scope budget.
+    max_patch_files: int = 15
+    review_scope_max_files: int = 15
+    review_scope_max_loc: int = 400
+    # Daily action caps (phase 1 values; phase 2 raises to 100/20).
+    daily_comment_cap: int = 30
+    daily_pr_cap: int = 8
+    per_repo_daily_comment_cap: int = 3
+    per_repo_daily_pr_cap: int = 2
     # F1: the outbox executor sweep (Q7). Off = proposals queue but never send.
     action_executor_enabled: bool = True
     min_health_score: int = 40

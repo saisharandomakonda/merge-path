@@ -90,6 +90,51 @@ def _best_candidate(db: Session, repo_id: int) -> Issue | None:
     for issue in rows:
         if not _issue_busy(db, issue.id):
             return issue
+    if settings.volume_mode:
+        return _retry_candidate(db, repo_id)
+    return None
+
+
+def _retry_candidate(db: Session, repo_id: int) -> Issue | None:
+    """Volume mode: revisit reproduced issues that never produced an action.
+
+    These were silent-skipped under the strict rules; the loosened decider can
+    now turn them into an evidence comment or a PR. One retry only.
+    """
+    from app.db.models import ActionProposal
+
+    rows = (
+        db.query(Issue)
+        .filter(
+            Issue.repo_id == repo_id,
+            Issue.github_state == "open",
+            Issue.status == "reproduced",
+        )
+        .order_by(Issue.score.desc().nullslast(), Issue.id.asc())
+        .limit(20)
+        .all()
+    )
+    for issue in rows:
+        if _issue_busy(db, issue.id):
+            continue
+        runs = (
+            db.query(PipelineRun)
+            .filter(PipelineRun.issue_id == issue.id, PipelineRun.kind.in_(_WORK_KINDS))
+            .count()
+        )
+        if runs >= 2:
+            continue
+        acted = (
+            db.query(ActionProposal)
+            .filter(
+                ActionProposal.issue_id == issue.id,
+                ActionProposal.action_type != "silent_skip",
+            )
+            .first()
+        )
+        if acted is not None:
+            continue
+        return issue
     return None
 
 

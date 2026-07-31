@@ -176,6 +176,42 @@ def test_issue_investigation_keeps_weak_unverified_analysis_private(tmp_env, mon
         lambda self, full_name, path: None,
     )
 
+    # Volume mode (default): partial evidence becomes an honest comment path.
+    ok = issue_investigation.build(repo_id, issue_id, run_id=run_id)
+
+    assert ok is True
+    s = session_scope()
+    try:
+        row = s.query(IssueInvestigation).filter(IssueInvestigation.issue_id == issue_id).first()
+        assert row.decision == "comment"
+        assert row.decision_reason == "partial_evidence_report"
+        assert row.structured["public_comment_gate"]["allowed"] is False
+    finally:
+        s.close()
+
+
+def test_weak_unverified_analysis_stays_private_outside_volume_mode(tmp_env, monkeypatch):
+    from app.config import settings
+
+    monkeypatch.setattr(settings, "volume_mode", False)
+    repo_id, issue_id, run_id = _seed(create_files=False, verified_reproduction=False)
+    monkeypatch.setattr(
+        "app.services.github_client.GitHubClient.get_issue",
+        lambda self, full_name, number: _gh_issue(),
+    )
+    monkeypatch.setattr(
+        "app.services.github_client.GitHubClient.list_issue_comments",
+        lambda self, full_name, number: [],
+    )
+    monkeypatch.setattr(
+        "app.services.issue_evidence._ensure_local_repo",
+        lambda repo, run_id: (None, {"available": False, "reason": "test_no_repo"}),
+    )
+    monkeypatch.setattr(
+        "app.services.github_client.GitHubClient.get_file",
+        lambda self, full_name, path: None,
+    )
+
     ok = issue_investigation.build(repo_id, issue_id, run_id=run_id)
 
     assert ok is False
@@ -184,6 +220,5 @@ def test_issue_investigation_keeps_weak_unverified_analysis_private(tmp_env, mon
         row = s.query(IssueInvestigation).filter(IssueInvestigation.issue_id == issue_id).first()
         assert row.decision == "skip"
         assert row.decision_reason == "no_verified_public_value"
-        assert row.structured["public_comment_gate"]["allowed"] is False
     finally:
         s.close()

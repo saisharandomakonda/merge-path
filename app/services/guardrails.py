@@ -52,8 +52,10 @@ def check_for_issue(repo_id: int, issue_id: int, run_id: int) -> tuple[bool, str
         patterns = db.query(RepositoryPRPatterns).filter(RepositoryPRPatterns.repo_id == repo_id).first()
         avg_files = float(patterns.avg_files_changed) if patterns and patterns.avg_files_changed else 3.0
         avg_loc = float(patterns.avg_loc_changed) if patterns and patterns.avg_loc_changed else 80.0
-        max_files = min(int(avg_files * 1.5), 5)
-        max_loc = min(int(avg_loc * 1.5), settings.codex_max_loc_default)
+        # Volume mode: repo norms still guide size, but the floor is generous
+        # enough that a legitimate multi-file fix is not rejected outright.
+        max_files = min(max(int(avg_files * 1.5), 5), settings.max_patch_files)
+        max_loc = min(max(int(avg_loc * 1.5), 150), settings.codex_max_loc_default)
         ok, reason = check_patch(patch, max_files, max_loc)
         if not ok:
             patch.status = "guardrail_failed"

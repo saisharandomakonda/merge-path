@@ -25,6 +25,7 @@ import re
 from datetime import datetime, timezone
 from typing import Any
 
+from app.config import settings
 from app.db.models import Issue
 from app.db.session import session_scope
 from app.log_bus import emit_log
@@ -178,8 +179,9 @@ def _verify_against_checkout(db, issue, run_id: int) -> dict | None:
 def run(repo_id: int, issue_id: int, run_id: int) -> bool:
     """Decide whether this issue is engageable. Persists confidence + log.
 
-    Returns True iff confidence >= 0.7. The engagement pipeline keys off this
-    return value (see app/pipeline/orchestrator.py:_engagement_stage).
+    Returns True iff confidence >= settings.min_engageability_confidence
+    (0.7 before volume mode). The engagement pipeline keys off this return
+    value (see app/pipeline/orchestrator.py:_engagement_stage).
     """
     db = session_scope()
     try:
@@ -201,10 +203,10 @@ def run(repo_id: int, issue_id: int, run_id: int) -> bool:
         else:
             confidence, reason = _regex_fallback(issue.body)
             file_hint = None
-            engage = confidence >= 0.7
+            engage = confidence >= settings.min_engageability_confidence
             source = "regex_fallback"
 
-        passes = confidence >= 0.7
+        passes = confidence >= settings.min_engageability_confidence
 
         log = (
             f"engageability: source={source} engage={engage} "

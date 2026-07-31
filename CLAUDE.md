@@ -101,7 +101,13 @@ tests/               # pytest
 - The two-URL repo model (`upstream_url` + `fork_url`) is load-bearing. Never collapse them. PRs go fork→upstream; issues are read from upstream. See `specs/04`.
 - The pipeline state machine (`specs/02`) handles cancel/pause/retry. New stages must integrate with it, not bypass it.
 - Codex calls run in a subprocess with timeout + scope allowlist. See `specs/03`. Don't add a second invocation path.
-- Reproduction confidence < 0.7 means **skip silently** — no comment, no PR. This is a safety rule, not a config.
+- Action thresholds are config (`volume_mode`, owner-approved 2026-07-31, see
+  `docs/northstar/volume_plan.html`): PR attempts need confidence ≥
+  `min_contribute_confidence` **plus a passing validated patch**; weaker-but-real
+  evidence becomes one short comment (`evidence_comments_enabled`). Below
+  `min_engageability_confidence` → skip silently. Floors that are NOT config:
+  no claims beyond recorded evidence, no competing PR on an issue with a linked
+  PR, daily global + per-repo action caps in `action_executor`.
 - SSE endpoint reads from Redis pubsub + replays last 200 logs from DB on connect. See `specs/05`. Don't add WebSockets.
 
 ## When stuck
