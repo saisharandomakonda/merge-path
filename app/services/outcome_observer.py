@@ -565,6 +565,7 @@ def observe_repository_outcomes(
             seen_subjects=seen_review_subjects,
             pr_id=pr.id,
         )
+        db.commit()  # same short-write-lock rule as the issue loop
 
     try:
         workflow_runs = github.list_workflow_runs(full_name, count=100)
