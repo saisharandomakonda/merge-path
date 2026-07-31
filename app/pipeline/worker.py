@@ -90,9 +90,12 @@ try:
                 minute=set(range(0, 60, 5)),
                 run_at_startup=True,
             ),
+            # Hourly, not every 15 min: each sweep re-reads every tracked
+            # thread, and at 30 volume-mode repos the 15-min cadence alone
+            # can exhaust the GitHub REST quota (observed 2026-07-31).
             cron(
                 sync_outcome_observer,
-                minute={9, 24, 39, 54},
+                minute={9},
                 run_at_startup=False,
             ),
             # Nightly: learn from graded outcomes. Emits shadow policy only;
