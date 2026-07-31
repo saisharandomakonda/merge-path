@@ -93,6 +93,24 @@ def queue_allowed_proposals(db: Session, *, limit: int = 10) -> list[int]:
         )
         if existing is not None:
             continue
+        if proposal.issue_id is not None:
+            # One action of a kind per issue thread, ever — a first-pass and a
+            # retry-pass proposal for the same issue must never both post
+            # (observed duplicate comments on 2026-07-31).
+            sibling = (
+                db.query(PublicAction)
+                .join(ActionProposal, ActionProposal.id == PublicAction.proposal_id)
+                .filter(
+                    ActionProposal.issue_id == proposal.issue_id,
+                    PublicAction.action_type == proposal.action_type,
+                    PublicAction.status.in_(("requested", "executing", "succeeded")),
+                )
+                .first()
+            )
+            if sibling is not None:
+                proposal.status = "invalidated"
+                proposal.invalidated_reason = "duplicate_action_for_issue"
+                continue
         evidence = db.get(EvidenceBundle, proposal.evidence_bundle_id)
         if evidence is None:
             continue
