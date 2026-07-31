@@ -74,7 +74,8 @@ try:
         redis_settings = RedisSettings.from_dsn(settings.redis_url)
         max_jobs = settings.max_concurrent_runs
         cron_jobs = [
-            cron(discover_repos, hour={9}, minute={0}, run_at_startup=False),
+            # 4x/day: the repo pool is the other half of the food supply.
+            cron(discover_repos, hour={3, 9, 15, 21}, minute={0}, run_at_startup=False),
             cron(poll_engagement, hour={1, 7, 13, 19}, minute={0}, run_at_startup=False),
             cron(run_discussion_engager, hour={3, 15}, minute={30}, run_at_startup=False),
             cron(
