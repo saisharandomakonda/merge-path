@@ -28,6 +28,7 @@ _log = get_logger(__name__)
 VENV_DIRNAME = ".mergepath-venv"
 INSTALL_TIMEOUT_SECONDS = 900
 _MARKER = ".mergepath-install-ok"
+_INSTALL_TMP = ".mergepath-install-tmp"
 
 
 def venv_bin(root: Path) -> Path:
