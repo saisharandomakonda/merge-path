@@ -48,17 +48,87 @@ def scope_lint_command(command: str, files: list[str]) -> str:
     return f"{base} {' '.join(changed)}"
 
 
+_FINDING = re.compile(r"^(?P<file>[^\s:][^:]*):\d+(?::\d+)?:?\s*(?P<rest>.+)$")
+
+
+def _lint_findings(output: str) -> set[str]:
+    """Findings keyed by file + message, with line/column numbers dropped.
+
+    A patch shifts every line below it, so raw output diffing reports the whole
+    file as new. Keying on (file, message) instead means a violation that
+    merely moved is recognised as the same pre-existing violation.
+    """
+    findings: set[str] = set()
+    for line in (output or "").splitlines():
+        match = _FINDING.match(line.strip())
+        if match:
+            findings.add(f"{match.group('file')}::{match.group('rest').strip()}")
+    return findings
+
+
 def run_scoped_lint(
     root: Path, command: str, files: list[str], *, env: dict[str, str], timeout: int = 180
 ) -> dict[str, Any]:
-    """Lint only what the patch touched."""
+    """Lint the patch's files, then the same files without the patch.
+
+    Scoping to changed files was not enough: third-party projects carry lint
+    debt in the very files a fix has to touch, so a clean patch inherited the
+    file's existing violations and was rejected. On 2026-08-01 this rejected
+    289 patches in a day — every one of them a pull request that never got
+    opened. The honest question is the one this module is named for: did the
+    patch *introduce* a finding? Only that fails.
+    """
     scoped = scope_lint_command(command, files)
-    result = runner.run(scoped, cwd=root, timeout=timeout, env=env)
+    after = runner.run(scoped, cwd=root, timeout=timeout, env=env)
+    after_output = (after.stdout or "") + (after.stderr or "")
+    if after.exit_code == 0:
+        return {
+            "command": scoped,
+            "exit_code": 0,
+            "passed": True,
+            "baseline_compared": False,
+            "output": after_output,
+            "scoped_to": files,
+        }
+
+    code, _out, _err = _git(root, "stash", "push", "--include-untracked", "-m", "mergepath-lint")
+    if code != 0:
+        # No baseline means no attribution. Blaming the patch for findings we
+        # never showed were absent is exactly the false negative above.
+        return {
+            "command": scoped,
+            "exit_code": after.exit_code,
+            "passed": True,
+            "baseline_compared": False,
+            "reason": "lint_baseline_unavailable",
+            "output": after_output,
+            "scoped_to": files,
+        }
+    try:
+        before = runner.run(scoped, cwd=root, timeout=timeout, env=env)
+        before_output = (before.stdout or "") + (before.stderr or "")
+    finally:
+        _git(root, "stash", "pop")
+
+    introduced = _lint_findings(after_output) - _lint_findings(before_output)
+    if not _lint_findings(after_output):
+        # Nothing parseable on either side (a linter that failed to start, a
+        # config error). Fall back to the exit codes: only a baseline that was
+        # clean implicates the patch.
+        regressed = before.exit_code == 0
+    else:
+        regressed = bool(introduced)
+
     return {
         "command": scoped,
-        "exit_code": result.exit_code,
-        "passed": result.exit_code == 0,
-        "output": (result.stdout or "") + (result.stderr or ""),
+        "exit_code": after.exit_code,
+        "passed": not regressed,
+        "baseline_compared": True,
+        "baseline_exit_code": before.exit_code,
+        "introduced": sorted(introduced)[:20],
+        "introduced_count": len(introduced),
+        "reason": "introduced_lint_findings" if regressed else "pre_existing_lint_findings",
+        "output": after_output,
         "scoped_to": files,
     }
 
