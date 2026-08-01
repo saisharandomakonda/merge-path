@@ -119,11 +119,21 @@ def execute_public_action(
             # Retiring it keeps one dead action from spinning every sweep.
             transient = False
         action.status = "requested" if transient else "failed"
-        action.last_error_code = exc.code[:80]
+        # "github_error" alone is undiagnosable: it covers "no commits between
+        # branches", "a pull request already exists" and a validation failure
+        # equally. Keep GitHub's own words, redacted and bounded, or every
+        # future PR failure needs a live reproduction to explain.
+        detail = redact_for_storage(str(getattr(exc, "message", "") or ""))[:60]
+        action.last_error_code = (f"{exc.code}:{detail}" if detail else exc.code)[:80]
         db.flush()
         _log.warning(
             "public_action_failed",
-            extra={"public_action_id": action.id, "action_kind": action.action_type, "code": exc.code},
+            extra={
+                "public_action_id": action.id,
+                "action_kind": action.action_type,
+                "code": exc.code,
+                "detail": detail,
+            },
         )
         raise PublicActionExecutionError(f"GitHub rejected the action: {exc.code}") from exc
     except Exception as exc:
