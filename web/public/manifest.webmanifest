@@ -1,9 +1,9 @@
 {
-  "id": "/",
-  "name": "Mergepath",
-  "short_name": "Mergepath",
+  "id": "/pulse",
+  "name": "Mergepath Pulse",
+  "short_name": "Pulse",
   "description": "Private operations dashboard for the Mergepath OSS contribution agent.",
-  "start_url": "/",
+  "start_url": "/pulse",
   "scope": "/",
   "display": "standalone",
   "display_override": ["standalone"],
