@@ -97,7 +97,13 @@ def prepare_proposal(db: Session, *, run_id: int) -> ActionProposal:
             policy_version_id=policy.id,
             payload=_payload(issue=issue, pr=pr, decision=decision),
             risk_tier="low" if decision.path == "contribute" else "medium",
-            expires_at=datetime.now(UTC) + timedelta(hours=6),
+            # The send queue is rate-limited by GitHub to ~72 actions/hour
+            # while the pipeline drafts far more, so a 6-hour shelf life meant
+            # sound proposals expired unsent in their thousands. Freshness is
+            # still enforced for real at execution time, where the gateway
+            # re-checks the issue snapshot and upstream commit — this is only
+            # the outer bound.
+            expires_at=datetime.now(UTC) + timedelta(hours=settings.proposal_ttl_hours),
         ),
     )
     return proposal
