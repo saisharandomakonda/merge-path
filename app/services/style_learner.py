@@ -175,4 +175,6 @@ def propose_style_policy_sync() -> dict[str, Any]:
 
 
 async def propose_style_policy_job(ctx: dict[str, Any]) -> dict[str, Any]:
-    return propose_style_policy_sync()
+    from app.pipeline.queue import offload
+
+    return await offload(propose_style_policy_sync)
