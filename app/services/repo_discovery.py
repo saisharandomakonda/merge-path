@@ -23,6 +23,28 @@ from app.utils.logging import get_logger
 _log = get_logger(__name__)
 
 DISCOVERY_FILTERS_KEY = "discovery_filters"
+DISCOVERY_CURSOR_KEY = "discovery_page_cursor"
+# GitHub search exposes 1000 results per query; with per_page<=100 that is at
+# most 10 pages. Walking them in turn is what keeps the shelf restocked once
+# the first page is fully promoted.
+_MAX_SEARCH_PAGES = 10
+
+
+def _next_page(db: Session, *, per_page: int) -> int:
+    """Advance a persistent page cursor so each sweep sees new repositories."""
+    pages = max(1, min(_MAX_SEARCH_PAGES, 1000 // max(1, per_page)))
+    row = db.query(SettingKV).filter(SettingKV.key == DISCOVERY_CURSOR_KEY).first()
+    current = 0
+    if row and isinstance(row.value, dict):
+        raw = row.value.get("v")
+        if isinstance(raw, int):
+            current = raw
+    page = (current % pages) + 1
+    if row is None:
+        db.add(SettingKV(key=DISCOVERY_CURSOR_KEY, value={"v": page}))
+    else:
+        row.value = {"v": page}
+    return page
 
 _LANGUAGE_QUERY_NAMES = {
     "python": "Python",

@@ -43,7 +43,7 @@ def _fresh_index(db, repo: Repository, *, minutes_ago: int = 5) -> None:
     db.flush()
 
 
-def test_repo_without_candidates_is_retired_and_rests(db):
+def test_repo_without_candidates_is_retired_and_rests(db, tmp_env):
     repo = _repo(db, "dry")
     _fresh_index(db, repo)
 
@@ -55,7 +55,7 @@ def test_repo_without_candidates_is_retired_and_rests(db):
     assert repo.cooldown_until is not None
 
 
-def test_repo_with_an_eligible_issue_keeps_its_slot(db):
+def test_repo_with_an_eligible_issue_keeps_its_slot(db, tmp_env):
     repo = _repo(db, "busy")
     _fresh_index(db, repo)
     db.add(
@@ -74,7 +74,7 @@ def test_repo_with_an_eligible_issue_keeps_its_slot(db):
     assert repo.paused is False
 
 
-def test_stale_index_is_never_read_as_exhaustion(db):
+def test_stale_index_is_never_read_as_exhaustion(db, tmp_env):
     """An empty result only counts when we looked recently."""
     repo = _repo(db, "unscanned")
     _fresh_index(db, repo, minutes_ago=settings.pool_index_freshness_minutes + 60)
@@ -83,7 +83,7 @@ def test_stale_index_is_never_read_as_exhaustion(db):
     assert repo.paused is False
 
 
-def test_repo_with_our_open_pr_is_never_retired(db):
+def test_repo_with_our_open_pr_is_never_retired(db, tmp_env):
     """We do not walk away while a maintainer may still reply."""
     repo = _repo(db, "awaiting-review")
     _fresh_index(db, repo)
@@ -101,7 +101,7 @@ def test_repo_with_our_open_pr_is_never_retired(db):
     assert repo.paused is False
 
 
-def test_rested_repo_comes_back_after_cooldown_and_is_reindexed(db):
+def test_rested_repo_comes_back_after_cooldown_and_is_reindexed(db, tmp_env):
     repo = _repo(db, "rested")
     repo.paused = True
     repo.pause_reason = EXHAUSTED_REASON
@@ -121,7 +121,7 @@ def test_rested_repo_comes_back_after_cooldown_and_is_reindexed(db):
     assert queued == 1
 
 
-def test_repo_still_cooling_down_stays_rested(db):
+def test_repo_still_cooling_down_stays_rested(db, tmp_env):
     repo = _repo(db, "cooling")
     repo.paused = True
     repo.pause_reason = EXHAUSTED_REASON
@@ -132,7 +132,7 @@ def test_repo_still_cooling_down_stays_rested(db):
     assert repo.paused is True
 
 
-def test_manually_paused_repo_is_never_auto_revived(db):
+def test_manually_paused_repo_is_never_auto_revived(db, tmp_env):
     """Only exhaustion rests a repo; an operator pause is left alone."""
     repo = _repo(db, "operator-paused")
     repo.paused = True
