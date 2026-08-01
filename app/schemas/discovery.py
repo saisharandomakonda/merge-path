@@ -70,3 +70,5 @@ class DiscoveryRefreshResponse(BaseModel):
     updated: int
     pool_total: int
     query: str
+    # Search page this sweep walked; the cursor advances so the pool restocks.
+    page: int = 1

@@ -46,6 +46,7 @@ def _next_page(db: Session, *, per_page: int) -> int:
         row.value = {"v": page}
     return page
 
+
 _LANGUAGE_QUERY_NAMES = {
     "python": "Python",
     "javascript": "JavaScript",
@@ -228,7 +229,8 @@ def discover_for_user(
     )
 
     _log.info(
-        "discovery: fetched=%s new=%s updated=%s pool_total=%s query=%s",
+        "discovery: page=%s fetched=%s new=%s updated=%s pool_total=%s query=%s",
+        page,
         fetched,
         new_count,
         updated_count,
@@ -241,5 +243,6 @@ def discover_for_user(
         "new": new_count,
         "updated": updated_count,
         "pool_total": pool_total,
+        "page": page,
         "query": query,
     }
