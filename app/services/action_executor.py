@@ -302,6 +302,14 @@ def execute_requested_actions(db: Session, *, limit: int = 5) -> dict[str, Any]:
 _REVIVABLE_PREFIXES = ("local:", "forbidden", "rate_limited", "upstream_5xx", "network_error")
 
 
+def _is_revivable(code: str) -> bool:
+    from app.services.public_action_gateway import UNPUSHABLE_BRANCH_CODE
+
+    if code == UNPUSHABLE_BRANCH_CODE:
+        return False  # the commit is the problem; the same push fails forever
+    return code.startswith(_REVIVABLE_PREFIXES)
+
+
 def revive_recoverable_failures(db: Session, *, limit: int = 50) -> dict[str, Any]:
     """Put back actions that failed for a reason we have since fixed.
 
