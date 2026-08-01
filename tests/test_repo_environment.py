@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+from pathlib import Path
 
 from app.services.repo_environment import (
     VENV_DIRNAME,
@@ -111,3 +112,14 @@ def test_marker_from_a_different_stack_does_not_short_circuit(tmp_path):
     assert result["skipped"] is False
     assert result["ready"] is True
     assert (tmp_path / _MARKER).read_text().strip() == "python"
+
+
+def test_child_commands_keep_their_scratch_inside_the_checkout(tmp_path):
+    """Abandoned wheel unpacks in the shared /tmp filled the disk (30 GB)."""
+    from app.services.repo_environment import environment_for
+
+    env = environment_for(tmp_path)
+    scratch = env["TMPDIR"]
+    assert scratch.startswith(str(tmp_path)), scratch
+    assert Path(scratch).is_dir()
+    assert env["PIP_NO_CACHE_DIR"] == "1"
