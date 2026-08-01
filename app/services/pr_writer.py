@@ -36,6 +36,38 @@ def validate_pr(title: str, body: str, issue_number: int | None) -> tuple[bool, 
     return True, None
 
 
+def validation_line(db, patch: Patch | None) -> str:
+    """State exactly what was checked locally — nothing more.
+
+    The template used to print ``Validation: <test command>`` whether or not
+    that command had ever run. Since a patch may now ship when the sandbox
+    cannot build the project's toolchain, that line would have asserted a test
+    run that never happened. Report the recorded results or say nothing.
+    """
+    from app.db.models import ValidationResult
+
+    if patch is None:
+        return ""
+    rows = (
+        db.query(ValidationResult)
+        .filter(ValidationResult.patch_id == patch.id)
+        .order_by(ValidationResult.id.desc())
+        .all()
+    )
+    claims: list[str] = []
+    for row in rows:
+        if row.command == "test" and row.passed:
+            if str(row.stderr or "").startswith("tests_not_runnable_locally"):
+                continue  # never claim a suite we could not run
+            if row.command_text and "(not run)" not in row.command_text:
+                claims.append(f"Ran `{row.command_text}` locally with no new failures.")
+        elif row.command == "lint" and row.passed and row.command_text:
+            claims.append(f"`{row.command_text}` reports no new findings on the changed files.")
+        if len(claims) == 2:
+            break
+    return "\n".join(claims)
+
+
 def _deterministic(title_pattern: str, issue: Issue | None, plan: FixPlan | None,
                    patch: Patch | None, test_command: str) -> tuple[str, str]:
     title_text = (issue.title if issue else "") or "fix"
