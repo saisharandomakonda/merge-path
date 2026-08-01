@@ -271,6 +271,7 @@ def maintain_working_pool_sync() -> dict[str, Any]:
     promotion_sweep = _promote_follow_through_obligations()
     withdrawal_sweep = _draft_promise_withdrawals()
     autonomy_sweep = _schedule_autonomous_contributions()
+    supply_sweep = _ensure_supply(autonomy_sweep)
     executor_sweep = _run_action_executor()
     db = session_scope()
     try:
