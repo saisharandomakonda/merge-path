@@ -84,13 +84,6 @@ class Settings(BaseSettings):
     max_patch_files: int = 15
     review_scope_max_files: int = 15
     review_scope_max_loc: int = 400
-    # Never-idle watchdog: when a maintenance sweep finds no work at all it
-    # rescans the stalest repos immediately rather than waiting for the cron.
-    # The floor stops a permanently dry pool from becoming rescan churn.
-    supply_rescan_min_interval_minutes: int = 45
-    # Issue eligibility floor. Volume mode keeps more of the funnel alive;
-    # the scorer's hard filters still reject banned labels and empty bodies.
-    min_issue_score: int = 25
     # Daily action caps. Owner directive 2026-07-31: no global throttle —
     # volume is the goal. The per-repo values are a spread, not a brake: they
     # never reduce total output across the pool, they only stop any single

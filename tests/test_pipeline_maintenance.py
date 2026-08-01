@@ -169,3 +169,45 @@ def test_maintenance_applies_backpressure_before_promoting(tmp_env, monkeypatch)
     assert result["backlog_limit"] == 12
     promote.assert_not_called()
     enqueue.assert_not_called()
+
+
+def test_supply_watchdog_forces_a_rescan_when_everything_is_idle(db, tmp_env):
+    """Owner directive: the system must never sit idle waiting for a cron."""
+    from datetime import UTC, datetime, timedelta
+
+    from app.db.models import PipelineRun, Repository, User
+    from app.services import pipeline_maintenance as maintenance
+
+    user = db.query(User).first()
+    repo = Repository(
+        user_id=user.id,
+        upstream_url="https://github.com/o/idle",
+        upstream_owner="o",
+        upstream_name="idle",
+        fork_url="https://github.com/me/idle",
+        fork_owner="me",
+        fork_name="idle",
+    )
+    db.add(repo)
+    db.flush()
+    stale = datetime.now(UTC) - timedelta(hours=6)
+    db.add(
+        PipelineRun(
+            repo_id=repo.id,
+            kind="rescan",
+            status="succeeded",
+            created_at=stale,
+            finished_at=stale,
+        )
+    )
+    db.commit()
+
+    result = maintenance._ensure_supply({"scheduled": 0}, already_queued=0)
+    assert result["triggered"] is True
+    assert repo.id in result["rescans_queued"]
+
+    # and it stays quiet when the sweep already found work
+    assert maintenance._ensure_supply({"scheduled": 3})["triggered"] is False
+    assert maintenance._ensure_supply({"scheduled": 0}, already_queued=2)["triggered"] is False
+    # ...and it does not re-queue a repo it just rescanned (interval floor)
+    assert maintenance._ensure_supply({"scheduled": 0}, already_queued=0)["triggered"] is False
