@@ -43,6 +43,7 @@ class PublicActionExecutionError(RuntimeError):
 
 # GitHub rejects a push outright when an object in it breaks a hard limit.
 # Nothing about the next attempt differs, so these must not be retried.
+UNPUSHABLE_BRANCH_CODE = "local:unpushable_branch"
 _UNPUSHABLE_MARKERS = (
     "gh.io/lfs",
     "exceeds github's file size limit",
