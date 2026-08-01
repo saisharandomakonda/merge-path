@@ -174,8 +174,8 @@ def _commit_local(target: Path, branch: str, message: str, run_id: int) -> str |
     _git(target, "add", "-A")
     # Belt and braces: if a scaffolding path was already tracked in base, the
     # exclude file cannot help — drop it from the index explicitly.
-    for path in (".mergepath-venv", ".mergepath-install-tmp", ".mergepath-install-ok"):
-        _git(target, "reset", "-q", "--", path)
+    for path in _SCAFFOLDING:
+        _git(target, "reset", "-q", "--", path.rstrip("/*"))
     rc, _, _ = _git(target, "diff", "--cached", "--quiet")
     if rc == 0:
         # no changes staged; nothing to commit
