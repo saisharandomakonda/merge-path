@@ -186,6 +186,10 @@ def _schedule_autonomous_contributions() -> dict[str, Any]:
         db.close()
 
 
+def _as_int(value: Any) -> int:
+    return value if isinstance(value, int) else 0
+
+
 def _ensure_supply(autonomy: dict[str, Any], *, already_queued: int = 0) -> dict[str, Any]:
     """Never-idle watchdog: if the scheduler starved, replenish immediately.
 
