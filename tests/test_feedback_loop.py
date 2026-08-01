@@ -96,6 +96,7 @@ def test_deleted_comment_becomes_an_observation(db, monkeypatch):
         status="succeeded",
         idempotency_key="k-removed",
         policy_version_id=1,
+        evidence_content_hash="e" * 64,
         requested_at=datetime.now(UTC),
         executed_at=datetime.now(UTC) - timedelta(hours=2),
         github_resource_id="555",
