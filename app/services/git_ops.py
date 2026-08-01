@@ -73,7 +73,41 @@ def ensure_clone(repo: Repository, *, pat: str | None = None) -> Path:
     remotes = set(out.split())
     if "upstream" not in remotes and shutil.which("git"):
         _git(target, "remote", "add", "upstream", repo.upstream_url)
+    _exclude_our_scaffolding(target)
     return target
+
+
+# Everything we create inside someone else's checkout. The per-repo virtualenv
+# alone is hundreds of megabytes, and `git add -A` swept it into the patch
+# commit: GitHub then rejected the push outright for oversized files, so every
+# validated fix for a Python project died one step before its pull request.
+_SCAFFOLDING = (
+    ".mergepath-venv/",
+    ".mergepath-install-tmp/",
+    ".mergepath-install-ok",
+    ".mergepath-baseline*",
+)
+
+
+def _exclude_our_scaffolding(target: Path) -> None:
+    """Ignore our own files locally, without touching the project's .gitignore.
+
+    ``.git/info/exclude`` is per-clone and never committed, so the repository's
+    own ignore rules stay exactly as its maintainers wrote them — a diff to
+    .gitignore would be precisely the drive-by change a reviewer rejects.
+    """
+    exclude = target / ".git" / "info" / "exclude"
+    if not exclude.parent.exists():
+        return
+    try:
+        current = exclude.read_text(encoding="utf-8") if exclude.exists() else ""
+        missing = [p for p in _SCAFFOLDING if p not in current]
+        if missing:
+            exclude.write_text(
+                current.rstrip("\n") + "\n" + "\n".join(missing) + "\n", encoding="utf-8"
+            )
+    except OSError:
+        return
 
 
 def _branch_for_issue(issue: Issue) -> str:

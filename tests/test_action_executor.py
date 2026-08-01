@@ -101,3 +101,30 @@ def test_executor_can_be_disabled(db, monkeypatch):
     result = run_action_executor(db)
     assert result["enabled"] is False
     assert db.query(PublicAction).count() == 0
+
+
+def test_rate_limit_pauses_the_outbox_instead_of_hammering_it(db, monkeypatch):
+    """GitHub's "later" must stop the sweep, not burn every retry attempt."""
+    from app.db.models import SettingKV
+    from app.services import action_executor
+    from app.services.action_executor import (
+        RATE_LIMIT_COOLDOWN_KEY,
+        _cooldown_active,
+        _start_cooldown,
+        execute_requested_actions,
+    )
+
+    assert _cooldown_active(db) == 0
+    _start_cooldown(db)
+    db.flush()
+    assert db.query(SettingKV).filter(SettingKV.key == RATE_LIMIT_COOLDOWN_KEY).first() is not None
+    assert _cooldown_active(db) > 0
+
+    # While cooling, the sweep must not touch the gateway at all.
+    def _boom(*a, **k):
+        raise AssertionError("gateway called during rate-limit cooldown")
+
+    monkeypatch.setattr(action_executor, "execute_public_action", _boom)
+    result = execute_requested_actions(db, limit=5)
+    assert result["executed"] == []
+    assert result["rate_limit_cooldown_minutes"] > 0
