@@ -81,6 +81,9 @@ class Settings(BaseSettings):
     pool_exhausted_cooldown_hours: int = 8
     # Only retire on an empty result we can trust — i.e. a recent rescan.
     pool_index_freshness_minutes: int = 120
+    # A transient GitHub rejection is retried, but repeated refusal on the
+    # same action means a locked thread or blocked account, not "later".
+    max_action_retries: int = 5
     # Workspace janitor. A 50-repo working pool holds 50 git clones; on
     # 2026-08-01 that filled the disk and SQLite began failing every write,
     # which wedged the API. Clones are disposable (ensure_clone re-creates

@@ -15,6 +15,7 @@ from datetime import UTC, datetime
 import httpx
 from sqlalchemy.orm import Session
 
+from app.config import settings
 from app.db.models import (
     ActionProposal,
     Issue,
