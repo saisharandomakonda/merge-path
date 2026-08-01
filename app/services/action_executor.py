@@ -209,7 +209,7 @@ def execute_requested_actions(db: Session, *, limit: int = 5) -> dict[str, Any]:
     rows = (
         db.query(PublicAction)
         .filter(PublicAction.status == "requested")
-        .order_by(PublicAction.requested_at.asc())
+        .order_by(PublicAction.requested_at.desc())
         .limit(limit)
         .all()
     )

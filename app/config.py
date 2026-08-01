@@ -81,6 +81,9 @@ class Settings(BaseSettings):
     pool_exhausted_cooldown_hours: int = 8
     # Only retire on an empty result we can trust — i.e. a recent rescan.
     pool_index_freshness_minutes: int = 120
+    # How long an approved action stays sendable. Must exceed the time it
+    # takes the paced outbox to drain a normal backlog.
+    proposal_ttl_hours: int = 36
     # A transient GitHub rejection is retried, but repeated refusal on the
     # same action means a locked thread or blocked account, not "later".
     max_action_retries: int = 5
