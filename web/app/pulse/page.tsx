@@ -174,8 +174,8 @@ export default function PulseSummaryPage() {
         <div className="text-[11px] uppercase tracking-wide text-gray-500">Working pool</div>
         <dl className="mt-2 grid grid-cols-3 gap-2 text-center">
           <div>
-            <dd className="font-mono text-lg text-ink tabular">{summary.pool.repos_active}</dd>
-            <dt className="mt-1 text-[11px] text-gray-600">repos active</dt>
+            <dd className="font-mono text-lg text-forest tabular">{summary.pool.repos_active}</dd>
+            <dt className="mt-1 text-[11px] text-gray-600">repos working</dt>
           </div>
           <div>
             <dd className="font-mono text-lg text-ink tabular">{summary.pool.issues_indexed}</dd>
@@ -184,6 +184,18 @@ export default function PulseSummaryPage() {
           <div>
             <dd className="font-mono text-lg text-ink tabular">{summary.pool.prs_open}</dd>
             <dt className="mt-1 text-[11px] text-gray-600">PRs open</dt>
+          </div>
+        </dl>
+        <dl className="mt-2 grid grid-cols-2 gap-2 border-t border-edge/60 pt-2 text-center">
+          <div>
+            <dd className="font-mono text-lg text-gray-500 tabular">{summary.pool.repos_resting}</dd>
+            <dt className="mt-1 text-[11px] text-gray-600">resting (out of issues)</dt>
+          </div>
+          <div>
+            <dd className="font-mono text-lg text-ink tabular">
+              {summary.pool.candidates_waiting}
+            </dd>
+            <dt className="mt-1 text-[11px] text-gray-600">queued to join</dt>
           </div>
         </dl>
       </section>
