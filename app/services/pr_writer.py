@@ -162,24 +162,17 @@ def body_has_disclosure(body: str | None) -> bool:
 
 
 def apply_repo_disclosure(db, *, repo_id: int, body: str) -> str:
-    """Append the disclosure block when the repo's stated rules require it.
+    """Left deliberately inert: bodies are never rewritten to add a disclosure.
 
-    WP5 established that some repositories mandate disclosure in writing. The
-    reviewer escalates such repos to human review unless the body carries the
-    disclosure, so composing it here is what lets those contributions proceed
-    honestly rather than being blocked or, worse, submitted silently.
+    Repositories that require an AI-assistance notice are now refused outright
+    by the contribution decider (``repo_requires_ai_disclosure``), so nothing
+    should reach this point needing one. If something ever does, the reviewer
+    escalates it to human review — which is the correct fail-safe. Silently
+    injecting the notice here would be the one outcome nobody wants: content
+    posted under rules it does not actually follow.
     """
-    from app.services.repo_rules import stated_rules_for_repo
-
-    try:
-        rules = stated_rules_for_repo(db, repo_id)
-    except Exception:
-        return body
-    if not rules or rules.get("ai_policy") != "disclosure_required":
-        return body
-    if body_has_disclosure(body):
-        return body
-    return body.rstrip() + _DISCLOSURE_BLOCK
+    del db, repo_id
+    return body
 
 
 def draft_for_issue(repo_id: int, issue_id: int, run_id: int) -> None:
