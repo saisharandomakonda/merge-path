@@ -201,10 +201,15 @@ def prune_workspace(db: Session) -> dict[str, Any]:
 
     root = settings.repos_dir
     if not root.exists():
-        return {"pruned": [], "reason": "no_workspace"}
+        return {"pruned": [], "reason": "no_workspace", "temp_swept": swept["removed"]}
     used = _disk_percent_used(root)
     if used < settings.workspace_prune_threshold_percent:
-        return {"pruned": [], "disk_percent": round(used, 1), "reason": "below_threshold"}
+        return {
+            "pruned": [],
+            "disk_percent": round(used, 1),
+            "reason": "below_threshold",
+            "temp_swept": swept["removed"],
+        }
 
     busy = {
         row[0]
