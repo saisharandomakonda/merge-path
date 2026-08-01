@@ -216,7 +216,9 @@ def draft_for_issue(repo_id: int, issue_id: int, run_id: int) -> None:
         if title_body is None:
             title_body = _deterministic(title_pattern, issue, plan, patch, test_command)
         title, body = title_body
-        body = apply_repo_disclosure(db, repo_id=repo_id, body=body)
+        checked = validation_line(db, patch)
+        if checked:
+            body = body.rstrip() + "\n\n" + checked + "\n"
 
         median_hours = float(patterns.median_review_hours) if patterns and patterns.median_review_hours else None
         buf, grace = _buffer_window(median_hours)
