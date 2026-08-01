@@ -10,6 +10,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
+from app.config import settings
 from app.db.models import Issue, Repository, User
 from app.db.session import session_scope
 from app.log_bus import emit_log
