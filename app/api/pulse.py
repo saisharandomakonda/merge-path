@@ -183,11 +183,27 @@ def _health_block(db: Session) -> dict[str, Any]:
     from app.services.autonomy_doctor import last_report
 
     report = last_report(db) or {}
+    # The outbox is the only path to GitHub, so its stall time is the single
+    # most diagnostic number on the page: queue deep + minutes climbing means
+    # the send worker is down, whatever the rest of the dashboard shows.
+    waiting = db.query(PublicAction).filter(PublicAction.status == "requested").count()
+    last_send = (
+        db.query(PublicAction.executed_at)
+        .filter(PublicAction.executed_at.isnot(None))
+        .order_by(PublicAction.executed_at.desc())
+        .first()
+    )
+    stalled_minutes = 0
+    if last_send and last_send[0]:
+        stamp = last_send[0] if last_send[0].tzinfo else last_send[0].replace(tzinfo=UTC)
+        stalled_minutes = int((datetime.now(UTC) - stamp).total_seconds() // 60)
     return {
         "verdict": report.get("verdict", "unknown"),
         "checked_at": report.get("at"),
         "first_broken_link": report.get("first_broken_link"),
         "actions_taken": report.get("actions_taken", []),
+        "outbox_waiting": waiting,
+        "outbox_stalled_minutes": stalled_minutes,
     }
 
 
