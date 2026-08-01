@@ -68,10 +68,29 @@ def run_pipeline_sync(run_id: int) -> None:
             db.commit()
             return
 
-        run.status = "running"
-        run.started_at = datetime.now(UTC)
         run_kind = run.kind
         repo_id = repo.id
+        # Claim the run atomically. The read-then-write above is racy: a
+        # replayed ARQ job, a retry sweep and the inline fallback can all reach
+        # this line for the same run, and each copy would clone the repo and
+        # invoke Codex again on work already in flight. The conditional UPDATE
+        # lets exactly one caller move `pending` -> `running`; the losers stop
+        # here instead of duplicating an entire pipeline.
+        claimed = (
+            db.query(PipelineRun)
+            .filter(
+                PipelineRun.id == run_id,
+                PipelineRun.status.in_(("pending", "failed")),
+            )
+            .update(
+                {"status": "running", "started_at": datetime.now(UTC)},
+                synchronize_session=False,
+            )
+        )
+        if not claimed:
+            db.rollback()
+            _log.info("run %s already claimed elsewhere; skipping", run_id)
+            return
         try:
             db.commit()
         except StaleDataError:
