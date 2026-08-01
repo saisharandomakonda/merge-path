@@ -166,6 +166,24 @@ def _check_outbox(db: Session, dx: Diagnosis) -> None:
         )
     )
 
+    # Approved work sitting in the graveyard because a bug we have since fixed
+    # broke its delivery. The evidence is still valid; only the attempt failed.
+    dead = (
+        db.query(PublicAction)
+        .join(ActionProposal, ActionProposal.id == PublicAction.proposal_id)
+        .filter(
+            PublicAction.status == "failed",
+            ActionProposal.status.in_(("allowed", "queued")),
+            PublicAction.attempt_count < settings.max_action_retries,
+        )
+        .count()
+    )
+    remediation = None
+    if dead:
+        result = revive_recoverable_failures(db)
+        remediation = f"requeued {result['revived']} recoverable failures"
+    dx.record(Check("recoverable_failures", dead == 0, f"{dead} retryable failures", remediation))
+
 
 def _check_review(db: Session, dx: Diagnosis) -> None:
     """Proposals that never got a verdict, or got one and were never queued."""
