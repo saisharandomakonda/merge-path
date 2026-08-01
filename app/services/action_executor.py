@@ -74,12 +74,21 @@ def review_pending_proposals(db: Session, *, limit: int = 10) -> dict[str, int]:
 
 
 def queue_allowed_proposals(db: Session, *, limit: int = 10) -> list[int]:
-    """Create outbox rows for allowed proposals that have none yet."""
+    """Create outbox rows for allowed proposals that have none yet.
+
+    Freshest first: an old proposal that cannot be sent (expired, stale
+    evidence) must never delay a new one. Refused proposals are invalidated so
+    they leave the pool — on 2026-08-01 a head of ~160 expired-but-still-
+    ``allowed`` rows blocked the queue and 1,500+ approved comments sat unsent
+    for hours.
+    """
+    from app.services.action_ledger import ProposalNotExecutableError
+
     queued: list[int] = []
     rows = (
         db.query(ActionProposal)
         .filter(ActionProposal.status == "allowed")
-        .order_by(ActionProposal.id.asc())
+        .order_by(ActionProposal.id.desc())
         .limit(limit * 4)
         .all()
     )
