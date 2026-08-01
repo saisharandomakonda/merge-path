@@ -26,7 +26,7 @@ _log = get_logger(__name__)
 
 INGRESS_CURSOR_KEY = "event_ingress:last_polled_at"
 _PRIORITY_REASONS = ("mention", "author", "assign", "review_requested", "team_mention")
-_ISSUE_URL = re.compile(r"/repos/([^/]+)/([^/]+)/(?:issues|pulls)/(\d+)")
+_ISSUE_URL = re.compile(r"/repos/([^/]+)/([^/]+)/(issues|pulls)/(\d+)")
 
 
 def _cursor(db: Session) -> str | None:
