@@ -142,3 +142,48 @@ def test_manually_paused_repo_is_never_auto_revived(db, tmp_env):
 
     assert revive_rested_repos(db) == []
     assert repo.paused is True
+
+
+def test_janitor_leaves_disk_alone_when_there_is_room(db, tmp_env, monkeypatch):
+    from collections import namedtuple
+
+    from app.config import settings
+    from app.services import working_pool
+
+    settings.repos_dir.mkdir(parents=True, exist_ok=True)
+    (settings.repos_dir / "999").mkdir(exist_ok=True)
+    Usage = namedtuple("Usage", "total used free")
+    monkeypatch.setattr(working_pool.shutil, "disk_usage", lambda _p: Usage(100, 10, 90))
+
+    result = working_pool.prune_workspace(db)
+
+    assert result["pruned"] == []
+    assert (settings.repos_dir / "999").exists()
+
+
+def test_janitor_drops_cold_clones_but_never_a_working_repo(db, tmp_env, monkeypatch):
+    """Deleting a checkout mid-run kills the job — that must never happen."""
+    from collections import namedtuple
+
+    from app.config import settings
+    from app.db.models import PipelineRun
+    from app.services import working_pool
+
+    busy = _repo(db, "busy-clone")
+    cold = _repo(db, "cold-clone")
+    db.add(PipelineRun(repo_id=busy.id, kind="contribution", status="running"))
+    db.flush()
+
+    settings.repos_dir.mkdir(parents=True, exist_ok=True)
+    for repo in (busy, cold):
+        (settings.repos_dir / str(repo.id)).mkdir(exist_ok=True)
+
+    Usage = namedtuple("Usage", "total used free")
+    monkeypatch.setattr(working_pool.shutil, "disk_usage", lambda _p: Usage(100, 95, 5))
+
+    result = working_pool.prune_workspace(db)
+
+    assert str(cold.id) in result["pruned"]
+    assert str(busy.id) not in result["pruned"]
+    assert (settings.repos_dir / str(busy.id)).exists()
+    assert not (settings.repos_dir / str(cold.id)).exists()
