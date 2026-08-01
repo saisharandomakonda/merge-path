@@ -162,14 +162,18 @@ def execute_public_action(
         # own workspace and the next sweep rebuilds it; the retry cap stops a
         # genuinely broken action from spinning forever.
         retryable = action.attempt_count < settings.max_action_retries
-        if _is_unpushable_branch(exc):
+        unpushable = _is_unpushable_branch(exc)
+        if unpushable:
             # The commit itself is the problem (oversized blob, blocked path).
             # Retrying pushes the identical objects and fails identically,
-            # while occupying the one send slot per minute. Retire it; the next
-            # run builds a clean branch.
+            # while occupying the one send slot per minute. Retire it under its
+            # own code so the revival sweep leaves it alone; the next run
+            # builds a clean branch.
             retryable = False
         action.status = "requested" if retryable else "failed"
-        action.last_error_code = f"local:{type(exc).__name__}"[:80]
+        action.last_error_code = (
+            UNPUSHABLE_BRANCH_CODE if unpushable else f"local:{type(exc).__name__}"
+        )[:80]
         db.flush()
         _log.warning(
             "public_action_failed",
