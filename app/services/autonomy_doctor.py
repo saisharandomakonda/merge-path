@@ -126,10 +126,7 @@ def _check_infrastructure(db: Session, dx: Diagnosis) -> None:
 
 def _check_outbox(db: Session, dx: Diagnosis) -> None:
     """The last mile: rows that should have reached GitHub but did not."""
-    from app.services.action_executor import (
-        execute_requested_actions,
-        reconcile_inflight_actions,
-    )
+    from app.services.action_executor import reconcile_inflight_actions
 
     stranded = (
         db.query(PublicAction)
@@ -145,12 +142,26 @@ def _check_outbox(db: Session, dx: Diagnosis) -> None:
     dx.record(Check("stranded_actions", stranded == 0, f"{stranded} mid-flight", remediation))
 
     waiting = db.query(PublicAction).filter(PublicAction.status == "requested").count()
-    remediation = None
+    # Diagnose only: the outbox worker owns the one paced path to GitHub, and a
+    # second sender here would stack rates and trip the secondary limit.
+    stalled_minutes = 0
     if waiting:
-        # Queued but nothing went out this hour: drive one paced send now.
-        result = execute_requested_actions(db, limit=6)
-        remediation = f"executed {len(result.get('executed', []))} of {waiting} queued"
-    dx.record(Check("outbox_queue", waiting == 0, f"{waiting} awaiting send", remediation))
+        latest = (
+            db.query(PublicAction.executed_at)
+            .filter(PublicAction.executed_at.isnot(None))
+            .order_by(PublicAction.executed_at.desc())
+            .first()
+        )
+        if latest and latest[0]:
+            last = latest[0] if latest[0].tzinfo else latest[0].replace(tzinfo=UTC)
+            stalled_minutes = int((datetime.now(UTC) - last).total_seconds() // 60)
+    dx.record(
+        Check(
+            "outbox_queue",
+            waiting == 0 or stalled_minutes < 10,
+            f"{waiting} awaiting send, last send {stalled_minutes}m ago",
+        )
+    )
 
 
 def _check_review(db: Session, dx: Diagnosis) -> None:

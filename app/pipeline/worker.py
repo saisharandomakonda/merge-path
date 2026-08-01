@@ -47,6 +47,7 @@ async def shutdown(ctx: dict) -> None:
 
 
 try:
+    from arq import func  # type: ignore
     from arq.connections import RedisSettings  # type: ignore
     from arq.cron import cron  # type: ignore
 
@@ -63,9 +64,24 @@ try:
     from app.services.pipeline_maintenance import maintain_working_pool
     from app.services.style_learner import propose_style_policy_job
 
+    async def run_action_executor_job(ctx: dict) -> dict:
+        """Drain the outbox. Runs in its own process so it can never queue
+        behind contribution work — the starvation that produced whole hours of
+        zero output."""
+        from app.pipeline.queue import offload
+        from app.services.action_executor import drain_outbox_sync
+
+        return await offload(drain_outbox_sync)
+
     class WorkerSettings:
         functions = [
-            run_pipeline_arq, poll_traction, discover_repos,
+            # A contribution run's stage budget reaches ~2700s; arq's default
+            # job_timeout is 300s, so runs were cancelled and re-enqueued up to
+            # five times each, saturating every slot. With all slots busy arq
+            # starts NO jobs at all — including the crons — which is why output
+            # went to zero for hours and then arrived in a burst.
+            func(run_pipeline_arq, timeout=3600, max_tries=1),
+            poll_traction, discover_repos,
             poll_engagement, run_discussion_engager, auto_kickoff_engagement,
             sync_engagement_results, record_worker_heartbeat, maintain_working_pool,
             sync_outcome_observer, poll_event_ingress_job, propose_style_policy_job,
@@ -74,7 +90,11 @@ try:
         on_startup = startup
         on_shutdown = shutdown
         redis_settings = RedisSettings.from_dsn(settings.redis_url)
-        max_jobs = settings.max_concurrent_runs
+        # Must stay strictly greater than the maximum number of simultaneously
+        # dispatched pipeline jobs, or the crons are starved of slots. Real
+        # work concurrency is bounded by max_inflight_contributions and
+        # max_inflight_per_repo in contribution_scheduler, not by this number.
+        max_jobs = settings.max_concurrent_runs + settings.max_inflight_contributions
         cron_jobs = [
             # 4x/day: the repo pool is the other half of the food supply.
             cron(discover_repos, hour={3, 9, 15, 21}, minute={0}, run_at_startup=False),
@@ -122,6 +142,25 @@ try:
             ),
         ]
 
+    class OutboxWorkerSettings:
+        """Second process, separate queue: the send path always has a slot.
+
+        One send per minute = 60/hour, inside GitHub's ~80/hour secondary
+        ceiling and far above the north star's daily need.
+        """
+
+        functions = [run_action_executor_job]
+        redis_settings = RedisSettings.from_dsn(settings.redis_url)
+        queue_name = "mergepath:outbox"
+        max_jobs = 2
+        cron_jobs = [
+            cron(run_action_executor_job, minute=set(range(60)), run_at_startup=True),
+        ]
+
+
 except Exception:  # pragma: no cover
     class WorkerSettings:  # type: ignore
+        functions: list = []
+
+    class OutboxWorkerSettings:  # type: ignore
         functions: list = []

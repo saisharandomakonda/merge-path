@@ -209,24 +209,19 @@ def execute_requested_actions(db: Session, *, limit: int = 5) -> dict[str, Any]:
     rows = (
         db.query(PublicAction)
         .filter(PublicAction.status == "requested")
-        .order_by(PublicAction.requested_at.desc())
-        .limit(limit)
+        .order_by(PublicAction.requested_at.asc())
+        .limit(max(limit * 20, 40))
         .all()
     )
-    import time
-
     for action in rows:
+        if len(executed) >= limit:
+            break
         cap = _cap_reached(db, action)
         if cap is not None:
+            # Skip, do not stop: one repo at its daily cap must never hold the
+            # whole queue until midnight.
             capped.append({"action_id": action.id, "cap": cap})
             continue
-        if executed:
-            # GitHub's secondary limit allows roughly 80 content creations per
-            # hour and hard-403s bursts. Pacing sends inside the sweep keeps
-            # throughput at the platform maximum without tripping abuse
-            # detection (observed 2026-08-01: a 2-minute burst of 80 drew
-            # `forbidden` on everything after ~top-40).
-            time.sleep(4)
         try:
             result = execute_public_action(db, public_action_id=action.id)
             executed.append(
@@ -323,18 +318,47 @@ def reconcile_inflight_actions(
     return {"checked": len(rows), "completed": completed, "requeued": requeued}
 
 
-def run_action_executor(db: Session) -> dict[str, Any]:
-    """One full sweep: queue what is allowed, execute what is queued.
-
-    Per-sweep limits are sized so the 5-minute cron drains a large backlog in
-    hours, not days (owner directive: throughput over trickle).
-    """
+def run_action_executor_prepare(db: Session) -> dict[str, Any]:
+    """Judge and enqueue, but never send. Runs on the main worker."""
     if not settings.action_executor_enabled:
-        return {"enabled": False, "queued": [], "executed": [], "failed": []}
+        return {"enabled": False, "reviewed": {}, "queued": []}
     reviewed = review_pending_proposals(db, limit=40)
     queued = queue_allowed_proposals(db, limit=40)
-    # 6 sends per 5-minute sweep = 72/hour, just under GitHub's ~80/hour
-    # content-creation ceiling. This is the platform's physics, not a policy
-    # cap: bursting past it draws `forbidden` and risks an account flag.
-    result = execute_requested_actions(db, limit=6)
-    return {"enabled": True, "reviewed": reviewed, "queued": queued, **result}
+    return {"enabled": True, "reviewed": reviewed, "queued": queued}
+
+
+def run_action_executor_send(db: Session) -> dict[str, Any]:
+    """Send exactly one queued action. Runs on the dedicated outbox worker.
+
+    One per minute is 60/hour, inside GitHub's ~80/hour secondary ceiling —
+    a burst past it draws `forbidden` on everything and risks the account.
+    """
+    if not settings.action_executor_enabled:
+        return {"enabled": False, "executed": [], "failed": []}
+    return {"enabled": True, **execute_requested_actions(db, limit=1)}
+
+
+def run_action_executor(db: Session) -> dict[str, Any]:
+    """Prepare and send in one call (used by tests and manual sweeps)."""
+    prepared = run_action_executor_prepare(db)
+    if not prepared.get("enabled"):
+        return {"enabled": False, "queued": [], "executed": [], "failed": []}
+    sent = run_action_executor_send(db)
+    return {**prepared, **{k: v for k, v in sent.items() if k != "enabled"}}
+
+
+def drain_outbox_sync() -> dict[str, Any]:
+    """Session-managing entry point for the outbox worker cron."""
+    from app.db.session import session_scope
+
+    db = session_scope()
+    try:
+        result = run_action_executor_send(db)
+        db.commit()
+        return result
+    except Exception as exc:  # the next minute retries
+        db.rollback()
+        _log.warning("outbox drain failed: %s", exc)
+        return {"enabled": True, "error": type(exc).__name__}
+    finally:
+        db.close()

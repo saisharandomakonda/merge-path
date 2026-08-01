@@ -6,7 +6,9 @@ inline on a background thread (good enough for local dev + tests).
 
 from __future__ import annotations
 
+import asyncio
 import threading
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 from sqlalchemy.orm import Session
@@ -16,6 +18,23 @@ from app.db.models import PipelineRun
 from app.utils.logging import get_logger
 
 _log = get_logger(__name__)
+
+# Cron work runs on its own threads, never on the default executor. The default
+# pool is sized to the CPU count and is fully occupied by pipeline runs (each
+# clone + Codex invocation holds a thread for minutes), so offloading cron work
+# there would park the outbox drain behind long-running contribution work — the
+# exact starvation that produced hours of zero output.
+_CRON_POOL = ThreadPoolExecutor(max_workers=8, thread_name_prefix="cron")
+
+
+async def offload(fn: Any, *args: Any) -> Any:
+    """Run a blocking cron body off the event loop.
+
+    Every cron entrypoint is ``async def`` but calls fully synchronous code.
+    Executed directly they block arq's single event loop, so one slow sweep
+    stops every other cron — including the one that sends to GitHub.
+    """
+    return await asyncio.get_running_loop().run_in_executor(_CRON_POOL, fn, *args)
 
 
 def enqueue_run(

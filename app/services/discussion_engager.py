@@ -253,7 +253,9 @@ def reply_for_issue(
 
 
 async def run_discussion_engager(ctx: dict[str, Any]) -> dict[str, int]:
-    return run_discussion_engager_sync()
+    from app.pipeline.queue import offload
+
+    return await offload(run_discussion_engager_sync)
 
 
 def run_discussion_engager_sync() -> dict[str, int]:

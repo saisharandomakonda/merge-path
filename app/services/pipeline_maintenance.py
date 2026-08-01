@@ -279,8 +279,9 @@ def _ensure_supply(autonomy: dict[str, Any], *, already_queued: int = 0) -> dict
 
 
 def _run_action_executor() -> dict[str, Any]:
-    """F1/Q7: queue allowed proposals and execute the outbox."""
-    from app.services.action_executor import run_action_executor
+    """Judge and enqueue only. Sending belongs to the dedicated outbox worker,
+    which owns the single paced path to GitHub."""
+    from app.services.action_executor import run_action_executor_prepare as run_action_executor
 
     db = session_scope()
     try:
