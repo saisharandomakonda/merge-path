@@ -217,6 +217,7 @@ def rotate_working_pool(db: Session, user: User) -> dict[str, Any]:
     retired = retire_exhausted_repos(db, now=now)
     revived = revive_rested_repos(db, now=now)
     db.commit()
+    janitor = prune_workspace(db)
 
     promotion: dict[str, Any] = {"promoted": 0, "skipped": 0}
     discovered: dict[str, Any] = {"fetched": 0, "new": 0}
