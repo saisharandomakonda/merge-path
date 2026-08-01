@@ -667,11 +667,15 @@ def kickoff_engagement_for_all_repos_sync() -> dict[str, Any]:
 
 
 async def auto_kickoff_engagement(ctx: dict[str, Any]) -> dict[str, Any]:
-    return kickoff_engagement_for_all_repos_sync()
+    from app.pipeline.queue import offload
+
+    return await offload(kickoff_engagement_for_all_repos_sync)
 
 
 async def poll_engagement(ctx: dict[str, Any]) -> dict[str, int]:
-    return poll_engagement_sync()
+    from app.pipeline.queue import offload
+
+    return await offload(poll_engagement_sync)
 
 
 def poll_engagement_sync() -> dict[str, int]:
