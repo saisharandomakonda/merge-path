@@ -73,6 +73,69 @@ def test_green_run_needs_no_baseline(monkeypatch, tmp_path):
     assert result["baseline_compared"] is False
 
 
+def test_missing_baseline_does_not_condemn_the_patch(monkeypatch, tmp_path):
+    """A stash we could not take says nothing about the change (155 patches/day)."""
+    _fake_runner(monkeypatch, [(1, "=== 4 failed ===")])
+    monkeypatch.setattr(
+        "app.services.differential_validation._git", lambda *a, **k: (1, "", "no commits")
+    )
+    result = run_differential_tests(tmp_path, "pytest -x", env={})
+    assert result["passed"] is True
+    assert result["reason"] == "baseline_unavailable"
+    assert result["baseline_compared"] is False
+
+
+# --- lint is differential too, not merely scoped ---------------------------
+
+_DIRTY = "app/thing.py:10:5: E501 line too long\napp/thing.py:22:1: F401 unused import\n"
+
+
+def test_pre_existing_lint_findings_do_not_block_a_patch(monkeypatch, tmp_path):
+    """The same violations before and after: the file's debt, not our patch."""
+    from app.services.differential_validation import run_scoped_lint
+
+    # Line numbers shift with the patch; the finding is still the same one.
+    after = "app/thing.py:14:5: E501 line too long\napp/thing.py:26:1: F401 unused import\n"
+    _fake_runner(monkeypatch, [(1, after), (1, _DIRTY)])
+    result = run_scoped_lint(tmp_path, "ruff check .", ["app/thing.py"], env={})
+    assert result["passed"] is True
+    assert result["reason"] == "pre_existing_lint_findings"
+    assert result["introduced_count"] == 0
+
+
+def test_a_lint_finding_the_patch_introduces_still_fails(monkeypatch, tmp_path):
+    from app.services.differential_validation import run_scoped_lint
+
+    after = _DIRTY + "app/thing.py:31:9: E711 comparison to None\n"
+    _fake_runner(monkeypatch, [(1, after), (1, _DIRTY)])
+    result = run_scoped_lint(tmp_path, "ruff check .", ["app/thing.py"], env={})
+    assert result["passed"] is False
+    assert result["reason"] == "introduced_lint_findings"
+    assert any("E711" in item for item in result["introduced"])
+
+
+def test_clean_lint_skips_the_baseline_run(monkeypatch, tmp_path):
+    from app.services.differential_validation import run_scoped_lint
+
+    calls = _fake_runner(monkeypatch, [(0, "All checks passed!")])
+    result = run_scoped_lint(tmp_path, "ruff check .", ["app/thing.py"], env={})
+    assert result["passed"] is True
+    assert result["baseline_compared"] is False
+    assert calls["n"] == 1
+
+
+def test_lint_without_a_baseline_does_not_condemn_the_patch(monkeypatch, tmp_path):
+    from app.services.differential_validation import run_scoped_lint
+
+    _fake_runner(monkeypatch, [(1, _DIRTY)])
+    monkeypatch.setattr(
+        "app.services.differential_validation._git", lambda *a, **k: (1, "", "cannot stash")
+    )
+    result = run_scoped_lint(tmp_path, "ruff check .", ["app/thing.py"], env={})
+    assert result["passed"] is True
+    assert result["reason"] == "lint_baseline_unavailable"
+
+
 def test_evidence_summary_names_baseline_and_regression(db):
     """The validation reviewer reads these keys by name; they must be present."""
     from app.db.models import Issue, Patch, Repository, User, ValidationResult
