@@ -134,6 +134,43 @@ def execute_public_action(
     return action
 
 
+def _record_pull_request_opened(
+    db: Session,
+    *,
+    proposal: ActionProposal,
+    resource_id: str,
+    url: str | None,
+) -> None:
+    """Stamp the local PR row with the number GitHub just assigned.
+
+    Without this the PR exists upstream but is invisible locally: the outcome
+    observer skips rows with no ``upstream_pr_number``, so every maintainer
+    review on our own pull request would go unseen (feedback-loop gap G1).
+    """
+    pr = db.get(PullRequest, proposal.pr_id) if proposal.pr_id else None
+    if pr is None and proposal.issue_id is not None:
+        pr = (
+            db.query(PullRequest)
+            .filter(
+                PullRequest.repo_id == proposal.repo_id,
+                PullRequest.issue_id == proposal.issue_id,
+            )
+            .order_by(PullRequest.id.desc())
+            .first()
+        )
+    if pr is None:
+        _log.warning("open_pr succeeded with no local PR row: proposal=%s", proposal.id)
+        return
+    try:
+        pr.upstream_pr_number = int(resource_id)
+    except (TypeError, ValueError):
+        _log.warning("open_pr returned a non-numeric id: %r", resource_id)
+    if url:
+        pr.upstream_url = url
+    pr.state = "open"
+    pr.opened_at = datetime.now(UTC)
+
+
 def _dispatch(
     client: GitHubClient,
     *,
