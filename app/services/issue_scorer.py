@@ -17,6 +17,9 @@ from app.log_bus import emit_log
 from app.services.github_client import GitHubClient
 
 _BANNED_LABELS = {"wontfix", "duplicate", "invalid", "discussion", "question", "needs-info"}
+# Visual work cannot be verified headlessly, so a UI *label* is a hard filter
+# in every mode — unlike a passing mention of "css" in a body.
+_UI_LABELS = {"ui", "ux", "design", "css", "styling"}
 _UI_HINTS = ["css", "ui", "layout", "mobile", "browser", "design", "tailwind", "style"]
 _VAGUE_HINTS = ["help", "how do i", "is it possible", "?"]
 _PAID_SERVICE_HINTS = ["aws", "stripe", "openai api", "twilio", "sendgrid", "credentials"]
