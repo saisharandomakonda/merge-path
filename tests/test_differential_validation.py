@@ -198,3 +198,66 @@ def test_proposal_binds_to_the_approved_policy_when_one_exists(db):
     )
     db.flush()
     assert _ensure_shadow_action_policy(db).id == approved.id
+
+
+def test_pr_body_never_claims_validation_it_could_not_prove(db):
+    """A run that passed only for want of a baseline proves nothing."""
+    from app.db.models import Issue, Patch, Repository, User, ValidationResult
+    from app.services.pr_writer import validation_line
+
+    user = db.query(User).first()
+    repo = Repository(
+        user_id=user.id, upstream_url="https://github.com/u/vl", upstream_owner="u",
+        upstream_name="vl", fork_url="https://github.com/o/vl", fork_owner="o", fork_name="vl",
+    )
+    db.add(repo)
+    db.flush()
+    issue = Issue(
+        repo_id=repo.id, github_number=7, title="t", github_state="open",
+        github_url="https://github.com/u/vl/issues/7",
+    )
+    db.add(issue)
+    db.flush()
+    patch = Patch(issue_id=issue.id, files_modified=["a.py"])
+    db.add(patch)
+    db.flush()
+    db.add(ValidationResult(
+        patch_id=patch.id, command="test", command_text="pytest -x (not run)",
+        exit_code=0, passed=True, stderr="tests_not_runnable_locally:venv_failed",
+    ))
+    db.add(ValidationResult(
+        patch_id=patch.id, command="lint", command_text="ruff check a.py",
+        exit_code=1, passed=True, stderr="lint_baseline_unavailable",
+    ))
+    db.flush()
+    assert validation_line(db, patch) == ""
+
+
+def test_pr_body_states_the_checks_that_did_run(db):
+    from app.db.models import Issue, Patch, Repository, User, ValidationResult
+    from app.services.pr_writer import validation_line
+
+    user = db.query(User).first()
+    repo = Repository(
+        user_id=user.id, upstream_url="https://github.com/u/vl2", upstream_owner="u",
+        upstream_name="vl2", fork_url="https://github.com/o/vl2", fork_owner="o", fork_name="vl2",
+    )
+    db.add(repo)
+    db.flush()
+    issue = Issue(
+        repo_id=repo.id, github_number=8, title="t", github_state="open",
+        github_url="https://github.com/u/vl2/issues/8",
+    )
+    db.add(issue)
+    db.flush()
+    patch = Patch(issue_id=issue.id, files_modified=["a.py"])
+    db.add(patch)
+    db.flush()
+    db.add(ValidationResult(
+        patch_id=patch.id, command="lint", command_text="ruff check a.py",
+        exit_code=1, passed=True, stderr="pre_existing_lint_findings",
+    ))
+    db.flush()
+    line = validation_line(db, patch)
+    assert "ruff check a.py" in line
+    assert "no new findings" in line
