@@ -183,6 +183,12 @@ def patch(repo_id: int, issue_id: int, run_id: int) -> None:
         )
 
         cwd = _ensure_repo_workdir(repo)
+        # One PR = one problem. The clone is reused across issues, so the
+        # previous issue's edits are still in the working tree; without this
+        # they would be committed alongside the new fix.
+        from app.services.git_ops import reset_to_base
+
+        reset_to_base(cwd)
         runner = CodexRunner()
         attempt = 1
         last_res = None
