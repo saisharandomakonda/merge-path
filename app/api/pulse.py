@@ -18,16 +18,20 @@ from app.db.models import (
     ActionProposal,
     Issue,
     ObservedEvent,
+    OutcomeLabel,
     PublicAction,
     PullRequest,
     Repository,
     User,
 )
 from app.db.session import get_db
+from app.services.reply_signals import NEGATIVE_SIGNALS
 
 router = APIRouter()
 
 COMMENT_TYPES = ("ask_one_question", "reply_to_review")
+# Anything the classifier calls negative, plus our comment being taken down.
+_NEGATIVE_LABELS = tuple(NEGATIVE_SIGNALS | {"our_comment_removed"})
 _WINDOWS: tuple[tuple[str, str, int], ...] = (
     ("1h", "Last hour", 1),
     ("5h", "Last 5 hours", 5),
