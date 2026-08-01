@@ -154,10 +154,22 @@ def run(repo_id: int, issue_id: int, run_id: int) -> None:
                     command_text=lint["command"],
                     exit_code=lint["exit_code"],
                     stdout=lint["output"][:4000],
-                    stderr="",
+                    # Why it passed matters downstream: "no new findings" and
+                    # "we could not establish a baseline" are different facts,
+                    # and only the first may be stated in a PR body.
+                    stderr=str(lint.get("reason") or ""),
                     duration_seconds=0,
                     passed=lint["passed"],
                 )
+            )
+            emit_log(
+                run_id,
+                "info" if lint["passed"] else "warn",
+                f"validate lint exit={lint['exit_code']} "
+                f"baseline={lint.get('baseline_compared')} "
+                f"introduced={lint.get('introduced_count', 0)} "
+                f"reason={lint.get('reason')}",
+                stage="validate",
             )
 
         patch.status = "validated" if test_passed else patch.status or "generated"
