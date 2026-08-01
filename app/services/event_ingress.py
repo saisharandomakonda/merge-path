@@ -18,7 +18,7 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
-from app.db.models import Issue, Repository, SettingKV, User
+from app.db.models import Issue, PullRequest, Repository, SettingKV, User
 from app.services.github_client import GitHubClient, GitHubError
 from app.utils.logging import get_logger
 
