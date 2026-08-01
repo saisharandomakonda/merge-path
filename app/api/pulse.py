@@ -105,11 +105,7 @@ def _window_counts(db: Session, *, repo_ids: list[int], since: datetime) -> dict
         "reviews_received": sum(
             1 for e in events if e.event_type in ("pr_review", "pr_review_request")
         ),
-        "negative_signals": sum(
-            1
-            for e in events
-            if e.label is not None and e.label.label in ("hostile", "rejection", "stop")
-        ),
+        "negative_signals": negative,
         "comments_removed": sum(1 for e in events if e.event_type == "our_comment_removed"),
         "actions_failed": failed,
     }
