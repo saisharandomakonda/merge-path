@@ -148,8 +148,11 @@ def discover_for_user(
     query = build_search_query(filters)
     gh = client or GitHubClient.for_user(user)
 
+    page = _next_page(db, per_page=filters.per_run_limit)
     try:
-        result = gh.search_repositories(query, sort="updated", per_page=filters.per_run_limit)
+        result = gh.search_repositories(
+            query, sort="updated", per_page=filters.per_run_limit, page=page
+        )
     except GitHubError as exc:
         _log.error("discovery search failed: %s", exc.message)
         raise
