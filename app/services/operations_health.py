@@ -67,7 +67,9 @@ def record_worker_heartbeat_sync(extra: dict[str, Any] | None = None) -> dict[st
 
 
 async def record_worker_heartbeat(ctx: dict[str, Any]) -> dict[str, Any]:
-    return record_worker_heartbeat_sync()
+    from app.pipeline.queue import offload
+
+    return await offload(record_worker_heartbeat_sync)
 
 
 def record_engagement_sweep(result: dict[str, Any]) -> None:
