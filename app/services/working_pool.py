@@ -148,6 +148,66 @@ def _candidates_available(db: Session, user: User) -> int:
     )
 
 
+def _disk_percent_used(path: Path) -> float:
+    usage = shutil.disk_usage(path)
+    return (usage.used / usage.total) * 100 if usage.total else 0.0
+
+
+def prune_workspace(db: Session) -> dict[str, Any]:
+    """Reclaim disk by deleting clones the system is not currently using.
+
+    Holding one git clone per pooled repository is what filled the disk on
+    2026-08-01; SQLite then failed every write and the whole API wedged.
+    Clones are disposable — ``ensure_clone`` recreates them on demand — so the
+    janitor drops the coldest ones under pressure. A repository with a run in
+    flight is never touched: deleting its checkout mid-run kills the job.
+    """
+    root = settings.repos_dir
+    if not root.exists():
+        return {"pruned": [], "reason": "no_workspace"}
+    used = _disk_percent_used(root)
+    if used < settings.workspace_prune_threshold_percent:
+        return {"pruned": [], "disk_percent": round(used, 1), "reason": "below_threshold"}
+
+    busy = {
+        row[0]
+        for row in db.query(PipelineRun.repo_id).filter(
+            PipelineRun.status.in_(_ACTIVE_STATUSES)
+        )
+    }
+    entries: list[tuple[float, Path]] = []
+    for child in root.iterdir():
+        if not child.is_dir():
+            continue
+        try:
+            repo_id = int(child.name)
+        except ValueError:
+            entries.append((0.0, child))  # orphan directory: drop it first
+            continue
+        if repo_id in busy:
+            continue
+        entries.append((child.stat().st_mtime, child))
+
+    pruned: list[str] = []
+    for _mtime, path in sorted(entries, key=lambda item: item[0]):
+        if _disk_percent_used(root) <= settings.workspace_prune_target_percent:
+            break
+        shutil.rmtree(path, ignore_errors=True)
+        pruned.append(path.name)
+    if pruned:
+        _log.warning(
+            "workspace janitor pruned %d clones (disk was %.1f%%, now %.1f%%)",
+            len(pruned),
+            used,
+            _disk_percent_used(root),
+        )
+    return {
+        "pruned": pruned,
+        "disk_percent_before": round(used, 1),
+        "disk_percent_after": round(_disk_percent_used(root), 1),
+    }
+
+
 def rotate_working_pool(db: Session, user: User) -> dict[str, Any]:
     """One rotation: retire → revive → refill → restock the shelf."""
     from app.services.promote_pool import promote_pool_for_user
