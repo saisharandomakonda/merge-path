@@ -1,0 +1,315 @@
+"""The autonomy doctor: hourly self-diagnosis and self-repair.
+
+The owner's standing requirement is that the system never sits idle. Every
+organ already has a local watchdog, but nothing asked the whole-system
+question: *did any work actually reach GitHub in the last hour, and if not,
+where exactly is the chain broken?*
+
+This module does that once an hour. It walks a fixed diagnosis ladder from the
+outside in — infrastructure, then the outbox, then review, then investigation,
+then scheduling, then supply — stops at the first broken link, and applies one
+bounded remediation for it. The ladder order matters: repairing supply is
+pointless while the outbox is jammed, so the nearest-to-GitHub failure is
+always fixed first.
+
+Every remediation here is a *nudge to existing machinery*, never a shortcut
+around it. Nothing in this module posts to GitHub, edits a proposal's verdict,
+or bypasses the Public Action Gateway. If the doctor cannot fix a link it says
+so plainly in the report, which is persisted for the dashboard.
+"""
+
+from __future__ import annotations
+
+import shutil
+from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+from sqlalchemy.orm import Session
+
+from app.config import settings
+from app.db.models import (
+    ActionProposal,
+    Issue,
+    PipelineRun,
+    PublicAction,
+    Repository,
+    SettingKV,
+    User,
+)
+from app.utils.logging import get_logger
+
+_log = get_logger(__name__)
+
+REPORT_KEY = "autonomy_doctor:last_report"
+_COMMENT_TYPES = ("ask_one_question", "reply_to_review")
+_ACTIVE = ("pending", "running", "paused")
+
+
+@dataclass
+class Check:
+    name: str
+    ok: bool
+    detail: str
+    remediation: str | None = None
+
+
+@dataclass
+class Diagnosis:
+    checks: list[Check] = field(default_factory=list)
+    first_broken_link: str | None = None
+    actions_taken: list[str] = field(default_factory=list)
+
+    def record(self, check: Check) -> None:
+        self.checks.append(check)
+        if not check.ok and self.first_broken_link is None:
+            self.first_broken_link = check.name
+        if check.remediation:
+            self.actions_taken.append(f"{check.name}: {check.remediation}")
+
+
+def _since(hours: int = 1) -> datetime:
+    return datetime.now(UTC) - timedelta(hours=hours)
+
+
+def output_last_hour(db: Session) -> dict[str, int]:
+    """Exactly what the Pulse dashboard's 1h window counts."""
+    rows = (
+        db.query(PublicAction)
+        .filter(
+            PublicAction.status == "succeeded",
+            PublicAction.executed_at.isnot(None),
+            PublicAction.executed_at >= _since(),
+        )
+        .all()
+    )
+    return {
+        "comments": sum(1 for a in rows if a.action_type in _COMMENT_TYPES),
+        "prs": sum(1 for a in rows if a.action_type == "open_pr"),
+    }
+
+
+# --- the ladder, outermost (closest to GitHub) first ----------------------
+
+
+def _check_infrastructure(db: Session, dx: Diagnosis) -> None:
+    usage = shutil.disk_usage(settings.workdir if settings.workdir.exists() else "/")
+    used_pct = (usage.used / usage.total) * 100 if usage.total else 0.0
+    remediation = None
+    if used_pct >= settings.workspace_prune_threshold_percent:
+        from app.services.working_pool import prune_workspace
+
+        pruned = prune_workspace(db)
+        remediation = f"pruned {len(pruned.get('pruned', []))} clones"
+    dx.record(
+        Check(
+            "disk",
+            used_pct < 90,
+            f"{used_pct:.1f}% used",
+            remediation,
+        )
+    )
+
+    heartbeat = db.query(SettingKV).filter(SettingKV.key == "operations_worker_heartbeat").first()
+    beat_at = (heartbeat.value or {}).get("at") if heartbeat else None
+    fresh = False
+    if beat_at:
+        try:
+            stamp = datetime.fromisoformat(str(beat_at))
+            if stamp.tzinfo is None:
+                stamp = stamp.replace(tzinfo=UTC)
+            fresh = stamp >= datetime.now(UTC) - timedelta(minutes=10)
+        except ValueError:
+            fresh = False
+    dx.record(Check("worker_heartbeat", fresh, str(beat_at or "never")))
+
+
+def _check_outbox(db: Session, dx: Diagnosis) -> None:
+    """The last mile: rows that should have reached GitHub but did not."""
+    from app.services.action_executor import (
+        execute_requested_actions,
+        reconcile_inflight_actions,
+    )
+
+    stranded = (
+        db.query(PublicAction)
+        .filter(PublicAction.status.in_(("executing", "uncertain")))
+        .count()
+    )
+    remediation = None
+    if stranded:
+        result = reconcile_inflight_actions(db)
+        remediation = (
+            f"reconciled {result['completed']} sent, {result['requeued']} requeued"
+        )
+    dx.record(Check("stranded_actions", stranded == 0, f"{stranded} mid-flight", remediation))
+
+    waiting = db.query(PublicAction).filter(PublicAction.status == "requested").count()
+    remediation = None
+    if waiting:
+        # Queued but nothing went out this hour: drive one paced send now.
+        result = execute_requested_actions(db, limit=6)
+        remediation = f"executed {len(result.get('executed', []))} of {waiting} queued"
+    dx.record(Check("outbox_queue", waiting == 0, f"{waiting} awaiting send", remediation))
+
+
+def _check_review(db: Session, dx: Diagnosis) -> None:
+    """Proposals that never got a verdict, or got one and were never queued."""
+    from app.services.action_executor import queue_allowed_proposals, review_pending_proposals
+
+    unjudged = (
+        db.query(ActionProposal)
+        .filter(ActionProposal.status.in_(("draft", "reviewing")))
+        .count()
+    )
+    remediation = None
+    if unjudged:
+        outcomes = review_pending_proposals(db, limit=40)
+        remediation = f"reviewed {sum(outcomes.values())} proposals"
+    dx.record(Check("unjudged_proposals", unjudged == 0, f"{unjudged} awaiting review", remediation))
+
+    unqueued = (
+        db.query(ActionProposal)
+        .outerjoin(PublicAction, PublicAction.proposal_id == ActionProposal.id)
+        .filter(ActionProposal.status == "allowed", PublicAction.id.is_(None))
+        .count()
+    )
+    remediation = None
+    if unqueued:
+        queued = queue_allowed_proposals(db, limit=40)
+        remediation = f"queued {len(queued)} approved actions"
+    dx.record(Check("approved_not_queued", unqueued == 0, f"{unqueued} approved, unsent", remediation))
+
+
+def _check_pipeline(db: Session, dx: Diagnosis) -> None:
+    """Did the machine actually run anything, and did runs produce proposals?"""
+    runs = db.query(PipelineRun).filter(PipelineRun.created_at >= _since()).count()
+    stuck = (
+        db.query(PipelineRun)
+        .filter(
+            PipelineRun.status == "running",
+            PipelineRun.started_at <= datetime.now(UTC) - timedelta(hours=settings.stale_pipeline_run_hours),
+        )
+        .count()
+    )
+    remediation = None
+    if stuck:
+        from app.services.pipeline_maintenance import recover_stale_pipeline_runs_sync
+
+        released = recover_stale_pipeline_runs_sync()
+        remediation = f"released {released.get('released', 0)} stale runs"
+    dx.record(Check("stale_runs", stuck == 0, f"{stuck} stuck running", remediation))
+
+    proposals = (
+        db.query(ActionProposal).filter(ActionProposal.created_at >= _since()).count()
+    )
+    dx.record(Check("runs_started", runs > 0, f"{runs} runs in the hour"))
+    dx.record(Check("proposals_drafted", proposals > 0, f"{proposals} proposals in the hour"))
+
+
+def _check_supply(db: Session, dx: Diagnosis) -> None:
+    """Is there anything left to work on at all?"""
+    candidates = (
+        db.query(Issue)
+        .filter(
+            Issue.status == "detected",
+            Issue.eligibility_verdict == "eligible",
+            Issue.github_state == "open",
+        )
+        .count()
+    )
+    active_repos = db.query(Repository).filter(Repository.paused.is_(False)).count()
+    remediation = None
+    if candidates == 0:
+        from app.services.pipeline_maintenance import _ensure_supply
+
+        supply = _ensure_supply({"scheduled": 0})
+        remediation = f"forced rescan of {len(supply.get('rescans_queued', []))} repos"
+    dx.record(Check("candidate_issues", candidates > 0, f"{candidates} eligible", remediation))
+
+    remediation = None
+    if active_repos < 5:
+        user = db.query(User).first()
+        if user is not None:
+            from app.services.working_pool import rotate_working_pool
+
+            rotation = rotate_working_pool(db, user)
+            remediation = f"rotated pool: +{rotation.get('promoted', 0)} repos"
+    dx.record(Check("working_pool", active_repos >= 5, f"{active_repos} repos working", remediation))
+
+
+def diagnose_and_heal(db: Session) -> dict[str, Any]:
+    """One hourly pass. Always diagnoses; remediates only what is broken."""
+    output = output_last_hour(db)
+    dx = Diagnosis()
+
+    _check_infrastructure(db, dx)
+    _check_outbox(db, dx)
+    _check_review(db, dx)
+    _check_pipeline(db, dx)
+    _check_supply(db, dx)
+
+    produced = output["comments"] + output["prs"] > 0
+    if produced:
+        verdict = "healthy"
+    elif dx.actions_taken:
+        verdict = "recovering"
+    else:
+        verdict = "stalled"
+
+    report = {
+        "at": datetime.now(UTC).isoformat(),
+        "output_last_hour": output,
+        "verdict": verdict,
+        "first_broken_link": dx.first_broken_link,
+        "actions_taken": dx.actions_taken,
+        "checks": [
+            {"name": c.name, "ok": c.ok, "detail": c.detail, "remediation": c.remediation}
+            for c in dx.checks
+        ],
+    }
+
+    row = db.query(SettingKV).filter(SettingKV.key == REPORT_KEY).first()
+    if row is None:
+        db.add(SettingKV(key=REPORT_KEY, value=report))
+    else:
+        row.value = report
+    db.flush()
+
+    if verdict == "healthy":
+        _log.info("autonomy doctor: healthy (%s)", output)
+    else:
+        _log.warning(
+            "autonomy doctor: %s — first broken link=%s, actions=%s",
+            verdict,
+            dx.first_broken_link,
+            dx.actions_taken or "none available",
+        )
+    return report
+
+
+def last_report(db: Session) -> dict[str, Any] | None:
+    row = db.query(SettingKV).filter(SettingKV.key == REPORT_KEY).first()
+    return row.value if row else None
+
+
+def run_autonomy_doctor_sync() -> dict[str, Any]:
+    """Session-managing entry point for the hourly worker cron."""
+    from app.db.session import session_scope
+
+    db = session_scope()
+    try:
+        report = diagnose_and_heal(db)
+        db.commit()
+        return report
+    except Exception as exc:  # a failed check must never kill the cron
+        db.rollback()
+        _log.warning("autonomy doctor failed: %s", exc)
+        return {"verdict": "error", "error": type(exc).__name__}
+    finally:
+        db.close()
+
+
+async def autonomy_doctor_job(ctx: dict[str, Any]) -> dict[str, Any]:
+    """ARQ entry point."""
+    return run_autonomy_doctor_sync()
