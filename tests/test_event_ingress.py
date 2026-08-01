@@ -5,7 +5,7 @@ from __future__ import annotations
 from app.db.models import Issue, Repository, User
 from app.services.event_ingress import (
     _cursor,
-    _match_issue,
+    _match_target,
     _sort_key,
     poll_event_ingress,
 )
@@ -55,14 +55,16 @@ def _note(url, reason="mention", updated="2026-07-26T10:00:00Z"):
 
 def test_subject_url_resolves_to_tracked_issue(db):
     issue = _tracked_issue(db)
-    found = _match_issue(db, "https://api.github.com/repos/upstream/proj/issues/42")
+    matched = _match_target(db, "https://api.github.com/repos/upstream/proj/issues/42")
+    assert matched is not None and matched[0] == "issue"
+    found = matched[1]
     assert found is not None and found.id == issue.id
 
 
 def test_untracked_subject_is_ignored(db):
     _tracked_issue(db)
-    assert _match_issue(db, "https://api.github.com/repos/other/repo/issues/9") is None
-    assert _match_issue(db, None) is None
+    assert _match_target(db, "https://api.github.com/repos/other/repo/issues/9") is None
+    assert _match_target(db, None) is None
 
 
 def test_mentions_are_processed_before_subscriptions():
