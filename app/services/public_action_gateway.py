@@ -117,6 +117,18 @@ def execute_public_action(
             extra={"public_action_id": action.id, "action_kind": action.action_type, "code": exc.code},
         )
         raise PublicActionExecutionError(f"GitHub rejected the action: {exc.code}") from exc
+    except Exception as exc:
+        # Local preparation failed (e.g. the branch to push no longer exists
+        # because its clone was pruned). Fail THIS action closed — it must
+        # never take the rest of the outbox down with it.
+        action.status = "failed"
+        action.last_error_code = f"local:{type(exc).__name__}"[:80]
+        db.flush()
+        _log.warning(
+            "public_action_failed",
+            extra={"public_action_id": action.id, "action_kind": action.action_type, "code": str(exc)[:160]},
+        )
+        raise PublicActionExecutionError(f"local execution failed: {exc}") from exc
 
     action.status = "succeeded"
     action.github_resource_id = resource_id
