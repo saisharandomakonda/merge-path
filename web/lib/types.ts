@@ -217,6 +217,8 @@ export type PulseSummary = {
     repos_active: number;
     issues_indexed: number;
     prs_open: number;
+    repos_resting: number;
+    candidates_waiting: number;
   };
   windows: PulseWindow[];
 };
