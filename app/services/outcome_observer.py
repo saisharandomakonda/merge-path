@@ -765,8 +765,9 @@ def sync_outcome_observer_sync(*, user_id: int | None = None) -> dict[str, int]:
 
 async def sync_outcome_observer(ctx: dict[str, Any]) -> dict[str, int]:
     """ARQ entry point for read-only outcome observation."""
+    from app.pipeline.queue import offload
 
-    return sync_outcome_observer_sync()
+    return await offload(sync_outcome_observer_sync)
 
 
 def build_outcome_dashboard(db: Session, *, user_id: int, days: int = 30) -> dict[str, Any]:
