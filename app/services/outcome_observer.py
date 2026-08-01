@@ -617,7 +617,89 @@ def observe_repository_outcomes(
             event_type="ci_run",
             seen_subjects=seen_ci_subjects,
         )
-    counts.update(_observe_our_comment_health(db, repo=repo, github=github))
+        for key, value in _observe_our_comment_health(db, repo=repo, github=github).items():
+            counts[key] = counts.get(key, 0) + value
+    return counts
+
+
+def _observe_our_comment_health(
+    db: Session,
+    *,
+    repo: Repository,
+    github: GitHubClient,
+    limit: int = 60,
+    within_days: int = 7,
+) -> dict[str, int]:
+    """Detect comments of ours that were deleted or hidden as spam (gap G3).
+
+    A maintainer removing our comment is the strongest negative signal there
+    is, and until now nothing looked for it. Bounded per sweep so the REST
+    quota stays proportional to recent activity.
+    """
+    from app.db.models import ActionProposal, PublicAction
+
+    counts = {"events": 0, "labels": 0, "failed": 0, "comments_removed": 0}
+    cutoff = _utcnow() - timedelta(days=within_days)
+    full_name = f"{repo.upstream_owner}/{repo.upstream_name}"
+    rows = (
+        db.query(PublicAction)
+        .join(ActionProposal, ActionProposal.id == PublicAction.proposal_id)
+        .filter(
+            ActionProposal.repo_id == repo.id,
+            PublicAction.status == "succeeded",
+            PublicAction.action_type.in_(("ask_one_question", "reply_to_review")),
+            PublicAction.executed_at >= cutoff,
+        )
+        .order_by(PublicAction.executed_at.desc())
+        .limit(limit)
+        .all()
+    )
+    for action in rows:
+        comment_id = action.github_resource_id
+        if not comment_id:
+            continue
+        subject = f"our-comment-removed:{comment_id}"
+        already = (
+            db.query(ObservedEvent)
+            .filter(
+                ObservedEvent.repo_id == repo.id,
+                ObservedEvent.subject_external_id == subject,
+            )
+            .first()
+        )
+        if already is not None:
+            continue
+        try:
+            github.get_issue_comment(full_name, int(comment_id))
+            continue  # still live
+        except (TypeError, ValueError):
+            continue
+        except GitHubError as exc:
+            if exc.code != "repo_not_found":  # 404 == deleted or hidden
+                counts["failed"] += 1
+                continue
+        proposal = db.get(ActionProposal, action.proposal_id)
+        event = record_observed_event(
+            db,
+            source="github",
+            event_type="our_comment_removed",
+            subject_external_id=subject,
+            raw_payload={
+                "github_id": str(comment_id),
+                "html_url": action.github_url,
+                "posted_at": action.executed_at.isoformat() if action.executed_at else None,
+            },
+            occurred_at=_utcnow(),
+            repo_id=repo.id,
+            issue_id=proposal.issue_id if proposal else None,
+        )
+        label_observed_event(db, event)
+        counts["events"] += 1
+        counts["labels"] += 1
+        counts["comments_removed"] += 1
+        _log.warning("our comment was removed: %s", action.github_url)
+    if counts["comments_removed"]:
+        db.commit()
     return counts
 
 
