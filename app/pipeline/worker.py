@@ -124,9 +124,6 @@ try:
             # Nightly: learn from graded outcomes. Emits shadow policy only;
             # promotion to active always requires a human.
             cron(propose_style_policy_job, hour={4}, minute={15}, run_at_startup=False),
-            # Hourly whole-system self-check: if nothing reached GitHub in the
-            # last hour, find the first broken link and repair it.
-            cron(autonomy_doctor_job, minute={7}, run_at_startup=True),
             cron(record_worker_heartbeat, minute=set(range(60)), run_at_startup=True),
             cron(
                 maintain_working_pool,
