@@ -609,12 +609,15 @@ def observe_repository_outcomes(
         label_observed_event(db, event)
         counts["events"] += 1
         counts["labels"] += 1
-    _mark_missing_subjects(
-        db,
-        repo_id=repo.id,
-        event_type="ci_run",
-        seen_subjects=seen_ci_subjects,
-    )
+    if only_pr_id is None:
+        # A single-PR refresh sees no CI list, so it must not retire CI facts.
+        _mark_missing_subjects(
+            db,
+            repo_id=repo.id,
+            event_type="ci_run",
+            seen_subjects=seen_ci_subjects,
+        )
+    counts.update(_observe_our_comment_health(db, repo=repo, github=github))
     return counts
 
 
