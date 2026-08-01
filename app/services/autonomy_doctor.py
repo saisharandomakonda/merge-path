@@ -323,4 +323,6 @@ def run_autonomy_doctor_sync() -> dict[str, Any]:
 
 async def autonomy_doctor_job(ctx: dict[str, Any]) -> dict[str, Any]:
     """ARQ entry point."""
-    return run_autonomy_doctor_sync()
+    from app.pipeline.queue import offload
+
+    return await offload(run_autonomy_doctor_sync)
