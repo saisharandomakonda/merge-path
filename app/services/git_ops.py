@@ -150,10 +150,10 @@ def reset_to_base(target: Path) -> str | None:
     _git(target, "reset", "-q", "--hard", base)
     # `git clean -fd` leaves ignored paths alone, and info/exclude has already
     # marked ours as ignored; the explicit -e flags say so out loud.
-    _git(
-        target, "clean", "-qfd",
-        "-e", ".mergepath-venv", "-e", ".mergepath-install-ok", "-e", ".mergepath-install-tmp",
-    )
+    keep: list[str] = []
+    for path in (".mergepath-venv", ".mergepath-install-ok", ".mergepath-install-tmp"):
+        keep.extend(["-e", path])
+    _git(target, "clean", "-qfd", *keep)
     return base
 
 
