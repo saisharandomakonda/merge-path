@@ -32,39 +32,39 @@ def _repo(db) -> Repository:
 def test_output_counts_only_what_actually_reached_github(db, tmp_env):
     from tests.test_action_ledger import _ledger_context
 
-    _repo_row, _issue, _pb, policy, evidence, proposal = _ledger_context(db)
+    repo_row, issue, _pb, policy, evidence, proposal = _ledger_context(db)
     now = datetime.now(UTC)
+
+    def _action(key: str, kind: str, status: str, executed_at: datetime | None) -> PublicAction:
+        # one outbox row per proposal (unique constraint), so give each its own
+        sibling = ActionProposal(
+            repo_id=repo_row.id,
+            issue_id=issue.id,
+            action_type=kind,
+            evidence_bundle_id=proposal.evidence_bundle_id,
+            policy_version_id=proposal.policy_version_id,
+            payload={"body": key},
+            payload_hash=f"hash-{key}",
+            risk_tier="low",
+        )
+        db.add(sibling)
+        db.flush()
+        return PublicAction(
+            proposal_id=sibling.id,
+            action_type=kind,
+            status=status,
+            idempotency_key=key,
+            policy_version_id=policy.id,
+            evidence_content_hash=evidence.content_hash,
+            requested_at=now,
+            executed_at=executed_at,
+        )
+
     db.add_all(
         [
-            PublicAction(
-                proposal_id=proposal.id,
-                action_type="ask_one_question",
-                status="succeeded",
-                idempotency_key="sent",
-                policy_version_id=policy.id,
-                evidence_content_hash=evidence.content_hash,
-                requested_at=now,
-                executed_at=now - timedelta(minutes=10),
-            ),
-            PublicAction(
-                proposal_id=proposal.id,
-                action_type="open_pr",
-                status="requested",  # queued, not sent: must not count
-                idempotency_key="queued",
-                policy_version_id=policy.id,
-                evidence_content_hash=evidence.content_hash,
-                requested_at=now,
-            ),
-            PublicAction(
-                proposal_id=proposal.id,
-                action_type="ask_one_question",
-                status="succeeded",
-                idempotency_key="old",
-                policy_version_id=policy.id,
-                evidence_content_hash=evidence.content_hash,
-                requested_at=now,
-                executed_at=now - timedelta(hours=3),  # outside the window
-            ),
+            _action("sent", "ask_one_question", "succeeded", now - timedelta(minutes=10)),
+            _action("queued", "open_pr", "requested", None),  # queued, not sent
+            _action("old", "ask_one_question", "succeeded", now - timedelta(hours=3)),
         ]
     )
     db.flush()
