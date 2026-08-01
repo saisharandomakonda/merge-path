@@ -113,6 +113,10 @@ def execute_public_action(
         # Burying it as terminal threw away real work (2026-08-01: 47 comments
         # lost to one burst), so it goes back on the queue instead.
         transient = exc.code in ("forbidden", "rate_limited", "upstream_5xx", "network_error")
+        if transient and action.attempt_count >= settings.max_action_retries:
+            # Repeated "later" is really "no" (locked thread, blocked account).
+            # Retiring it keeps one dead action from spinning every sweep.
+            transient = False
         action.status = "requested" if transient else "failed"
         action.last_error_code = exc.code[:80]
         db.flush()
