@@ -129,6 +129,29 @@ def _pristine_base(target: Path) -> str | None:
     return None
 
 
+def reset_to_base(target: Path) -> str | None:
+    """Return the checkout to its pristine state before a new patch is written.
+
+    Clones are reused across issues. Without this, the previous issue's edits
+    were still sitting in the working tree when the next patch was generated,
+    and both ended up in one commit — the drive-by change that gets a pull
+    request closed. Our own scaffolding is excluded, so the expensive per-repo
+    virtualenv survives and does not have to be rebuilt every run.
+    """
+    base = _pristine_base(target)
+    if not base:
+        return None
+    _exclude_our_scaffolding(target)
+    _git(target, "reset", "-q", "--hard", base)
+    # `git clean -fd` leaves ignored paths alone, and info/exclude has already
+    # marked ours as ignored; the explicit -e flags say so out loud.
+    _git(
+        target, "clean", "-qfd",
+        "-e", ".mergepath-venv", "-e", ".mergepath-install-ok", "-e", ".mergepath-install-tmp",
+    )
+    return base
+
+
 def _commit_local(target: Path, branch: str, message: str, run_id: int) -> str | None:
     """Return a local commit SHA without mutating any remote."""
     _exclude_our_scaffolding(target)
