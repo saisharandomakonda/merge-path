@@ -462,7 +462,9 @@ def sync_engagement_results_sync(batch_size: int | None = None) -> dict[str, int
 
 
 async def sync_engagement_results(ctx: dict[str, Any]) -> dict[str, int]:
-    return sync_engagement_results_sync()
+    from app.pipeline.queue import offload
+
+    return await offload(sync_engagement_results_sync)
 
 
 def _iso(value: datetime | None) -> str | None:
