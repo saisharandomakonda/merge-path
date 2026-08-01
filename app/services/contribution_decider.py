@@ -67,7 +67,13 @@ def current_decision(db: Session, *, run_id: int) -> ContributionDecision | None
 
 
 def downgrade_to_silent_skip(db: Session, *, run_id: int, reason: str) -> ContributionDecision:
-    """Fail closed after a later local stage invalidates an earlier path."""
+    """Fail closed after a later local stage invalidates an earlier path.
+
+    Volume mode softens "closed" to "quieter": a patch that could not be
+    validated is not a reason to say nothing, only a reason not to open a
+    pull request. The investigation still happened, so it becomes the same
+    honest evidence comment any other non-PR path produces.
+    """
 
     run = db.get(PipelineRun, run_id)
     if run is None or run.issue_id is None:
@@ -76,6 +82,21 @@ def downgrade_to_silent_skip(db: Session, *, run_id: int, reason: str) -> Contri
     issue = db.get(Issue, run.issue_id)
     if repo is None or issue is None:
         raise ValueError("contribution decision is missing repository or issue")
+
+    if settings.volume_mode and settings.evidence_comments_enabled:
+        question = _evidence_question(issue, has_linked_pr=False)
+        if question is not None:
+            fallback = ContributionDecision(
+                path="ask_one_question",
+                reason=f"patch_unusable_sharing_evidence:{reason}"[:120],
+                context={"question": question, "downgraded_from": run.decision_path},
+            )
+            run.decision_path = fallback.path
+            run.decision_reason = fallback.reason
+            run.decision_context = redact_for_storage(fallback.context)
+            db.flush()
+            return fallback
+
     decision = _skip(reason, downgraded_from=run.decision_path)
     run.decision_path = decision.path
     run.decision_reason = decision.reason
