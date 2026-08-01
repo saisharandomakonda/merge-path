@@ -220,6 +220,9 @@ def _ensure_supply(autonomy: dict[str, Any], *, already_queued: int = 0) -> dict
     """
     if autonomy.get("scheduled", 0) > 0:
         return {"triggered": False, "reason": "scheduler_found_work"}
+    if autonomy.get("skipped_backlog"):
+        # Saturated, not starving: more supply would not reach GitHub sooner.
+        return {"triggered": False, "reason": "send_backlog_saturated"}
     if already_queued > 0:
         return {"triggered": False, "reason": "sweep_already_queued_work"}
     db = session_scope()
