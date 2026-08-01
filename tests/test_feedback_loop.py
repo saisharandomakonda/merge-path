@@ -18,6 +18,7 @@ from app.db.models import ObservedEvent, PublicAction, PullRequest
 from app.services.github_client import GitHubError
 from tests.fixtures import patch_github
 from tests.test_action_executor import _allowed_proposal
+from tests.test_action_ledger import _repo_and_issue
 
 
 @pytest.fixture(autouse=True)
@@ -56,12 +57,9 @@ def test_gateway_records_the_pull_request_it_opened(db, monkeypatch):
 
 def test_notification_on_our_pr_resolves_to_that_pr(db):
     """G2: a /pulls/ subject used to match nothing and be dropped."""
-    from app.db.models import Repository
     from app.services.event_ingress import _match_target
 
-    repo = db.query(Repository).first()
-    if repo is None:  # pragma: no cover - fixture guard
-        pytest.skip("no repository fixture")
+    repo, _issue = _repo_and_issue(db)
     pr = PullRequest(repo_id=repo.id, upstream_pr_number=3054, title="t")
     db.add(pr)
     db.flush()
@@ -79,10 +77,10 @@ def test_notification_on_our_pr_resolves_to_that_pr(db):
 
 def test_deleted_comment_becomes_an_observation(db, monkeypatch):
     """G3: a maintainer removing our comment is the strongest negative signal."""
-    from app.db.models import ActionProposal, Repository
+    from app.db.models import ActionProposal
     from app.services.outcome_observer import _observe_our_comment_health
 
-    repo = db.query(Repository).first()
+    repo, _issue = _repo_and_issue(db)
     proposal = ActionProposal(
         repo_id=repo.id,
         action_type="silent_skip",
@@ -125,10 +123,9 @@ def test_deleted_comment_becomes_an_observation(db, monkeypatch):
 
 def test_live_comment_is_left_alone(db):
     """A comment that still exists produces no removal observation."""
-    from app.db.models import Repository
     from app.services.outcome_observer import _observe_our_comment_health
 
-    repo = db.query(Repository).first()
+    repo, _issue = _repo_and_issue(db)
 
     class _Live:
         def get_issue_comment(self, _full, _cid):

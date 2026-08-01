@@ -40,7 +40,7 @@ function CommentCard({ comment }: { comment: PulseComment }) {
         href={comment.url}
         target="_blank"
         rel="noopener noreferrer"
-        className="block min-w-0 rounded-md border border-edge bg-surface px-3 py-3 no-underline"
+        className="pulse-card min-w-0 rounded-md border border-edge bg-surface px-3 py-3"
       >
         <div className="flex min-w-0 items-baseline gap-2">
           <span className="min-w-0 truncate text-sm font-semibold text-ink">{comment.repo}</span>
