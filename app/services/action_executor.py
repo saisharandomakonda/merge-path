@@ -292,6 +292,10 @@ def execute_requested_actions(db: Session, *, limit: int = 5) -> dict[str, Any]:
         except PublicActionExecutionError as exc:
             failed.append(action.id)
             _log.warning("public action %s failed: %s", action.id, exc)
+            code = str(getattr(action, "last_error_code", "") or "")
+            if code.startswith(("forbidden", "rate_limited")):
+                _start_cooldown(db)
+                break
     return {"executed": executed, "failed": failed, "capped": capped, "writes_disabled": False}
 
 
