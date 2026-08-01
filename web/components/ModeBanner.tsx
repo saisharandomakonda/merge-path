@@ -1,16 +1,20 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
+import { usePathname } from "next/navigation";
 import { api } from "@/lib/api";
 
 type Settings = { github_writes_enabled?: boolean };
 
 /** One banner, one condition: warn only when the system cannot post. */
 export function ModeBanner() {
+  const pathname = usePathname();
   const q = useQuery({
     queryKey: ["settings"],
     queryFn: () => api<Settings>("/settings"),
   });
+  // Pulse is a standalone mobile shell with its own chrome.
+  if (pathname.startsWith("/pulse")) return null;
   if (q.data?.github_writes_enabled !== false) return null;
   return (
     <div
