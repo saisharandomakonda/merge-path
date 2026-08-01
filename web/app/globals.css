@@ -588,6 +588,15 @@ body:has(.pulse-root) .app-main {
   -webkit-overflow-scrolling: touch;
 }
 
+.pulse-jump {
+  position: fixed;
+  bottom: calc(72px + env(safe-area-inset-bottom));
+  left: 50%;
+  z-index: 45;
+  transform: translateX(-50%);
+  box-shadow: 0 10px 30px rgb(0 0 0 / 55%);
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
