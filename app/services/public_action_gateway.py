@@ -15,7 +15,14 @@ from datetime import UTC, datetime
 import httpx
 from sqlalchemy.orm import Session
 
-from app.db.models import ActionProposal, Issue, PublicAction, Repository, User
+from app.db.models import (
+    ActionProposal,
+    Issue,
+    PublicAction,
+    PullRequest,
+    Repository,
+    User,
+)
 from app.services.action_ledger import evaluate_proposal_reviews
 from app.services.git_ops import push_branch_to_fork
 from app.services.github_client import GitHubClient, GitHubError
