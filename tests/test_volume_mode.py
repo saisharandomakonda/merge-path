@@ -159,3 +159,24 @@ def test_scheduler_retries_reproduced_issue_once(db):
     )
     db.flush()
     assert _retry_candidate(db, repo.id) is not None  # silent_skip does not block
+
+
+def test_unsendable_proposal_is_retired_not_requeued(db, monkeypatch):
+    """An expired/stale proposal must leave the pool, never clog its head."""
+    from app.services.action_executor import queue_allowed_proposals
+    from app.services.action_ledger import ProposalNotExecutableError
+    from tests.test_action_executor import _allowed_proposal
+
+    monkeypatch.setattr(
+        "app.services.public_action_gateway.push_branch_to_fork",
+        lambda repo, branch, **kw: branch,
+    )
+    proposal = _allowed_proposal(db)
+    monkeypatch.setattr(
+        "app.services.action_executor.queue_public_action",
+        lambda *a, **k: (_ for _ in ()).throw(ProposalNotExecutableError("proposal has expired")),
+    )
+
+    assert queue_allowed_proposals(db) == []
+    assert proposal.status == "invalidated"
+    assert "outbox_refused" in (proposal.invalidated_reason or "")
