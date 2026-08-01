@@ -162,6 +162,21 @@ def prune_workspace(db: Session) -> dict[str, Any]:
     janitor drops the coldest ones under pressure. A repository with a run in
     flight is never touched: deleting its checkout mid-run kills the job.
     """
+    # Codex text invocations drop scratch files in /tmp; under volume they
+    # accumulate into real disk pressure. Older than an hour = abandoned.
+    import time
+
+    tmp_cutoff = time.time() - 3600
+    for scratch in Path("/tmp").glob("mergepath-codex-*"):
+        try:
+            if scratch.stat().st_mtime < tmp_cutoff:
+                if scratch.is_dir():
+                    shutil.rmtree(scratch, ignore_errors=True)
+                else:
+                    scratch.unlink(missing_ok=True)
+        except OSError:
+            continue
+
     root = settings.repos_dir
     if not root.exists():
         return {"pruned": [], "reason": "no_workspace"}
