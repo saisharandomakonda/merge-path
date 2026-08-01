@@ -41,6 +41,24 @@ class PublicActionExecutionError(RuntimeError):
     """Raised when an outbox row cannot (or must not) be executed."""
 
 
+# GitHub rejects a push outright when an object in it breaks a hard limit.
+# Nothing about the next attempt differs, so these must not be retried.
+_UNPUSHABLE_MARKERS = (
+    "gh.io/lfs",
+    "exceeds github's file size limit",
+    "file size limit",
+    "gh001",
+    "gh013",
+    "push declined",
+    "pre-receive hook declined",
+)
+
+
+def _is_unpushable_branch(exc: Exception) -> bool:
+    text = str(exc).lower()
+    return any(marker in text for marker in _UNPUSHABLE_MARKERS)
+
+
 def ensure_fork(client: GitHubClient, full_name: str) -> None:
     """Request a fork of ``full_name`` for the authenticated user.
 
