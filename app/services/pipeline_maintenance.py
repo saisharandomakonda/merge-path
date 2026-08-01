@@ -444,4 +444,6 @@ def maintain_working_pool_sync() -> dict[str, Any]:
 
 
 async def maintain_working_pool(ctx: dict[str, Any]) -> dict[str, Any]:
-    return maintain_working_pool_sync()
+    from app.pipeline.queue import offload
+
+    return await offload(maintain_working_pool_sync)
