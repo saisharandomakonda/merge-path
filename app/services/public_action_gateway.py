@@ -109,7 +109,11 @@ def execute_public_action(
         db.flush()
         raise PublicActionExecutionError("GitHub call timed out; outcome uncertain") from None
     except GitHubError as exc:
-        action.status = "failed"
+        # A secondary-rate-limit rejection is GitHub saying "later", not "no".
+        # Burying it as terminal threw away real work (2026-08-01: 47 comments
+        # lost to one burst), so it goes back on the queue instead.
+        transient = exc.code in ("forbidden", "rate_limited", "upstream_5xx", "network_error")
+        action.status = "requested" if transient else "failed"
         action.last_error_code = exc.code[:80]
         db.flush()
         _log.warning(
