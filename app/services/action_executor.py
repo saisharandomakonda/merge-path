@@ -299,6 +299,38 @@ def execute_requested_actions(db: Session, *, limit: int = 5) -> dict[str, Any]:
     return {"executed": executed, "failed": failed, "capped": capped, "writes_disabled": False}
 
 
+_REVIVABLE_PREFIXES = ("local:", "forbidden", "rate_limited", "upstream_5xx", "network_error")
+
+
+def revive_recoverable_failures(db: Session, *, limit: int = 50) -> dict[str, Any]:
+    """Put back actions that failed for a reason we have since fixed.
+
+    A whole day's pull requests were retired as permanently failed because our
+    own clone was pushing an oversized virtualenv. The proposal is still
+    approved and the evidence still stands, so the work is not lost — only the
+    delivery attempt was. Bounded by the same retry cap as any other attempt.
+    """
+    rows = (
+        db.query(PublicAction)
+        .join(ActionProposal, ActionProposal.id == PublicAction.proposal_id)
+        .filter(
+            PublicAction.status == "failed",
+            ActionProposal.status.in_(("allowed", "queued")),
+            PublicAction.attempt_count < settings.max_action_retries,
+        )
+        .order_by(PublicAction.id.desc())
+        .limit(limit)
+        .all()
+    )
+    revived = [a.id for a in rows if str(a.last_error_code or "").startswith(_REVIVABLE_PREFIXES)]
+    for action in rows:
+        if action.id in revived:
+            action.status = "requested"
+    if revived:
+        _log.info("revived %d recoverable outbox failures", len(revived))
+    return {"revived": len(revived), "action_ids": revived[:20]}
+
+
 def reconcile_inflight_actions(
     db: Session, *, stranded_minutes: int = 15, limit: int = 20
 ) -> dict[str, Any]:
