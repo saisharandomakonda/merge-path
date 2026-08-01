@@ -135,6 +135,26 @@ def push_branch_to_fork(repo: Repository, branch: str, *, pat: str | None = None
     target = ensure_clone(repo, pat=token)
     fork_url = f"https://github.com/{repo.fork_owner}/{repo.fork_name}.git"
     auth = base64.b64encode(f"x-access-token:{token}".encode()).decode()
+    # The local checkout is disposable (the janitor prunes it, ensure_clone
+    # re-creates it empty of our work). If the branch is already on the fork,
+    # the push is complete — re-pushing a branch we no longer hold locally
+    # would fail with "src refspec does not match any" and kill the PR.
+    local_ref, _o, _e = _git(target, "rev-parse", "--verify", f"refs/heads/{branch}")
+    if local_ref != 0:
+        remote_code, remote_out, _err = _git(
+            target,
+            "-c",
+            f"http.extraheader=Authorization: Basic {auth}",
+            "ls-remote",
+            "--heads",
+            fork_url,
+            branch,
+        )
+        if remote_code == 0 and branch in (remote_out or ""):
+            return branch
+        raise RuntimeError(
+            f"branch {branch} exists neither locally nor on the fork; patch must be regenerated"
+        )
     code, _out, err = _git(
         target,
         "-c",
