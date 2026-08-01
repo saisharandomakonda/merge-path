@@ -404,7 +404,7 @@ def maintain_working_pool_sync() -> dict[str, Any]:
     # work at all does it force fresh supply.
     result["supply"] = _ensure_supply(
         autonomy_sweep,
-        already_queued=int(result.get("onboarding_queued", 0)) + int(result.get("rescans_queued", 0)),
+        already_queued=_as_int(result.get("onboarding_queued")) + _as_int(result.get("rescans_queued")),
     )
 
     record_pipeline_maintenance(result)
