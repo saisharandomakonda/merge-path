@@ -153,6 +153,41 @@ def _disk_percent_used(path: Path) -> float:
     return (usage.used / usage.total) * 100 if usage.total else 0.0
 
 
+# Debris left in the system temp dir by tooling we invoke. Codex writes its
+# prompt scratch here; pip unpacks wheels here and, when the install timeout
+# kills it mid-download, abandons the unpack directory. Multi-gigabyte ML
+# wheels made that leak reach 30 GB and fill the disk on 2026-08-01, after
+# which every SQLite write failed. Anything untouched for an hour is dead: no
+# install runs that long (INSTALL_TIMEOUT_SECONDS is 900).
+_TEMP_DEBRIS_GLOBS = ("mergepath-codex-*", "pip-*", "pip-unpack-*", "tmp-npm-*")
+_TEMP_DEBRIS_MAX_AGE_SECONDS = 3600
+
+
+def _sweep_temp_debris() -> dict[str, Any]:
+    """Delete abandoned build/agent scratch. Always runs, threshold or not."""
+    import tempfile
+    import time
+
+    cutoff = time.time() - _TEMP_DEBRIS_MAX_AGE_SECONDS
+    tmp_root = Path(tempfile.gettempdir())
+    removed: list[str] = []
+    for pattern in _TEMP_DEBRIS_GLOBS:
+        for entry in tmp_root.glob(pattern):
+            try:
+                if entry.stat().st_mtime >= cutoff:
+                    continue
+                if entry.is_dir():
+                    shutil.rmtree(entry, ignore_errors=True)
+                else:
+                    entry.unlink(missing_ok=True)
+                removed.append(entry.name)
+            except OSError:
+                continue
+    if removed:
+        _log.warning("temp janitor removed %d abandoned scratch entries", len(removed))
+    return {"removed": len(removed)}
+
+
 def prune_workspace(db: Session) -> dict[str, Any]:
     """Reclaim disk by deleting clones the system is not currently using.
 
