@@ -576,12 +576,14 @@ def observe_repository_outcomes(
         )
         db.commit()  # same short-write-lock rule as the issue loop
 
-    try:
-        workflow_runs = github.list_workflow_runs(full_name, count=100)
-    except GitHubError as exc:
-        counts["failed"] += 1
-        _log.warning("outcome observation failed for %s CI: %s", full_name, exc.code)
-        workflow_runs = []
+    workflow_runs: list[dict[str, Any]] = []
+    if only_pr_id is None:  # repo-wide CI is not part of a single-PR refresh
+        try:
+            workflow_runs = github.list_workflow_runs(full_name, count=100)
+        except GitHubError as exc:
+            counts["failed"] += 1
+            _log.warning("outcome observation failed for %s CI: %s", full_name, exc.code)
+            workflow_runs = []
     seen_ci_subjects: set[str] = set()
     for position, run in enumerate(workflow_runs):
         raw_id = run.get("id") or run.get("run_number") or canonical_hash(run)[:16]
