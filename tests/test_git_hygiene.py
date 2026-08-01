@@ -101,6 +101,20 @@ def test_reset_keeps_the_expensive_virtualenv(repo):
     assert (venv / "python").exists()
 
 
+def test_codex_scratch_files_never_reach_a_pull_request(repo):
+    """`fix_plan.json` is our planning artefact; it reached a real PR once."""
+    _exclude_our_scaffolding(repo)
+    (repo / "fix_plan.json").write_text('{"root_cause": "internal"}')
+    (repo / "response.txt").write_text("model output")
+    (repo / "app.py").write_text("value = 9\n")
+
+    assert _commit_local(repo, "mergepath/issue-4", "fix: thing", run_id=1)
+    files = _tracked(repo)
+    assert "app.py" in files
+    assert "fix_plan.json" not in files
+    assert "response.txt" not in files
+
+
 def test_no_changes_means_no_commit(repo):
     _exclude_our_scaffolding(repo)
     (repo / ".mergepath-install-ok").write_text("python\n")  # ours only
