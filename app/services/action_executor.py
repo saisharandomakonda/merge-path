@@ -129,9 +129,19 @@ def queue_allowed_proposals(db: Session, *, limit: int = 10) -> list[int]:
                 proposal_id=proposal.id,
                 freshness=_freshness_from_evidence(evidence),
             )
+        except ProposalNotExecutableError as exc:
+            # Not sendable now means not sendable ever (expired / stale /
+            # failed verification): retire it so it cannot clog the queue.
+            if proposal.status == "allowed":
+                proposal.status = "invalidated"
+                proposal.invalidated_reason = f"outbox_refused: {str(exc)[:160]}"
+            _log.warning("outbox refused proposal=%s: %s", proposal.id, exc)
+            continue
         except Exception as exc:
+            # Unexpected (e.g. transient DB error): keep the proposal, retry
+            # next sweep.
             _log.warning(
-                "outbox queue refused proposal=%s: %s: %s",
+                "outbox queue errored proposal=%s: %s: %s",
                 proposal.id,
                 type(exc).__name__,
                 exc,
