@@ -195,6 +195,57 @@ export type CommentsPage = {
   counts_by_kind: Record<string, number>;
 };
 
+export type PulseWindowKey = "1h" | "5h" | "24h" | "7d";
+
+export type PulseWindow = {
+  key: string;
+  label: string;
+  comments_posted: number;
+  prs_opened: number;
+  prs_merged: number;
+  replies_received: number;
+  mentions: number;
+  reviews_received: number;
+  negative_signals: number;
+  comments_removed: number;
+  actions_failed: number;
+};
+
+export type PulseSummary = {
+  generated_at: string;
+  pool: {
+    repos_active: number;
+    issues_indexed: number;
+    prs_open: number;
+  };
+  windows: PulseWindow[];
+};
+
+export type PulseCommentState = "live" | "removed" | "failed";
+
+export type PulseComment = {
+  id: number;
+  kind: string;
+  repo: string;
+  issue_number: number;
+  issue_title: string;
+  issue_url: string;
+  body: string;
+  url: string;
+  posted_at: string;
+  replies: number;
+  mentions: number;
+  last_reply_excerpt?: string | null;
+  last_reply_author?: string | null;
+  state: PulseCommentState;
+};
+
+export type PulseCommentsPage = {
+  items: PulseComment[];
+  next_before?: number | null;
+  total: number;
+};
+
 export type OperationsHealth = {
   status: "healthy" | "degraded" | "critical";
   summary: string;
