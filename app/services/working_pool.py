@@ -253,6 +253,8 @@ def rotate_working_pool(db: Session, user: User) -> dict[str, Any]:
             .count()
         ),
         "candidates_waiting": _candidates_available(db, user),
+        "clones_pruned": len(janitor.get("pruned", [])),
+        "disk_percent": janitor.get("disk_percent_after", janitor.get("disk_percent")),
     }
     if retired or revived or result["promoted"]:
         _log.info("working pool rotation: %s", result)
