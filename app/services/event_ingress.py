@@ -116,18 +116,30 @@ def poll_event_ingress(db: Session, *, client: GitHubClient, limit: int = 50) ->
 
     for note in sorted(notifications, key=_sort_key):
         subject = note.get("subject") or {}
-        issue = _match_issue(db, subject.get("url"))
-        if issue is None:
+        target = _match_target(db, subject.get("url"))
+        if target is None:
             title = str(subject.get("title") or "")[:60]
             if title:
                 unmatched.append(title)
             continue
         matched += 1
+        kind, row = target
         try:
-            poll_one_issue(db, issue, client, our_logins)
+            if kind == "issue":
+                poll_one_issue(db, row, client, our_logins)
+            else:
+                repo = db.get(Repository, row.repo_id)
+                owner = db.get(User, repo.user_id) if repo else None
+                if repo is None or owner is None:
+                    continue
+                # Same observation path as the hourly sweep, narrowed to this
+                # PR so a review is recorded within one ingress cycle.
+                observe_repository_outcomes(
+                    db, repo=repo, user=owner, github=client, only_pr_id=row.id
+                )
             processed += 1
         except GitHubError as exc:
-            _log.warning("ingress poll failed issue=%s err=%s", issue.id, exc.code)
+            _log.warning("ingress poll failed %s=%s err=%s", kind, row.id, exc.code)
 
     newest = max((str(n.get("updated_at") or "") for n in notifications), default="")
     if newest:
