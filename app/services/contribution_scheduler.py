@@ -146,6 +146,24 @@ def schedule_contributions(db: Session, *, now: datetime | None = None) -> dict[
     waited longest.
     """
     current = now or datetime.now(UTC)
+
+    # Sending is capped by GitHub at roughly 72 actions/hour; drafting is not
+    # capped at all. Left alone the pipeline builds a backlog it can never
+    # send, and sound proposals expire unsent by the thousand. When the
+    # unsent queue is already deep, the bottleneck is delivery — adding more
+    # analyses burns Codex compute for work that will rot.
+    from app.db.models import ActionProposal, PublicAction
+
+    unsent = (
+        db.query(ActionProposal)
+        .outerjoin(PublicAction, PublicAction.proposal_id == ActionProposal.id)
+        .filter(ActionProposal.status == "allowed", PublicAction.id.is_(None))
+        .count()
+    )
+    if unsent >= settings.max_unsent_backlog:
+        _log.info("scheduler idle: %s approved actions already waiting to send", unsent)
+        return {"scheduled": 0, "skipped_backlog": True, "unsent": unsent, "runs": []}
+
     budget = settings.max_inflight_contributions - _global_inflight(db)
     if budget <= 0:
         return {"scheduled": 0, "skipped_budget": True, "runs": []}
