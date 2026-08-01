@@ -436,7 +436,10 @@ def observe_repository_outcomes(
         # 2026-07-31 dead-letters were writers timing out behind this txn).
         db.commit()
 
-    for pr in db.query(PullRequest).filter(PullRequest.repo_id == repo.id).all():
+    pr_query = db.query(PullRequest).filter(PullRequest.repo_id == repo.id)
+    if only_pr_id is not None:
+        pr_query = pr_query.filter(PullRequest.id == only_pr_id)
+    for pr in pr_query.all():
         if pr.upstream_pr_number is None:
             continue
         try:
