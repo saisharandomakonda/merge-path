@@ -233,3 +233,63 @@ def test_report_key_is_stable(db, tmp_env):
     from app.db.models import SettingKV
 
     assert db.query(SettingKV).filter(SettingKV.key == REPORT_KEY).first() is not None
+
+
+def test_recoverable_failures_are_put_back_on_the_queue(db, tmp_env):
+    """Approved work must not stay dead because delivery broke once."""
+    from app.services.action_executor import revive_recoverable_failures
+    from tests.test_action_ledger import _ledger_context
+
+    repo, issue, _pb, policy, evidence, _proposal = _ledger_context(db)
+    ids = []
+    for idx, code in enumerate(("local:RuntimeError", "forbidden", "github_error:no commits")):
+        proposal = ActionProposal(
+            repo_id=repo.id, issue_id=issue.id, action_type="open_pr",
+            evidence_bundle_id=evidence.id, policy_version_id=policy.id,
+            payload={"title": "t", "body": "b"}, payload_hash=f"h{idx}",
+            risk_tier="medium", status="allowed",
+        )
+        db.add(proposal)
+        db.flush()
+        action = PublicAction(
+            proposal_id=proposal.id, idempotency_key=f"k{idx}", action_type="open_pr",
+            status="failed", attempt_count=1, last_error_code=code,
+            policy_version_id=policy.id, evidence_content_hash="e",
+        )
+        db.add(action)
+        db.flush()
+        ids.append((action.id, code))
+
+    result = revive_recoverable_failures(db)
+    db.flush()
+    assert result["revived"] == 2  # the local + rate-limit ones, not the hard reject
+    by_code = {code: db.get(PublicAction, aid).status for aid, code in ids}
+    assert by_code["local:RuntimeError"] == "requested"
+    assert by_code["forbidden"] == "requested"
+    assert by_code["github_error:no commits"] == "failed"
+
+
+def test_exhausted_retries_are_left_alone(db, tmp_env):
+    from app.config import settings
+    from app.services.action_executor import revive_recoverable_failures
+    from tests.test_action_ledger import _ledger_context
+
+    repo, issue, _pb, policy, evidence, _proposal = _ledger_context(db)
+    proposal = ActionProposal(
+        repo_id=repo.id, issue_id=issue.id, action_type="open_pr",
+        evidence_bundle_id=evidence.id, policy_version_id=policy.id,
+        payload={"title": "t", "body": "b"}, payload_hash="hx",
+        risk_tier="medium", status="allowed",
+    )
+    db.add(proposal)
+    db.flush()
+    action = PublicAction(
+        proposal_id=proposal.id, idempotency_key="kx", action_type="open_pr",
+        status="failed", attempt_count=settings.max_action_retries,
+        last_error_code="local:RuntimeError",
+        policy_version_id=policy.id, evidence_content_hash="e",
+    )
+    db.add(action)
+    db.flush()
+    assert revive_recoverable_failures(db)["revived"] == 0
+    assert db.get(PublicAction, action.id).status == "failed"

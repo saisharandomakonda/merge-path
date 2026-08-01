@@ -181,5 +181,13 @@ def test_one_broken_action_never_blocks_the_rest_of_the_outbox(db, monkeypatch):
     assert result["failed"], "the broken action must be recorded as failed"
     assert result["writes_disabled"] is False
     broken = db.query(PublicAction).one()
-    assert broken.status == "failed"
+    # A local failure is usually our own workspace, so the action goes back on
+    # the queue rather than to the graveyard — until the retry cap is spent.
+    assert broken.status == "requested"
     assert (broken.last_error_code or "").startswith("local:")
+
+    broken.attempt_count = app_settings.max_action_retries
+    broken.status = "requested"
+    db.flush()
+    execute_requested_actions(db)
+    assert db.query(PublicAction).one().status == "failed", "retries must be bounded"
