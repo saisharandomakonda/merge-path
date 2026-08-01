@@ -24,7 +24,7 @@ from app.db.models import (
     Repository,
     User,
 )
-from app.services.action_ledger import evaluate_proposal_reviews
+from app.services.action_ledger import evaluate_proposal_reviews, redact_for_storage
 from app.services.git_ops import push_branch_to_fork
 from app.services.github_client import GitHubClient, GitHubError
 from app.services.write_controls import github_writes_enabled
