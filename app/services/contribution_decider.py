@@ -242,6 +242,16 @@ def _decide(db: Session, *, repo: Repository, issue: Issue) -> ContributionDecis
     )
 
 
+def _requires_ai_disclosure(db: Session, repo_id: int) -> bool:
+    from app.services.repo_rules import stated_rules_for_repo
+
+    try:
+        rules = stated_rules_for_repo(db, repo_id)
+    except Exception:  # unreadable rules are not a licence to post
+        return False
+    return bool(rules) and rules.get("ai_policy") == "disclosure_required"
+
+
 def _evidence_question(issue: Issue, *, has_linked_pr: bool) -> str | None:
     """Build one short, honest evidence comment ending in a single question.
 
