@@ -199,3 +199,22 @@ def test_discover_parses_pushed_at(db, tmp_env):
     expected = datetime(2026, 4, 1, 8, 30, tzinfo=timezone.utc)
     actual = row.pushed_at if row.pushed_at.tzinfo else row.pushed_at.replace(tzinfo=timezone.utc)
     assert abs(expected - actual) < timedelta(seconds=1)
+
+
+def test_discovery_walks_pages_so_the_pool_restocks(db, tmp_env):
+    """Always reading page 1 meant the shelf could never be refilled."""
+    from app.db.models import User
+    from app.services.repo_discovery import discover_for_user
+
+    user = db.query(User).first()
+    seen_pages = []
+
+    def _search(_self, _query, *, sort="updated", per_page=50, page=1):
+        seen_pages.append(page)
+        return {"total_count": 0, "items": []}
+
+    with patch("app.services.repo_discovery.GitHubClient.search_repositories", _search):
+        for _ in range(3):
+            discover_for_user(db, user)
+
+    assert seen_pages == [1, 2, 3]
