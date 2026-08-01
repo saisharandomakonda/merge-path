@@ -43,6 +43,9 @@ uvicorn app.main:app --reload --port 8000
 # Worker
 arq app.pipeline.worker.WorkerSettings
 
+# Outbox worker (separate process — the only path that writes to GitHub)
+arq app.pipeline.worker.OutboxWorkerSettings
+
 # Tests
 pytest -x
 pytest --cov=app --cov-report=term-missing
