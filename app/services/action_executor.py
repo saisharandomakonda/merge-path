@@ -330,7 +330,7 @@ def revive_recoverable_failures(db: Session, *, limit: int = 50) -> dict[str, An
         .limit(limit)
         .all()
     )
-    revived = [a.id for a in rows if str(a.last_error_code or "").startswith(_REVIVABLE_PREFIXES)]
+    revived = [a.id for a in rows if _is_revivable(str(a.last_error_code or ""))]
     for action in rows:
         if action.id in revived:
             action.status = "requested"
