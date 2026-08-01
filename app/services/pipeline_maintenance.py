@@ -186,6 +186,68 @@ def _schedule_autonomous_contributions() -> dict[str, Any]:
         db.close()
 
 
+def _ensure_supply(autonomy: dict[str, Any]) -> dict[str, Any]:
+    """Never-idle watchdog: if the scheduler starved, replenish immediately.
+
+    An empty candidate pool used to mean hours of silence until the next
+    rescan cron. Owner directive: the system must not sit idle — so when a
+    sweep schedules nothing and no contribution work is in flight, the stalest
+    repos are rescanned right now (bounded, with a per-repo interval floor so
+    a persistently dry pool cannot turn into rescan churn).
+    """
+    if autonomy.get("scheduled", 0) > 0:
+        return {"triggered": False, "reason": "scheduler_found_work"}
+    db = session_scope()
+    queued: list[int] = []
+    try:
+        inflight = (
+            db.query(PipelineRun)
+            .filter(
+                PipelineRun.kind.in_(("contribution", "issue_fix")),
+                PipelineRun.status.in_(_ACTIVE_STATUSES),
+            )
+            .count()
+        )
+        if inflight > 0:
+            return {"triggered": False, "reason": "work_in_flight"}
+        now = _utcnow()
+        floor = now - timedelta(minutes=settings.supply_rescan_min_interval_minutes)
+        backlog_limit = max(settings.max_concurrent_runs * 4, settings.max_concurrent_runs)
+        active_runs = (
+            db.query(PipelineRun).filter(PipelineRun.status.in_(_ACTIVE_STATUSES)).count()
+        )
+        capacity = max(0, min(settings.promotion_batch_size, backlog_limit - active_runs))
+        if capacity == 0:
+            return {"triggered": False, "reason": "backlog_full"}
+        repos = (
+            db.query(Repository)
+            .filter(Repository.paused.is_(False))
+            .order_by(Repository.id)
+            .all()
+        )
+        stalest = sorted(
+            (r for r in repos if not _has_active_run(db, r.id)),
+            key=lambda r: _latest_successful_onboarding_at(db, r.id) or datetime.min.replace(tzinfo=UTC),
+        )
+        for repo in stalest:
+            if len(queued) >= capacity:
+                break
+            last = _latest_successful_onboarding_at(db, repo.id)
+            if last is not None and last > floor:
+                continue
+            enqueue_run(db, repo_id=repo.id, kind="rescan")
+            queued.append(repo.id)
+        db.commit()
+    except Exception as exc:  # keep maintenance alive; retried next sweep
+        _log.warning("supply watchdog failed: %s", exc)
+        return {"triggered": False, "error": type(exc).__name__}
+    finally:
+        db.close()
+    if queued:
+        _log.info("supply watchdog queued rescans: %s", queued)
+    return {"triggered": bool(queued), "rescans_queued": queued}
+
+
 def _run_action_executor() -> dict[str, Any]:
     """F1/Q7: queue allowed proposals and execute the outbox."""
     from app.services.action_executor import run_action_executor
