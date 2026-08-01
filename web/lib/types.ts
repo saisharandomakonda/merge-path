@@ -220,6 +220,12 @@ export type PulseSummary = {
     repos_resting: number;
     candidates_waiting: number;
   };
+  health?: {
+    verdict: "healthy" | "recovering" | "stalled" | "unknown" | "error";
+    checked_at: string | null;
+    first_broken_link: string | null;
+    actions_taken: string[];
+  };
   windows: PulseWindow[];
 };
 

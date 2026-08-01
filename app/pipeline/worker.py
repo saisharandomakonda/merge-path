@@ -53,12 +53,12 @@ try:
     from app.pipeline.discovery_worker import discover_repos
     from app.pipeline.queue import run_pipeline_arq
     from app.pipeline.traction_worker import poll_traction
+    from app.services.autonomy_doctor import autonomy_doctor_job
     from app.services.discussion_engager import run_discussion_engager
     from app.services.engagement_poller import auto_kickoff_engagement, poll_engagement
     from app.services.engagement_results import sync_engagement_results
     from app.services.event_ingress import poll_event_ingress_job
     from app.services.operations_health import record_worker_heartbeat
-    from app.services.autonomy_doctor import autonomy_doctor_job
     from app.services.outcome_observer import sync_outcome_observer
     from app.services.pipeline_maintenance import maintain_working_pool
     from app.services.style_learner import propose_style_policy_job

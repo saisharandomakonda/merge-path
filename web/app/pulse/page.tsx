@@ -167,6 +167,37 @@ export default function PulseSummaryPage() {
         )}
       </section>
 
+      {summary.health && summary.health.verdict !== "unknown" && (
+        <section
+          aria-label="Self-check"
+          className={`rounded-md border px-3 py-3 ${
+            summary.health.verdict === "healthy"
+              ? "border-forest/40 bg-forest/10"
+              : summary.health.verdict === "recovering"
+                ? "border-amber/50 bg-amber/10"
+                : "border-oxblood/50 bg-oxblood/10"
+          }`}
+        >
+          <div className="text-[11px] uppercase tracking-wide text-gray-500">
+            Hourly self-check
+          </div>
+          <p className="mt-1 text-sm text-ink">
+            {summary.health.verdict === "healthy"
+              ? "Working normally — output in the last hour."
+              : summary.health.verdict === "recovering"
+                ? `Stall detected at "${summary.health.first_broken_link}" — repairing.`
+                : `Stalled at "${summary.health.first_broken_link}" — no automatic fix available.`}
+          </p>
+          {summary.health.actions_taken.length > 0 && (
+            <ul className="mt-2 space-y-0.5 text-[12px] text-gray-600">
+              {summary.health.actions_taken.map((action) => (
+                <li key={action}>· {action}</li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
+
       <section
         aria-label="Working pool"
         className="rounded-md border border-edge bg-surface px-3 py-3"
