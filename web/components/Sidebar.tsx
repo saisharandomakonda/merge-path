@@ -37,6 +37,9 @@ export function Sidebar() {
     return () => document.removeEventListener("keydown", closeOnEscape);
   }, [mobileOpen]);
 
+  // Pulse is a standalone mobile shell with its own header and tab bar.
+  if (pathname.startsWith("/pulse")) return null;
+
   return (
     <>
       <header className="mobile-header lg:hidden">
