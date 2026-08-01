@@ -122,6 +122,10 @@ def execute_public_action(
     action.github_resource_id = resource_id
     action.github_url = url
     action.executed_at = datetime.now(UTC)
+    if action.action_type == "open_pr":
+        _record_pull_request_opened(
+            db, proposal=proposal, resource_id=resource_id, url=url
+        )
     db.flush()
     _log.info(
         "public_action_succeeded",
