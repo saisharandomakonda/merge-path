@@ -112,6 +112,27 @@ tests/               # pytest
   no claims beyond recorded evidence, no competing PR on an issue with a linked
   PR, daily global + per-repo action caps in `action_executor`.
 - SSE endpoint reads from Redis pubsub + replays last 200 logs from DB on connect. See `specs/05`. Don't add WebSockets.
+- **Two worker processes, deliberately.** `WorkerSettings` runs the pipeline;
+  `OutboxWorkerSettings` (queue `mergepath:outbox`) is the only sender, one
+  action per minute, and also hosts the hourly `autonomy_doctor`. Never move
+  sending back into the main worker: contribution runs fill every slot, arq
+  then starts no jobs at all — including crons — and output goes to zero for
+  hours. Cron entrypoints must call `await offload(<fn>_sync)`; awaiting the
+  sync body inline blocks arq's single event loop.
+- **Validation is differential, never absolute.** A patch fails only for what
+  it *introduces*: lint findings absent from the stashed baseline, or test
+  failures beyond the baseline count. "We could not run it" (no toolchain, no
+  baseline) is recorded honestly and never counted against the patch — but it
+  must then never be claimed as validation in the PR body either. See
+  `services/differential_validation.py`.
+- **Our scaffolding must never enter a patch commit.** `.mergepath-venv/` and
+  friends go in `.git/info/exclude` (never the repo's own `.gitignore`), and
+  `reset_to_base` runs before every patch so one clone reused across issues
+  cannot carry the previous fix into the next PR.
+- **Repos whose CONTRIBUTING requires AI disclosure are skipped entirely**
+  (`repo_requires_ai_disclosure`). Their rules and the owner's "no AI
+  references in our content" rule cannot both hold, so we post nothing there.
+  Never resolve this by injecting a disclosure or by posting without one.
 
 ## When stuck
 
