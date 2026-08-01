@@ -213,11 +213,20 @@ def execute_requested_actions(db: Session, *, limit: int = 5) -> dict[str, Any]:
         .limit(limit)
         .all()
     )
+    import time
+
     for action in rows:
         cap = _cap_reached(db, action)
         if cap is not None:
             capped.append({"action_id": action.id, "cap": cap})
             continue
+        if executed:
+            # GitHub's secondary limit allows roughly 80 content creations per
+            # hour and hard-403s bursts. Pacing sends inside the sweep keeps
+            # throughput at the platform maximum without tripping abuse
+            # detection (observed 2026-08-01: a 2-minute burst of 80 drew
+            # `forbidden` on everything after ~top-40).
+            time.sleep(4)
         try:
             result = execute_public_action(db, public_action_id=action.id)
             executed.append(

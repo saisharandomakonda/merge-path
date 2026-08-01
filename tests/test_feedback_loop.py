@@ -160,3 +160,26 @@ def test_pulse_endpoints_expose_posts_and_responses(client):
     payload = feed.json()
     assert isinstance(payload["items"], list)
     assert "next_before" in payload and isinstance(payload["total"], int)
+
+
+def test_one_broken_action_never_blocks_the_rest_of_the_outbox(db, monkeypatch):
+    """A push failure (missing branch) fails that action, not the sweep."""
+    from app.config import settings as app_settings
+    from app.services.action_executor import execute_requested_actions, queue_allowed_proposals
+
+    monkeypatch.setattr(app_settings, "github_writes_enabled", True)
+    patch_github(monkeypatch)
+    monkeypatch.setattr(
+        "app.services.public_action_gateway.push_branch_to_fork",
+        lambda repo, branch, **kw: (_ for _ in ()).throw(RuntimeError("branch push failed")),
+    )
+    _allowed_proposal(db)  # open_pr proposal whose push will fail
+    assert len(queue_allowed_proposals(db)) == 1
+
+    result = execute_requested_actions(db)
+
+    assert result["failed"], "the broken action must be recorded as failed"
+    assert result["writes_disabled"] is False
+    broken = db.query(PublicAction).one()
+    assert broken.status == "failed"
+    assert (broken.last_error_code or "").startswith("local:")
