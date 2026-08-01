@@ -230,8 +230,32 @@ def prepare_for_issue(repo_id: int, issue_id: int, run_id: int) -> None:
             pr.fork_branch_sha = sha or pr.fork_branch_sha
         db.commit()
         emit_log(run_id, "info", f"prepared locally: branch {branch}", stage="prepare_branch")
+        _publish_branch_now(repo, branch, run_id)
     finally:
         db.close()
+
+
+def _publish_branch_now(repo: Repository, branch: str, run_id: int) -> None:
+    """Push the prepared branch to the fork straight away.
+
+    Pushing a branch is not a public action — nobody is notified, nothing
+    appears on the upstream project. Deferring it to PR-open time meant the
+    branch had to survive in a disposable checkout for minutes or hours; when
+    the janitor pruned that clone the branch vanished and the pull request
+    could never be opened (observed 2026-08-01: 6 approved PRs, 0 opened).
+    """
+    if not settings.github_writes_enabled:
+        return
+    try:
+        push_branch_to_fork(repo, branch)
+        emit_log(run_id, "info", f"branch pushed to fork: {branch}", stage="prepare_branch")
+    except Exception as exc:  # the gateway retries at PR time
+        emit_log(
+            run_id,
+            "warn",
+            f"branch push deferred: {type(exc).__name__}: {str(exc)[:120]}",
+            stage="prepare_branch",
+        )
 
 
 def push_for_issue(repo_id: int, issue_id: int, run_id: int) -> None:
