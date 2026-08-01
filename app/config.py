@@ -76,6 +76,11 @@ class Settings(BaseSettings):
     # Issue eligibility: score cutoff below which an issue is parked as
     # low_score (pre-volume hard-coded value: 40).
     min_issue_score: int = 20
+    # Working pool rotation: an exhausted repo rests, freeing its slot for a
+    # fresh one, and comes back after the cooldown to re-check for new issues.
+    pool_exhausted_cooldown_hours: int = 8
+    # Only retire on an empty result we can trust — i.e. a recent rescan.
+    pool_index_freshness_minutes: int = 120
     # Never-idle watchdog: when the scheduler finds no candidate anywhere and
     # nothing is in flight, rescan the stalest repos immediately instead of
     # waiting for the 6-hour cron. Per-repo floor between such rescans:
