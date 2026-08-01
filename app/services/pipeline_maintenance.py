@@ -297,6 +297,9 @@ def maintain_working_pool_sync() -> dict[str, Any]:
     retried = retry_due_failed_runs_sync()
     promotion_sweep = _promote_follow_through_obligations()
     withdrawal_sweep = _draft_promise_withdrawals()
+    # Rotate before scheduling so a slot freed this sweep can be filled and
+    # a newly promoted repo can be scheduled in the same cycle.
+    rotation_sweep = _rotate_working_pool()
     autonomy_sweep = _schedule_autonomous_contributions()
     executor_sweep = _run_action_executor()
     db = session_scope()
