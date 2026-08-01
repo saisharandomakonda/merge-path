@@ -54,16 +54,21 @@ def validation_line(db, patch: Patch | None) -> str:
         .order_by(ValidationResult.id.desc())
         .all()
     )
+    # "Passed" is not the same fact as "compared against a baseline". A run
+    # that passed only because we could not establish a baseline proves
+    # nothing, and saying otherwise is a claim beyond the recorded evidence.
+    unproven = {"baseline_unavailable", "lint_baseline_unavailable"}
     claims: list[str] = []
     for row in rows:
-        if row.command == "test" and row.passed:
-            if str(row.stderr or "").startswith("tests_not_runnable_locally"):
+        reason = str(row.stderr or "")
+        if not row.passed or reason in unproven:
+            continue
+        if row.command == "test":
+            if reason.startswith("tests_not_runnable_locally"):
                 continue  # never claim a suite we could not run
             if row.command_text and "(not run)" not in row.command_text:
                 claims.append(f"Ran `{row.command_text}` locally with no new failures.")
-        elif row.command == "lint" and row.passed and row.command_text:
-            if str(row.stderr or "") == "lint_baseline_unavailable":
-                continue  # passed for want of a baseline, not for being clean
+        elif row.command == "lint" and row.command_text:
             claims.append(f"`{row.command_text}` reports no new findings on the changed files.")
         if len(claims) == 2:
             break
