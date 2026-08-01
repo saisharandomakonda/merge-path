@@ -197,6 +197,44 @@ def _cap_reached(db: Session, action: PublicAction) -> str | None:
     return None
 
 
+RATE_LIMIT_COOLDOWN_KEY = "outbox:rate_limit_cooldown_until"
+RATE_LIMIT_COOLDOWN_MINUTES = 20
+
+
+def _cooldown_active(db: Session) -> int:
+    """Minutes left on the secondary-rate-limit pause, 0 if none."""
+    from datetime import UTC, datetime
+
+    from app.db.models import SettingKV
+
+    row = db.query(SettingKV).filter(SettingKV.key == RATE_LIMIT_COOLDOWN_KEY).first()
+    until = (row.value or {}).get("until") if row else None
+    if not until:
+        return 0
+    try:
+        stamp = datetime.fromisoformat(str(until))
+    except ValueError:
+        return 0
+    if stamp.tzinfo is None:
+        stamp = stamp.replace(tzinfo=UTC)
+    remaining = (stamp - datetime.now(UTC)).total_seconds()
+    return max(0, int(remaining // 60) + 1) if remaining > 0 else 0
+
+
+def _start_cooldown(db: Session) -> None:
+    from datetime import UTC, datetime, timedelta
+
+    from app.db.models import SettingKV
+
+    until = (datetime.now(UTC) + timedelta(minutes=RATE_LIMIT_COOLDOWN_MINUTES)).isoformat()
+    row = db.query(SettingKV).filter(SettingKV.key == RATE_LIMIT_COOLDOWN_KEY).first()
+    if row is None:
+        db.add(SettingKV(key=RATE_LIMIT_COOLDOWN_KEY, value={"until": until}))
+    else:
+        row.value = {"until": until}
+    _log.warning("outbox paused %d min: GitHub secondary rate limit", RATE_LIMIT_COOLDOWN_MINUTES)
+
+
 def execute_requested_actions(db: Session, *, limit: int = 5) -> dict[str, Any]:
     """Drive requested outbox rows through the gateway, honouring daily caps.
 
@@ -206,6 +244,18 @@ def execute_requested_actions(db: Session, *, limit: int = 5) -> dict[str, Any]:
     executed: list[dict[str, Any]] = []
     failed: list[int] = []
     capped: list[dict[str, Any]] = []
+    # Retrying into an active secondary rate limit is what extends it. GitHub
+    # answered "later"; asking again every minute burns attempts against
+    # max_action_retries until real work is retired as permanently failed.
+    cooling = _cooldown_active(db)
+    if cooling:
+        return {
+            "executed": [],
+            "failed": [],
+            "capped": [],
+            "writes_disabled": False,
+            "rate_limit_cooldown_minutes": cooling,
+        }
     rows = (
         db.query(PublicAction)
         .filter(PublicAction.status == "requested")
