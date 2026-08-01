@@ -260,5 +260,8 @@ def run_action_executor(db: Session) -> dict[str, Any]:
         return {"enabled": False, "queued": [], "executed": [], "failed": []}
     reviewed = review_pending_proposals(db, limit=40)
     queued = queue_allowed_proposals(db, limit=40)
-    result = execute_requested_actions(db, limit=40)
+    # 6 sends per 5-minute sweep = 72/hour, just under GitHub's ~80/hour
+    # content-creation ceiling. This is the platform's physics, not a policy
+    # cap: bursting past it draws `forbidden` and risks an account flag.
+    result = execute_requested_actions(db, limit=6)
     return {"enabled": True, "reviewed": reviewed, "queued": queued, **result}
