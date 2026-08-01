@@ -81,6 +81,12 @@ class Settings(BaseSettings):
     pool_exhausted_cooldown_hours: int = 8
     # Only retire on an empty result we can trust — i.e. a recent rescan.
     pool_index_freshness_minutes: int = 120
+    # Workspace janitor. A 50-repo working pool holds 50 git clones; on
+    # 2026-08-01 that filled the disk and SQLite began failing every write,
+    # which wedged the API. Clones are disposable (ensure_clone re-creates
+    # them), so they are pruned back automatically under disk pressure.
+    workspace_prune_threshold_percent: int = 72
+    workspace_prune_target_percent: int = 55
     # Never-idle watchdog: when the scheduler finds no candidate anywhere and
     # nothing is in flight, rescan the stalest repos immediately instead of
     # waiting for the 6-hour cron. Per-repo floor between such rescans:
