@@ -218,6 +218,10 @@ def label_observed_event(db: Session, event: ObservedEvent) -> OutcomeLabel:
 
 def _classify_event(event: ObservedEvent) -> tuple[str, list[str], str]:
     payload = event.raw_payload_redacted or {}
+    if event.event_type == "our_comment_removed":
+        # Strongest possible negative outcome: the maintainer (or GitHub spam
+        # filtering) took our comment down. Always operator-visible.
+        return "our_comment_removed", ["comment_deleted_or_hidden"], "operator"
     if event.event_type in {"issue_comment", "pr_comment"}:
         association = str(payload.get("author_association") or "NONE").upper()
         kind = _comment_kind(payload, association)
