@@ -126,7 +126,10 @@ def _check_infrastructure(db: Session, dx: Diagnosis) -> None:
 
 def _check_outbox(db: Session, dx: Diagnosis) -> None:
     """The last mile: rows that should have reached GitHub but did not."""
-    from app.services.action_executor import reconcile_inflight_actions
+    from app.services.action_executor import (
+        reconcile_inflight_actions,
+        revive_recoverable_failures,
+    )
 
     stranded = (
         db.query(PublicAction)
