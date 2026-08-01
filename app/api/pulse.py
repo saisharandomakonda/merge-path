@@ -1,0 +1,228 @@
+"""Pulse endpoints — what the system posted, and what came back.
+
+Feeds the installable Pulse dashboard. Read-only aggregations over the same
+tables the gateway and the outcome observer write, so the numbers are the
+system's real footprint rather than a parallel bookkeeping.
+"""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+from fastapi import APIRouter, Depends, Query
+from sqlalchemy.orm import Session
+
+from app.api.auth import current_user
+from app.db.models import (
+    ActionProposal,
+    Issue,
+    ObservedEvent,
+    PublicAction,
+    PullRequest,
+    Repository,
+    User,
+)
+from app.db.session import get_db
+
+router = APIRouter()
+
+COMMENT_TYPES = ("ask_one_question", "reply_to_review")
+_WINDOWS: tuple[tuple[str, str, int], ...] = (
+    ("1h", "Last hour", 1),
+    ("5h", "Last 5 hours", 5),
+    ("24h", "Last 24 hours", 24),
+    ("7d", "Last 7 days", 24 * 7),
+)
+_REPLY_TYPES = ("issue_comment", "pr_comment")
+
+
+def _repo_ids(db: Session, user: User) -> list[int]:
+    return [row[0] for row in db.query(Repository.id).filter(Repository.user_id == user.id)]
+
+
+def _window_counts(db: Session, *, repo_ids: list[int], since: datetime) -> dict[str, int]:
+    actions = (
+        db.query(PublicAction)
+        .join(ActionProposal, ActionProposal.id == PublicAction.proposal_id)
+        .filter(
+            ActionProposal.repo_id.in_(repo_ids),
+            PublicAction.executed_at.isnot(None),
+            PublicAction.executed_at >= since,
+            PublicAction.status == "succeeded",
+        )
+        .all()
+    )
+    failed = (
+        db.query(PublicAction)
+        .join(ActionProposal, ActionProposal.id == PublicAction.proposal_id)
+        .filter(
+            ActionProposal.repo_id.in_(repo_ids),
+            PublicAction.status == "failed",
+            PublicAction.requested_at >= since,
+        )
+        .count()
+    )
+    events = (
+        db.query(ObservedEvent)
+        .filter(
+            ObservedEvent.repo_id.in_(repo_ids),
+            ObservedEvent.occurred_at >= since,
+        )
+        .all()
+    )
+    mentions = sum(
+        1
+        for event in events
+        if event.event_type in _REPLY_TYPES
+        and bool((event.raw_payload_redacted or {}).get("mentions_us"))
+    )
+    merged = (
+        db.query(PullRequest)
+        .filter(
+            PullRequest.repo_id.in_(repo_ids),
+            PullRequest.merged_at.isnot(None),
+            PullRequest.merged_at >= since,
+        )
+        .count()
+    )
+    return {
+        "comments_posted": sum(1 for a in actions if a.action_type in COMMENT_TYPES),
+        "prs_opened": sum(1 for a in actions if a.action_type == "open_pr"),
+        "prs_merged": merged,
+        "replies_received": sum(1 for e in events if e.event_type in _REPLY_TYPES),
+        "mentions": mentions,
+        "reviews_received": sum(
+            1 for e in events if e.event_type in ("pr_review", "pr_review_request")
+        ),
+        "negative_signals": sum(
+            1
+            for e in events
+            if e.label is not None and e.label.label in ("hostile", "rejection", "stop")
+        ),
+        "comments_removed": sum(1 for e in events if e.event_type == "our_comment_removed"),
+        "actions_failed": failed,
+    }
+
+
+@router.get("/pulse/summary")
+def pulse_summary(
+    db: Session = Depends(get_db),
+    user: User = Depends(current_user),
+) -> dict[str, Any]:
+    now = datetime.now(UTC)
+    repo_ids = _repo_ids(db, user)
+    if not repo_ids:
+        repo_ids = [-1]
+    windows = [
+        {
+            "key": key,
+            "label": label,
+            **_window_counts(db, repo_ids=repo_ids, since=now - timedelta(hours=hours)),
+        }
+        for key, label, hours in _WINDOWS
+    ]
+    return {
+        "generated_at": now.isoformat(),
+        "pool": {
+            "repos_active": (
+                db.query(Repository)
+                .filter(Repository.user_id == user.id, Repository.paused.is_(False))
+                .count()
+            ),
+            "issues_indexed": db.query(Issue).filter(Issue.repo_id.in_(repo_ids)).count(),
+            "prs_open": (
+                db.query(PullRequest)
+                .filter(
+                    PullRequest.repo_id.in_(repo_ids),
+                    PullRequest.opened_at.isnot(None),
+                    PullRequest.merged_at.is_(None),
+                    PullRequest.closed_at.is_(None),
+                )
+                .count()
+            ),
+        },
+        "windows": windows,
+    }
+
+
+@router.get("/pulse/comments")
+def pulse_comments(
+    db: Session = Depends(get_db),
+    user: User = Depends(current_user),
+    limit: int = Query(default=30, ge=1, le=100),
+    before: int | None = Query(default=None),
+) -> dict[str, Any]:
+    """The exact comments the system posted, newest first."""
+    repo_ids = _repo_ids(db, user) or [-1]
+    query = (
+        db.query(PublicAction, ActionProposal)
+        .join(ActionProposal, ActionProposal.id == PublicAction.proposal_id)
+        .filter(
+            ActionProposal.repo_id.in_(repo_ids),
+            PublicAction.action_type.in_(COMMENT_TYPES),
+            PublicAction.status.in_(("succeeded", "failed")),
+        )
+    )
+    total = query.count()
+    if before is not None:
+        query = query.filter(PublicAction.id < before)
+    rows = query.order_by(PublicAction.id.desc()).limit(limit).all()
+
+    repos = {r.id: r for r in db.query(Repository).filter(Repository.id.in_(repo_ids))}
+    items: list[dict[str, Any]] = []
+    for action, proposal in rows:
+        repo = repos.get(proposal.repo_id)
+        issue = db.get(Issue, proposal.issue_id) if proposal.issue_id else None
+        payload = proposal.payload or {}
+        events = (
+            db.query(ObservedEvent)
+            .filter(
+                ObservedEvent.issue_id == proposal.issue_id,
+                ObservedEvent.event_type.in_(_REPLY_TYPES),
+            )
+            .order_by(ObservedEvent.occurred_at.desc())
+            .all()
+            if proposal.issue_id
+            else []
+        )
+        removed = (
+            db.query(ObservedEvent)
+            .filter(
+                ObservedEvent.event_type == "our_comment_removed",
+                ObservedEvent.subject_external_id
+                == f"our-comment-removed:{action.github_resource_id}",
+            )
+            .first()
+            if action.github_resource_id
+            else None
+        )
+        latest = events[0].raw_payload_redacted if events else None
+        state = "failed" if action.status == "failed" else ("removed" if removed else "live")
+        items.append(
+            {
+                "id": action.id,
+                "kind": action.action_type,
+                "repo": f"{repo.upstream_owner}/{repo.upstream_name}" if repo else None,
+                "issue_number": issue.github_number if issue else payload.get("issue_number"),
+                "issue_title": issue.title if issue else None,
+                "issue_url": issue.github_url if issue else None,
+                "body": payload.get("body") or "",
+                "url": action.github_url,
+                "posted_at": action.executed_at.isoformat() if action.executed_at else None,
+                "replies": len(events),
+                "mentions": sum(
+                    1
+                    for e in events
+                    if bool((e.raw_payload_redacted or {}).get("mentions_us"))
+                ),
+                "last_reply_excerpt": (latest or {}).get("body_excerpt"),
+                "last_reply_author": ((latest or {}).get("user") or {}).get("login"),
+                "state": state,
+            }
+        )
+    return {
+        "items": items,
+        "next_before": rows[-1][0].id if len(rows) == limit else None,
+        "total": total,
+    }
