@@ -101,18 +101,37 @@ def ensure_environment(
     else:
         commands = list(install_commands or [])
 
-    for command in commands:
-        result = runner.run(command, cwd=root, timeout=INSTALL_TIMEOUT_SECONDS, env=env)
-        steps.append(
-            {
-                "step": command,
-                "ok": result.exit_code == 0,
-                "exit_code": result.exit_code,
-                "detail": (result.stderr or result.stdout)[-300:],
-            }
-        )
-        if result.timed_out:
-            return {"ready": False, "skipped": False, "reason": "install_timeout", "steps": steps}
+    # Installers unpack multi-gigabyte wheels into TMPDIR and, when the install
+    # timeout kills them mid-download, leave the unpack directory behind. On
+    # 2026-08-01 that leak reached 30 GB of /tmp/pip-unpack-* and filled the
+    # disk, after which SQLite failed every write. Pointing TMPDIR inside the
+    # checkout keeps the debris with the clone the janitor already prunes, and
+    # the cache is disabled so a shared cache cannot grow without bound either.
+    scratch = root / _INSTALL_TMP
+    scratch.mkdir(parents=True, exist_ok=True)
+    env["TMPDIR"] = str(scratch)
+    env["PIP_NO_CACHE_DIR"] = "1"
+    env["PIP_DISABLE_PIP_VERSION_CHECK"] = "1"
+    try:
+        for command in commands:
+            result = runner.run(command, cwd=root, timeout=INSTALL_TIMEOUT_SECONDS, env=env)
+            steps.append(
+                {
+                    "step": command,
+                    "ok": result.exit_code == 0,
+                    "exit_code": result.exit_code,
+                    "detail": (result.stderr or result.stdout)[-300:],
+                }
+            )
+            if result.timed_out:
+                return {
+                    "ready": False,
+                    "skipped": False,
+                    "reason": "install_timeout",
+                    "steps": steps,
+                }
+    finally:
+        shutil.rmtree(scratch, ignore_errors=True)
 
     # Success is judged by tool resolution, not by installer exit codes: many
     # projects have one optional install command that fails harmlessly.
