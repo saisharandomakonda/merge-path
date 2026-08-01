@@ -27,6 +27,7 @@ from app.db.models import (
 )
 from app.db.session import get_db
 from app.services.reply_signals import NEGATIVE_SIGNALS
+from app.services.working_pool import EXHAUSTED_REASON
 
 router = APIRouter()
 
