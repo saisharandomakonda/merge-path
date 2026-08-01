@@ -324,6 +324,10 @@ class GitHubClient:
                 return int(m.group(1))
         return len(body)
 
+    def get_issue_comment(self, full_name: str, comment_id: int) -> dict[str, Any]:
+        """Read one issue comment. A 404 means it was deleted or hidden."""
+        return self._request("GET", f"/repos/{full_name}/issues/comments/{comment_id}").body or {}
+
     def create_issue_comment(self, full_name: str, issue_number: int, body: str) -> dict[str, Any]:
         return self._request(
             "POST", f"/repos/{full_name}/issues/{issue_number}/comments", json={"body": body}
