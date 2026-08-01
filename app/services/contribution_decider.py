@@ -111,6 +111,13 @@ def _decide(db: Session, *, repo: Repository, issue: Issue) -> ContributionDecis
         return _skip("repository_paused")
     if issue.github_state and issue.github_state != "open":
         return _skip("issue_not_open")
+    if _requires_ai_disclosure(db, repo.id):
+        # These repositories' own CONTRIBUTING files require every AI-assisted
+        # submission to say so. The owner's standing rule is that none of our
+        # GitHub content carries that notice. Both cannot hold at once, and the
+        # only honest resolution is to leave these projects alone: we never
+        # post a submission that omits a disclosure the project demands.
+        return _skip("repo_requires_ai_disclosure")
 
     investigation = (
         db.query(IssueInvestigation)
