@@ -77,26 +77,17 @@ def test_notification_on_our_pr_resolves_to_that_pr(db):
 
 def test_deleted_comment_becomes_an_observation(db, monkeypatch):
     """G3: a maintainer removing our comment is the strongest negative signal."""
-    from app.db.models import ActionProposal
     from app.services.outcome_observer import _observe_our_comment_health
+    from tests.test_action_ledger import _ledger_context
 
-    repo, _issue = _repo_and_issue(db)
-    proposal = ActionProposal(
-        repo_id=repo.id,
-        action_type="silent_skip",
-        payload={},
-        payload_hash="h",
-        risk_tier="medium",
-    )
-    db.add(proposal)
-    db.flush()
+    repo, _issue, _playbook, policy, evidence, proposal = _ledger_context(db)
     action = PublicAction(
         proposal_id=proposal.id,
         action_type="ask_one_question",
         status="succeeded",
         idempotency_key="k-removed",
-        policy_version_id=1,
-        evidence_content_hash="e" * 64,
+        policy_version_id=policy.id,
+        evidence_content_hash=evidence.content_hash,
         requested_at=datetime.now(UTC),
         executed_at=datetime.now(UTC) - timedelta(hours=2),
         github_resource_id="555",
