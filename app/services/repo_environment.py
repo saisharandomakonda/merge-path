@@ -50,6 +50,19 @@ def environment_for(root: Path) -> dict[str, str]:
         env["PATH"] = f"{bindir}{os.pathsep}{env.get('PATH', '')}"
         env["VIRTUAL_ENV"] = str(root / VENV_DIRNAME)
         env.pop("PYTHONHOME", None)
+    # Every child command in a checkout gets its scratch inside that checkout.
+    # Installers unpack multi-gigabyte wheels into TMPDIR and abandon the
+    # directory when a timeout kills them; pointed at the shared /tmp that
+    # debris reached 30 GB and filled the disk, after which SQLite failed every
+    # write. Contained here it dies with the clone the janitor already prunes.
+    scratch = root / _INSTALL_TMP
+    try:
+        scratch.mkdir(parents=True, exist_ok=True)
+        env["TMPDIR"] = str(scratch)
+    except OSError:
+        pass
+    env["PIP_NO_CACHE_DIR"] = "1"
+    env["PIP_DISABLE_PIP_VERSION_CHECK"] = "1"
     return env
 
 

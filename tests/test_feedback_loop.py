@@ -191,3 +191,36 @@ def test_one_broken_action_never_blocks_the_rest_of_the_outbox(db, monkeypatch):
     db.flush()
     execute_requested_actions(db)
     assert db.query(PublicAction).one().status == "failed", "retries must be bounded"
+
+
+def test_an_unpushable_branch_is_retired_not_retried(db, monkeypatch):
+    """A push GitHub rejects for an oversized blob fails identically forever."""
+    from app.config import settings as app_settings
+    from app.services.action_executor import (
+        execute_requested_actions,
+        queue_allowed_proposals,
+        revive_recoverable_failures,
+    )
+    from app.services.public_action_gateway import UNPUSHABLE_BRANCH_CODE
+
+    monkeypatch.setattr(app_settings, "github_writes_enabled", True)
+    patch_github(monkeypatch)
+    monkeypatch.setattr(
+        "app.services.public_action_gateway.push_branch_to_fork",
+        lambda repo, branch, **kw: (_ for _ in ()).throw(
+            RuntimeError(
+                "branch push failed: remote: error: File .mergepath-venv/x is 300.00 MB; "
+                "this exceeds GitHub's file size limit. See https://gh.io/lfs"
+            )
+        ),
+    )
+    _allowed_proposal(db)
+    assert len(queue_allowed_proposals(db)) == 1
+
+    execute_requested_actions(db)
+    action = db.query(PublicAction).one()
+    assert action.status == "failed", "must not retry a structurally bad push"
+    assert action.last_error_code == UNPUSHABLE_BRANCH_CODE
+
+    # And the revival sweep must leave it alone rather than loop it forever.
+    assert revive_recoverable_failures(db)["revived"] == 0
