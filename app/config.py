@@ -73,6 +73,13 @@ class Settings(BaseSettings):
     # Reproduced-or-investigated but no PR path → share the evidence as one
     # short comment ending in a single question, through the full review chain.
     evidence_comments_enabled: bool = True
+    # Issue eligibility: score cutoff below which an issue is parked as
+    # low_score (pre-volume hard-coded value: 40).
+    min_issue_score: int = 20
+    # Never-idle watchdog: when the scheduler finds no candidate anywhere and
+    # nothing is in flight, rescan the stalest repos immediately instead of
+    # waiting for the 6-hour cron. Per-repo floor between such rescans:
+    supply_rescan_min_interval_minutes: int = 45
     # Patch size guardrails and reviewer scope budget.
     max_patch_files: int = 15
     review_scope_max_files: int = 15
