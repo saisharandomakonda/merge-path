@@ -100,6 +100,7 @@ def poll_event_ingress(db: Session, *, client: GitHubClient, limit: int = 50) ->
     """
     from app.services import issue_preflight
     from app.services.engagement_poller import poll_one_issue
+    from app.services.outcome_observer import observe_repository_outcomes
 
     since = _cursor(db) or (datetime.now(UTC) - timedelta(days=2)).strftime("%Y-%m-%dT%H:%M:%SZ")
     try:
