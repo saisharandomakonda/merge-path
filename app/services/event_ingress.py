@@ -45,15 +45,34 @@ def _store_cursor(db: Session, value: str) -> None:
         db.add(SettingKV(key=INGRESS_CURSOR_KEY, value={"v": value}))
 
 
-def _match_issue(db: Session, subject_url: str | None) -> Issue | None:
-    """Resolve a notification subject back to a tracked issue."""
+def _match_target(
+    db: Session, subject_url: str | None
+) -> tuple[str, Issue] | tuple[str, PullRequest] | None:
+    """Resolve a notification subject to a tracked issue or pull request.
+
+    A reply or review on one of *our* pull requests arrives with a ``/pulls/``
+    subject; matching only issues meant every PR conversation was discarded as
+    untracked (feedback-loop gap G2).
+    """
     if not subject_url:
         return None
     m = _ISSUE_URL.search(subject_url)
     if not m:
         return None
-    owner, name, number = m.group(1), m.group(2), int(m.group(3))
-    return (
+    owner, name, kind, number = m.group(1), m.group(2), m.group(3), int(m.group(4))
+    if kind == "pulls":
+        pr = (
+            db.query(PullRequest)
+            .join(Repository, Repository.id == PullRequest.repo_id)
+            .filter(
+                Repository.upstream_owner == owner,
+                Repository.upstream_name == name,
+                PullRequest.upstream_pr_number == number,
+            )
+            .first()
+        )
+        return ("pr", pr) if pr is not None else None
+    issue = (
         db.query(Issue)
         .join(Repository, Repository.id == Issue.repo_id)
         .filter(
@@ -63,6 +82,7 @@ def _match_issue(db: Session, subject_url: str | None) -> Issue | None:
         )
         .first()
     )
+    return ("issue", issue) if issue is not None else None
 
 
 def _sort_key(notification: dict[str, Any]) -> tuple[int, str]:
