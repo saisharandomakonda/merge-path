@@ -186,7 +186,7 @@ def _schedule_autonomous_contributions() -> dict[str, Any]:
         db.close()
 
 
-def _ensure_supply(autonomy: dict[str, Any]) -> dict[str, Any]:
+def _ensure_supply(autonomy: dict[str, Any], *, already_queued: int = 0) -> dict[str, Any]:
     """Never-idle watchdog: if the scheduler starved, replenish immediately.
 
     An empty candidate pool used to mean hours of silence until the next
@@ -197,6 +197,8 @@ def _ensure_supply(autonomy: dict[str, Any]) -> dict[str, Any]:
     """
     if autonomy.get("scheduled", 0) > 0:
         return {"triggered": False, "reason": "scheduler_found_work"}
+    if already_queued > 0:
+        return {"triggered": False, "reason": "sweep_already_queued_work"}
     db = session_scope()
     queued: list[int] = []
     try:
@@ -233,7 +235,9 @@ def _ensure_supply(autonomy: dict[str, Any]) -> dict[str, Any]:
             if len(queued) >= capacity:
                 break
             last = _latest_successful_onboarding_at(db, repo.id)
-            if last is not None and last > floor:
+            if last is None:
+                continue  # never onboarded: the onboarding path owns this repo
+            if last > floor:
                 continue
             enqueue_run(db, repo_id=repo.id, kind="rescan")
             queued.append(repo.id)
@@ -271,7 +275,6 @@ def maintain_working_pool_sync() -> dict[str, Any]:
     promotion_sweep = _promote_follow_through_obligations()
     withdrawal_sweep = _draft_promise_withdrawals()
     autonomy_sweep = _schedule_autonomous_contributions()
-    supply_sweep = _ensure_supply(autonomy_sweep)
     executor_sweep = _run_action_executor()
     db = session_scope()
     try:
@@ -396,6 +399,13 @@ def maintain_working_pool_sync() -> dict[str, Any]:
             _log.info("working-pool maintenance: %s", result)
     finally:
         db.close()
+
+    # Never-idle watchdog runs last: only when this whole sweep produced no
+    # work at all does it force fresh supply.
+    result["supply"] = _ensure_supply(
+        autonomy_sweep,
+        already_queued=int(result.get("onboarding_queued", 0)) + int(result.get("rescans_queued", 0)),
+    )
 
     record_pipeline_maintenance(result)
     return result
