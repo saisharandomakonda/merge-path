@@ -170,6 +170,25 @@ def _draft_promise_withdrawals() -> dict[str, Any]:
         db.close()
 
 
+def _rotate_working_pool() -> dict[str, Any]:
+    """Keep the working pool made of repositories that still have work."""
+    from app.services.working_pool import rotate_working_pool
+
+    db = session_scope()
+    try:
+        user = db.query(User).first()
+        if user is None:
+            return {"retired": [], "revived": [], "promoted": 0}
+        result = rotate_working_pool(db, user)
+        db.commit()
+        return result
+    except Exception as exc:  # keep maintenance alive; rotation retries next sweep
+        _log.warning("working pool rotation failed: %s", exc)
+        return {"retired": [], "revived": [], "promoted": 0, "error": type(exc).__name__}
+    finally:
+        db.close()
+
+
 def _schedule_autonomous_contributions() -> dict[str, Any]:
     """G1: the system picks its own next contribution targets."""
     from app.services.contribution_scheduler import schedule_contributions
