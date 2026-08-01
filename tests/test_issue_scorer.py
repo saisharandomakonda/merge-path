@@ -46,6 +46,40 @@ def test_filtered_thin_body():
 
 
 def test_filtered_paid_service():
+    """Legacy behaviour: outside volume mode the body is scanned too."""
+    from app.config import settings
+
     body = "needs aws credentials and a stripe key to reproduce, see steps to reproduce. " * 5
-    out = _score_issue(_make(body=body), merged_recently=False)
+    original = settings.volume_mode
+    settings.volume_mode = False
+    try:
+        out = _score_issue(_make(body=body), merged_recently=False)
+    finally:
+        settings.volume_mode = original
     assert out[2] == "needs_paid_service"
+
+
+def test_volume_mode_keeps_issues_that_merely_mention_a_paid_service():
+    """A real bug that name-drops AWS in its body is still a real bug.
+
+    Body-wide hint matching rejected the large majority of freshly indexed
+    issues (1,190 of 1,480 on 2026-08-01), starving the pipeline.
+    """
+    from app.config import settings
+
+    body = "crash when uploading to aws s3, steps to reproduce below with a traceback. " * 5
+    original = settings.volume_mode
+    settings.volume_mode = True
+    try:
+        out = _score_issue(_make(body=body), merged_recently=False)
+    finally:
+        settings.volume_mode = original
+    assert out[2] is None
+
+    # ...but the title still gates it: an issue *about* AWS setup is out.
+    settings.volume_mode = True
+    try:
+        titled = _score_issue(_make(title="aws credentials setup", body=body), merged_recently=False)
+    finally:
+        settings.volume_mode = original
+    assert titled[2] == "needs_paid_service"
