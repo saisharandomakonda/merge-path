@@ -86,6 +86,11 @@ _SCAFFOLDING = (
     ".mergepath-install-tmp/",
     ".mergepath-install-ok",
     ".mergepath-baseline*",
+    # Codex writes its structured output into the checkout. `fix_plan.json`
+    # reached a real pull request on 2026-08-01 — our planning artefact
+    # presented to maintainers as part of the fix.
+    "fix_plan.json",
+    "response.txt",
 )
 
 
