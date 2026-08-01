@@ -247,6 +247,7 @@ def prune_workspace(db: Session) -> dict[str, Any]:
         "pruned": pruned,
         "disk_percent_before": round(used, 1),
         "disk_percent_after": round(_disk_percent_used(root), 1),
+        "temp_swept": swept["removed"],
     }
 
 
