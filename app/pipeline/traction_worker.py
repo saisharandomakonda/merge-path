@@ -14,7 +14,9 @@ from app.db.session import session_scope
 
 
 async def poll_traction(ctx: dict[str, Any]) -> dict[str, int]:
-    return poll_traction_sync()
+    from app.pipeline.queue import offload
+
+    return await offload(poll_traction_sync)
 
 
 def poll_traction_sync() -> dict[str, int]:
