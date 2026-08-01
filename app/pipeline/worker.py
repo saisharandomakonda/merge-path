@@ -146,12 +146,16 @@ try:
         ceiling and far above the north star's daily need.
         """
 
-        functions = [run_action_executor_job]
+        functions = [run_action_executor_job, autonomy_doctor_job]
         redis_settings = RedisSettings.from_dsn(settings.redis_url)
         queue_name = "mergepath:outbox"
         max_jobs = 2
         cron_jobs = [
             cron(run_action_executor_job, minute=set(range(60)), run_at_startup=True),
+            # The hourly whole-system self-check lives here, not on the main
+            # worker: the watchdog has to run precisely when the main worker is
+            # in trouble, so it must not share that worker's job slots.
+            cron(autonomy_doctor_job, minute={7}, run_at_startup=True),
         ]
 
 
