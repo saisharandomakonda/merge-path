@@ -55,6 +55,8 @@ def _score_issue(item: dict[str, Any], merged_recently: bool) -> tuple[int, dict
     # 1,480 freshly indexed issues filtered).
     if label_set & _BANNED_LABELS:
         return 0, {}, "banned_label"
+    if label_set & _UI_LABELS:
+        return 0, {}, "ui_or_visual"
     title_l = title.lower()
     hint_scope = title_l if settings.volume_mode else (title + " " + body).lower()
     if any(h in hint_scope for h in _UI_HINTS):
