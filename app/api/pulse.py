@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 from app.api.auth import current_user
 from app.db.models import (
     ActionProposal,
+    DiscoveredRepository,
     Issue,
     ObservedEvent,
     OutcomeLabel,
