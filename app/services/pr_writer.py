@@ -62,6 +62,8 @@ def validation_line(db, patch: Patch | None) -> str:
             if row.command_text and "(not run)" not in row.command_text:
                 claims.append(f"Ran `{row.command_text}` locally with no new failures.")
         elif row.command == "lint" and row.passed and row.command_text:
+            if str(row.stderr or "") == "lint_baseline_unavailable":
+                continue  # passed for want of a baseline, not for being clean
             claims.append(f"`{row.command_text}` reports no new findings on the changed files.")
         if len(claims) == 2:
             break
