@@ -80,14 +80,13 @@ def _deterministic(title_pattern: str, issue: Issue | None, plan: FixPlan | None
         title = title_text[:70]
     if len(title) > 70:
         title = title[:70]
+    del test_command  # claims about validation come from recorded results only
     files = (patch.files_modified or []) if patch else []
-    regression = files[0] if files else "(none)"
-    body = (
-        f"{(plan.approach if plan else 'Smallest tested change for the reported behavior.') or 'Smallest tested change for the reported behavior.'}\n\n"
-        f"Evidence: {(plan.root_cause if plan else 'See the linked issue and evidence bundle.') or 'See the linked issue and evidence bundle.'}\n"
-        f"Validation: `{test_command or 'recorded in the evidence bundle'}`\n"
-        f"Regression coverage: `{regression}`\n"
-    )
+    approach = (plan.approach if plan else "") or "Smallest change that addresses the reported behavior."
+    cause = (plan.root_cause if plan else "") or "See the linked issue."
+    body = f"{approach}\n\nEvidence: {cause}\n"
+    if files:
+        body += f"Files changed: {', '.join(f'`{f}`' for f in files[:5])}\n"
     return title, body
 
 
