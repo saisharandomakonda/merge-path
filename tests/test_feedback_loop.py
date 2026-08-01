@@ -147,7 +147,13 @@ def test_pulse_endpoints_expose_posts_and_responses(client):
             "actions_failed",
         ):
             assert isinstance(window[field], int)
-    assert set(body["pool"]) == {"repos_active", "issues_indexed", "prs_open"}
+    assert set(body["pool"]) == {
+        "repos_active",
+        "issues_indexed",
+        "prs_open",
+        "repos_resting",
+        "candidates_waiting",
+    }
 
     feed = client.get("/api/v1/pulse/comments?limit=5")
     assert feed.status_code == 200
