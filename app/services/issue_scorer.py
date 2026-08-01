@@ -156,7 +156,7 @@ def detect(repo_id: int, run_id: int) -> None:
 
             score, breakdown, filt = _score_issue(item, merged_recently)
             verdict = "filtered" if filt else "eligible"
-            if not filt and score < 40:
+            if not filt and score < settings.min_issue_score:
                 verdict = "low_score"
             labels = [
                 label.get("name", "") if isinstance(label, dict) else str(label)
