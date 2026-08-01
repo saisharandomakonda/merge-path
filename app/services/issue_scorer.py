@@ -44,18 +44,26 @@ def _score_issue(item: dict[str, Any], merged_recently: bool) -> tuple[int, dict
     ]
     label_set = {label.lower() for label in labels}
 
-    # Hard filters
+    # Hard filters. Floors that stay in every mode: banned labels and empty
+    # bodies. Volume mode narrows the text heuristics to the title — a bug
+    # report merely *mentioning* "css" or "aws" in its body is not a UI issue
+    # or a paid-service issue, and these text-wide matches were rejecting the
+    # overwhelming majority of real issues (observed 2026-08-01: 1,190 of
+    # 1,480 freshly indexed issues filtered).
     if label_set & _BANNED_LABELS:
         return 0, {}, "banned_label"
-    text = (title + " " + body).lower()
-    if any(h in text for h in _UI_HINTS):
+    title_l = title.lower()
+    hint_scope = title_l if settings.volume_mode else (title + " " + body).lower()
+    if any(h in hint_scope for h in _UI_HINTS):
         return 0, {}, "ui_or_visual"
-    if any(h in text for h in _PAID_SERVICE_HINTS):
+    if any(h in hint_scope for h in _PAID_SERVICE_HINTS):
         return 0, {}, "needs_paid_service"
     if not body or _word_count(body) < 15:
         return 0, {}, "body_too_thin"
-    if any(h in title.lower() for h in _VAGUE_HINTS) and not _has_repro_block(body):
-        return 0, {}, "vague_question"
+    vague_title = any(h in title_l for h in _VAGUE_HINTS)
+    if vague_title and not _has_repro_block(body):
+        if not settings.volume_mode or _word_count(body) < 40:
+            return 0, {}, "vague_question"
 
     # Score
     breakdown: dict[str, int] = {}
