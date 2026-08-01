@@ -248,14 +248,13 @@ def draft_for_no_brainer(repo_id: int, nb_id: int, run_id: int) -> None:
             return
 
         title = f"docs: {(nb.summary or 'documentation update')[:60].lower()}"
+        # No "How tested" section: this path runs no commands, and the old
+        # template asserted a fresh-clone walkthrough that never happened.
         body = (
             f"## What changed\n\n"
             f"{nb.proposed_change}\n\n"
             f"## Why\n\n"
-            f"Friction observed during fresh setup.\n\n"
-            f"## How tested\n\n"
-            f"- Followed updated README from a fresh clone\n"
-            f"- Verified the documented commands run\n"
+            f"{nb.summary or 'Friction noticed while reading the setup docs.'}\n"
         )
         pr.title = title
         pr.body = body
