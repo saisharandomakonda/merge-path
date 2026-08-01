@@ -139,8 +139,12 @@ def execute_public_action(
     except Exception as exc:
         # Local preparation failed (e.g. the branch to push no longer exists
         # because its clone was pruned). Fail THIS action closed — it must
-        # never take the rest of the outbox down with it.
-        action.status = "failed"
+        # never take the rest of the outbox down with it. It goes back on the
+        # queue rather than to the graveyard, because the cause is usually our
+        # own workspace and the next sweep rebuilds it; the retry cap stops a
+        # genuinely broken action from spinning forever.
+        retryable = action.attempt_count < settings.max_action_retries
+        action.status = "requested" if retryable else "failed"
         action.last_error_code = f"local:{type(exc).__name__}"[:80]
         db.flush()
         _log.warning(
