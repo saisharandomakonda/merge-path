@@ -6,9 +6,10 @@ import path from "node:path";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const manifest = JSON.parse(await readFile(path.join(root, "public", "manifest.webmanifest"), "utf8"));
 
-assert.equal(manifest.name, "Mergepath");
-assert.equal(manifest.short_name, "Mergepath");
-assert.equal(manifest.start_url, "/");
+assert.equal(manifest.name, "Mergepath Pulse");
+assert.equal(manifest.short_name, "Pulse");
+assert.equal(manifest.id, "/pulse");
+assert.equal(manifest.start_url, "/pulse");
 assert.equal(manifest.scope, "/");
 assert.equal(manifest.display, "standalone");
 assert.match(manifest.theme_color, /^#[0-9a-f]{6}$/i);

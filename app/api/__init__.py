@@ -18,6 +18,7 @@ from app.api import (
     operator,
     outcomes,
     prs,
+    pulse,
     repos,
     runs,
     strategy,
@@ -37,6 +38,7 @@ api_router.include_router(nobrainers.router, tags=["no-brainers"])
 api_router.include_router(prs.router, tags=["prs"])
 api_router.include_router(runs.router, tags=["runs"])
 api_router.include_router(metrics.router, tags=["metrics"])
+api_router.include_router(pulse.router, tags=["pulse"])
 api_router.include_router(operations.router, tags=["operations"])
 api_router.include_router(strategy.router, tags=["strategy"])
 api_router.include_router(settings_api.router, tags=["settings"])
