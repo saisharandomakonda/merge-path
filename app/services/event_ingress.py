@@ -179,4 +179,6 @@ def poll_event_ingress_sync() -> dict[str, Any]:
 
 async def poll_event_ingress_job(ctx: dict[str, Any]) -> dict[str, Any]:
     """ARQ entry point."""
-    return poll_event_ingress_sync()
+    from app.pipeline.queue import offload
+
+    return await offload(poll_event_ingress_sync)
