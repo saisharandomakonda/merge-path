@@ -18,7 +18,9 @@ _log = get_logger(__name__)
 
 
 async def discover_repos(ctx: dict[str, Any]) -> dict[str, Any]:
-    return discover_repos_sync()
+    from app.pipeline.queue import offload
+
+    return await offload(discover_repos_sync)
 
 
 def discover_repos_sync() -> dict[str, Any]:
