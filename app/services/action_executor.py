@@ -250,6 +250,79 @@ def execute_requested_actions(db: Session, *, limit: int = 5) -> dict[str, Any]:
     return {"executed": executed, "failed": failed, "capped": capped, "writes_disabled": False}
 
 
+def reconcile_inflight_actions(
+    db: Session, *, stranded_minutes: int = 15, limit: int = 20
+) -> dict[str, Any]:
+    """Rescue rows stranded mid-flight, without ever double-posting.
+
+    A worker that dies between "executing" and the receipt leaves the row in a
+    non-terminal state that nothing ever revisits — a permanently lost action.
+    A timeout leaves ``uncertain`` for the same reason. Both are resolved by
+    asking GitHub what actually happened: if our content is already there the
+    row is completed with the real URL, otherwise it goes back on the queue.
+    """
+    from datetime import UTC, datetime, timedelta
+
+    from app.db.models import Repository, User
+    from app.services.github_client import GitHubClient, GitHubError
+
+    cutoff = datetime.now(UTC) - timedelta(minutes=stranded_minutes)
+    rows = (
+        db.query(PublicAction)
+        .filter(
+            PublicAction.status.in_(("executing", "uncertain")),
+            PublicAction.requested_at <= cutoff,
+        )
+        .limit(limit)
+        .all()
+    )
+    completed = 0
+    requeued = 0
+    for action in rows:
+        proposal = db.get(ActionProposal, action.proposal_id)
+        repo = db.get(Repository, proposal.repo_id) if proposal else None
+        user = db.get(User, repo.user_id) if repo else None
+        if proposal is None or repo is None or user is None:
+            continue
+        full_name = f"{repo.upstream_owner}/{repo.upstream_name}"
+        found_url: str | None = None
+        try:
+            client = GitHubClient.for_user(user)
+            if action.action_type == "open_pr":
+                head = f"{repo.fork_owner}:{(proposal.payload or {}).get('head', '')}"
+                for pull in client.list_pulls_by_head(full_name, head):
+                    found_url = pull.get("html_url")
+                    action.github_resource_id = str(pull.get("number", ""))
+                    break
+            else:
+                number = (proposal.payload or {}).get("issue_number")
+                login = (user.github_username or "").lower()
+                if number and login:
+                    for comment in client.list_issue_comments(full_name, int(number), max_pages=1):
+                        author = ((comment.get("user") or {}).get("login") or "").lower()
+                        if author == login:
+                            found_url = comment.get("html_url")
+                            action.github_resource_id = str(comment.get("id", ""))
+                            break
+        except (GitHubError, Exception) as exc:  # reconcile again next hour
+            _log.warning("reconcile lookup failed action=%s: %s", action.id, exc)
+            continue
+
+        if found_url:
+            action.status = "succeeded"
+            action.github_url = found_url
+            action.executed_at = action.executed_at or datetime.now(UTC)
+            completed += 1
+            _log.info("reconciled stranded action %s as sent: %s", action.id, found_url)
+        else:
+            action.status = "requested"
+            requeued += 1
+            _log.info("reconciled stranded action %s back onto the queue", action.id)
+    if completed or requeued:
+        db.flush()
+    return {"checked": len(rows), "completed": completed, "requeued": requeued}
+
+
 def run_action_executor(db: Session) -> dict[str, Any]:
     """One full sweep: queue what is allowed, execute what is queued.
 
