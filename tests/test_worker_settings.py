@@ -55,11 +55,20 @@ def test_send_path_runs_in_its_own_queue() -> None:
     assert "run_action_executor_job" not in main
 
 
+def test_watchdog_runs_outside_the_worker_it_watches() -> None:
+    """The hourly self-check has to fire exactly when the main worker is in
+    trouble, so it cannot compete for that worker's job slots."""
+    outbox = {getattr(j.coroutine, "__name__", "") for j in OutboxWorkerSettings.cron_jobs}
+    main = {getattr(j.coroutine, "__name__", "") for j in WorkerSettings.cron_jobs}
+    assert "autonomy_doctor_job" in outbox
+    assert "autonomy_doctor_job" not in main
+
+
 def test_every_cron_entrypoint_offloads_blocking_work() -> None:
     """Cron bodies are synchronous. Awaited inline they block arq's single
     event loop, so one slow sweep freezes every other cron in the process."""
     offenders = []
-    for job in WorkerSettings.cron_jobs:
+    for job in list(WorkerSettings.cron_jobs) + list(OutboxWorkerSettings.cron_jobs):
         coroutine = job.coroutine
         source = inspect.getsource(coroutine)
         if "offload(" not in source:
