@@ -174,7 +174,32 @@ def pulse_summary(
             ),
         },
         "windows": windows,
+        "health": _health_block(db),
     }
+
+
+def _health_block(db: Session) -> dict[str, Any]:
+    """The autonomy doctor's latest verdict, so a stall is visible at a glance."""
+    from app.services.autonomy_doctor import last_report
+
+    report = last_report(db) or {}
+    return {
+        "verdict": report.get("verdict", "unknown"),
+        "checked_at": report.get("at"),
+        "first_broken_link": report.get("first_broken_link"),
+        "actions_taken": report.get("actions_taken", []),
+    }
+
+
+@router.get("/pulse/health")
+def pulse_health(
+    db: Session = Depends(get_db),
+    user: User = Depends(current_user),
+) -> dict[str, Any]:
+    """Full self-check report: every link in the chain and what was repaired."""
+    from app.services.autonomy_doctor import last_report
+
+    return last_report(db) or {"verdict": "unknown", "checks": []}
 
 
 @router.get("/pulse/comments")

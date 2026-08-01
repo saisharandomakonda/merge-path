@@ -58,6 +58,7 @@ try:
     from app.services.engagement_results import sync_engagement_results
     from app.services.event_ingress import poll_event_ingress_job
     from app.services.operations_health import record_worker_heartbeat
+    from app.services.autonomy_doctor import autonomy_doctor_job
     from app.services.outcome_observer import sync_outcome_observer
     from app.services.pipeline_maintenance import maintain_working_pool
     from app.services.style_learner import propose_style_policy_job
@@ -68,6 +69,7 @@ try:
             poll_engagement, run_discussion_engager, auto_kickoff_engagement,
             sync_engagement_results, record_worker_heartbeat, maintain_working_pool,
             sync_outcome_observer, poll_event_ingress_job, propose_style_policy_job,
+            autonomy_doctor_job,
         ]
         on_startup = startup
         on_shutdown = shutdown
@@ -102,6 +104,9 @@ try:
             # Nightly: learn from graded outcomes. Emits shadow policy only;
             # promotion to active always requires a human.
             cron(propose_style_policy_job, hour={4}, minute={15}, run_at_startup=False),
+            # Hourly whole-system self-check: if nothing reached GitHub in the
+            # last hour, find the first broken link and repair it.
+            cron(autonomy_doctor_job, minute={7}, run_at_startup=True),
             cron(record_worker_heartbeat, minute=set(range(60)), run_at_startup=True),
             cron(
                 maintain_working_pool,
