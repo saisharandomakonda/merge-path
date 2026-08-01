@@ -115,12 +115,8 @@ def ensure_environment(
     else:
         commands = list(install_commands or [])
 
-    # Installers unpack multi-gigabyte wheels into TMPDIR and, when the install
-    # timeout kills them mid-download, leave the unpack directory behind. On
-    # 2026-08-01 that leak reached 30 GB of /tmp/pip-unpack-* and filled the
-    # disk, after which SQLite failed every write. Pointing TMPDIR inside the
-    # checkout keeps the debris with the clone the janitor already prunes, and
-    # the cache is disabled so a shared cache cannot grow without bound either.
+    # Non-Python stacks never went through environment_for above, so give them
+    # the same contained scratch before any installer runs.
     scratch = root / _INSTALL_TMP
     scratch.mkdir(parents=True, exist_ok=True)
     env["TMPDIR"] = str(scratch)
