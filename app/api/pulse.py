@@ -151,6 +151,25 @@ def pulse_summary(
                 )
                 .count()
             ),
+            # Rotation state: repos resting until their cooldown expires, and
+            # candidates waiting on the shelf to take a freed slot.
+            "repos_resting": (
+                db.query(Repository)
+                .filter(
+                    Repository.user_id == user.id,
+                    Repository.paused.is_(True),
+                    Repository.pause_reason == EXHAUSTED_REASON,
+                )
+                .count()
+            ),
+            "candidates_waiting": (
+                db.query(DiscoveredRepository)
+                .filter(
+                    DiscoveredRepository.user_id == user.id,
+                    DiscoveredRepository.status.in_(("pool", "awaiting_fork")),
+                )
+                .count()
+            ),
         },
         "windows": windows,
     }
