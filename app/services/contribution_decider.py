@@ -170,15 +170,18 @@ def _decide(db: Session, *, repo: Repository, issue: Issue) -> ContributionDecis
     confidence = float(issue.reproducibility_confidence or 0)
     verified = public_gate.get("allowed") is True
     strong_diagnosis = float(evidence.get("strength_score") or 0) >= 0.45
-    # Volume mode lowers the confidence bar for a PR attempt; validation
-    # downstream still requires the patch to pass its own tests, and an issue
-    # with an existing linked PR never gets a competing PR — only a comment.
-    contribute_ok = (
-        verified
-        and strong_diagnosis
-        and confidence >= settings.min_contribute_confidence
-        and not has_linked_pr
-    )
+    # The PR rule, stated plainly (volume mode): TRY to fix any issue that is
+    # actionable — open, unassigned, nobody else already fixing it, and we
+    # understood it well enough to say something useful.
+    #
+    # Everything that decides whether the PR is GOOD lives downstream, where
+    # it can be checked instead of guessed: the patch must exist, stay inside
+    # the size guardrails, pass differential validation (no new test or lint
+    # failures against the untouched baseline), and clear all nine reviewers.
+    # A patch that fails any of those never reaches GitHub — it falls back to
+    # an evidence comment. Gating the *attempt* on a prose-quality score only
+    # ever suppressed volume without adding safety.
+    contribute_ok = not has_linked_pr and confidence >= settings.min_contribute_confidence
     if not settings.volume_mode:
         contribute_ok = verified and strong_diagnosis and confidence >= 0.7
     if contribute_ok:
