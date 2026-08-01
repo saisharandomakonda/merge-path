@@ -120,10 +120,34 @@ def _branch_for_no_brainer(nb: NoBrainerOpportunity) -> str:
     return f"mergepath/no-brainer-{type_slug}-{ts}"
 
 
+def _pristine_base(target: Path) -> str | None:
+    """The clone's untouched starting commit, whatever the default branch is."""
+    for ref in ("origin/HEAD", "origin/main", "origin/master", "upstream/HEAD"):
+        rc, out, _ = _git(target, "rev-parse", "--verify", "--quiet", ref)
+        if rc == 0 and out.strip():
+            return out.strip()
+    return None
+
+
 def _commit_local(target: Path, branch: str, message: str, run_id: int) -> str | None:
     """Return a local commit SHA without mutating any remote."""
+    _exclude_our_scaffolding(target)
     _git(target, "checkout", "-B", branch)
+    # Re-anchor the branch on the pristine base before staging. A clone is
+    # reused across issues, so `checkout -B` inherited whatever the previous
+    # run left on HEAD — including, on Python repos, a commit of our own
+    # virtualenv. GitHub rejects the push for oversized blobs anywhere in the
+    # pushed history, so a stale ancestor kills a perfectly good fix. This is
+    # a mixed reset: HEAD and index move to base, the working tree (the patch
+    # itself) is untouched, and one clean commit carries exactly our change.
+    base = _pristine_base(target)
+    if base:
+        _git(target, "reset", "-q", base)
     _git(target, "add", "-A")
+    # Belt and braces: if a scaffolding path was already tracked in base, the
+    # exclude file cannot help — drop it from the index explicitly.
+    for path in (".mergepath-venv", ".mergepath-install-tmp", ".mergepath-install-ok"):
+        _git(target, "reset", "-q", "--", path)
     rc, _, _ = _git(target, "diff", "--cached", "--quiet")
     if rc == 0:
         # no changes staged; nothing to commit
