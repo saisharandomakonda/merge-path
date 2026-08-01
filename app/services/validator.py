@@ -59,7 +59,8 @@ def run(repo_id: int, issue_id: int, run_id: int) -> None:
             stack=stack,
             install_commands=(prof.install_commands if prof else None),
         )
-        if not env_result["ready"]:
+        env_ready = bool(env_result["ready"])
+        if not env_ready:
             emit_log(
                 run_id,
                 "warn",
