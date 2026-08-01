@@ -64,15 +64,20 @@ def test_our_virtualenv_never_enters_the_commit(repo):
     assert not any(name.startswith(".mergepath") for name in files), files
 
 
-def test_branch_is_reanchored_so_a_stale_head_cannot_poison_it(repo):
-    """A clone is reused across issues; the previous run's commit must not ride
+def test_previous_issues_work_is_cleared_before_a_new_patch(repo):
+    """A clone is reused across issues; the previous run's edits must not ride
     along into the next pull request."""
+    from app.services.git_ops import reset_to_base
+
     (repo / "leftover.txt").write_text("from a previous issue\n")
     _run(repo, "checkout", "-q", "-B", "mergepath/issue-old")
     _run(repo, "add", "-A")
     _run(repo, "commit", "-q", "-m", "previous issue")
 
-    (repo / "app.py").write_text("value = 3\n")
+    assert reset_to_base(repo) is not None
+    assert not (repo / "leftover.txt").exists()
+
+    (repo / "app.py").write_text("value = 3\n")  # this run's fix
     sha = _commit_local(repo, "mergepath/issue-2", "fix: second thing", run_id=1)
     assert sha
 
@@ -82,6 +87,18 @@ def test_branch_is_reanchored_so_a_stale_head_cannot_poison_it(repo):
     # Exactly one commit on top of the pristine base.
     count = _run(repo, "rev-list", "--count", "origin/main..HEAD").stdout.strip()
     assert count == "1", f"expected a single commit, got {count}"
+
+
+def test_reset_keeps_the_expensive_virtualenv(repo):
+    """Rebuilding a per-repo venv every run would cost more than it saves."""
+    from app.services.git_ops import reset_to_base
+
+    _exclude_our_scaffolding(repo)
+    venv = repo / ".mergepath-venv" / "bin"
+    venv.mkdir(parents=True)
+    (venv / "python").write_text("#!/bin/sh\n")
+    reset_to_base(repo)
+    assert (venv / "python").exists()
 
 
 def test_no_changes_means_no_commit(repo):
