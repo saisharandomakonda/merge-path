@@ -77,6 +77,16 @@ def _window_counts(db: Session, *, repo_ids: list[int], since: datetime) -> dict
         if event.event_type in _REPLY_TYPES
         and bool((event.raw_payload_redacted or {}).get("mentions_us"))
     )
+    negative = 0
+    if events:
+        negative = (
+            db.query(OutcomeLabel)
+            .filter(
+                OutcomeLabel.observed_event_id.in_([e.id for e in events]),
+                OutcomeLabel.label.in_(_NEGATIVE_LABELS),
+            )
+            .count()
+        )
     merged = (
         db.query(PullRequest)
         .filter(
