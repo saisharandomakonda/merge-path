@@ -364,13 +364,19 @@ def observe_repository_outcomes(
     repo: Repository,
     user: User,
     github: GitHubClient,
+    only_pr_id: int | None = None,
 ) -> dict[str, int]:
-    """Read current GitHub facts for one repository without issuing any write."""
+    """Read current GitHub facts for one repository without issuing any write.
+
+    ``only_pr_id`` narrows the sweep to a single pull request. Event ingress
+    uses it to react to a maintainer review within one 5-minute cycle instead
+    of waiting for the hourly sweep — the same code path, a second trigger.
+    """
 
     full_name = f"{repo.upstream_owner}/{repo.upstream_name}"
     our_logins = {user.github_username.lower()} if user.github_username else set()
     counts = {"events": 0, "labels": 0, "failed": 0}
-    issues = db.query(Issue).filter(Issue.repo_id == repo.id).all()
+    issues = [] if only_pr_id is not None else db.query(Issue).filter(Issue.repo_id == repo.id).all()
     for issue in issues:
         has_local_contributor_context = _has_local_contributor_context(db, issue.id)
         if not has_local_contributor_context:
