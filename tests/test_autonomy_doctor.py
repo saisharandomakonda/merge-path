@@ -308,13 +308,13 @@ def test_a_dead_code_agent_is_named_not_hidden_as_empty_diffs(db, tmp_env):
     db.add(issue)
     db.flush()
     for _ in range(3):
-        db.add(Patch(issue_id=issue.id, error="codex_auth_failed", status="guardrail_failed"))
+        db.add(Patch(issue_id=issue.id, error="codex_no_credits", status="guardrail_failed"))
     db.flush()
 
     report = diagnose_and_heal(db)
     agent = next(c for c in report["checks"] if c["name"] == "code_agent")
     assert agent["ok"] is False
-    assert "auth failures" in agent["detail"]
+    assert "out of credits" in agent["detail"]
     assert "owner action required" in (agent["remediation"] or "")
 
 

@@ -257,7 +257,10 @@ def _check_pipeline(db: Session, dx: Diagnosis) -> None:
     auth_failed = codes.count("codex_auth_failed")
     empty = codes.count("empty_diff")
     blocked = no_credits + auth_failed
-    starved = bool(recent) and (blocked > 0 or empty == len(recent))
+    # 80%, not 100%: a dead code agent still produces the occasional stray
+    # non-empty result, and waiting for a perfect sweep of failures is how a
+    # broken agent reads as healthy.
+    starved = bool(recent) and (blocked > 0 or empty >= 0.8 * len(recent))
     if no_credits:
         detail = f"{no_credits} runs blocked: the code agent's account is out of credits"
     elif auth_failed:
