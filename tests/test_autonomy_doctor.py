@@ -293,3 +293,46 @@ def test_exhausted_retries_are_left_alone(db, tmp_env):
     db.flush()
     assert revive_recoverable_failures(db)["revived"] == 0
     assert db.get(PublicAction, action.id).status == "failed"
+
+
+def test_a_dead_code_agent_is_named_not_hidden_as_empty_diffs(db, tmp_env):
+    """A lapsed credential looked exactly like model reticence for a full day."""
+    from app.db.models import Patch
+    from app.services.autonomy_doctor import diagnose_and_heal
+
+    repo = _repo(db)
+    issue = Issue(
+        repo_id=repo.id, github_number=11, title="t", github_state="open",
+        github_url="https://github.com/u/r/issues/11",
+    )
+    db.add(issue)
+    db.flush()
+    for _ in range(3):
+        db.add(Patch(issue_id=issue.id, error="codex_auth_failed", status="guardrail_failed"))
+    db.flush()
+
+    report = diagnose_and_heal(db)
+    agent = next(c for c in report["checks"] if c["name"] == "code_agent")
+    assert agent["ok"] is False
+    assert "auth failures" in agent["detail"]
+    assert "owner action required" in (agent["remediation"] or "")
+
+
+def test_a_working_code_agent_reports_ok(db, tmp_env):
+    from app.db.models import Patch
+    from app.services.autonomy_doctor import diagnose_and_heal
+
+    repo = _repo(db)
+    issue = Issue(
+        repo_id=repo.id, github_number=12, title="t", github_state="open",
+        github_url="https://github.com/u/r/issues/12",
+    )
+    db.add(issue)
+    db.flush()
+    db.add(Patch(issue_id=issue.id, status="validated"))
+    db.add(Patch(issue_id=issue.id, error="empty_diff", status="guardrail_failed"))
+    db.flush()
+
+    report = diagnose_and_heal(db)
+    agent = next(c for c in report["checks"] if c["name"] == "code_agent")
+    assert agent["ok"] is True

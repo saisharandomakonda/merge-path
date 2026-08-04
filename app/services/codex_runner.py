@@ -55,19 +55,35 @@ def _git(cwd: str, *args: str) -> tuple[int, str, str]:
     return proc.returncode, proc.stdout, proc.stderr
 
 
-_AUTH_FAILURE_MARKERS = (
-    "401 unauthorized",
-    "missing bearer",
-    "invalid api key",
-    "incorrect api key",
-    "not logged in",
-    "please run `codex login`",
-)
+# Failures only the owner can clear. Both used to surface as `empty_diff`,
+# which reads as "the model chose not to change anything" — the opposite of
+# the truth, and the reason a whole day passed with no pull requests before
+# anyone looked at the credential.
+_CREDENTIAL_FAILURES = {
+    "codex_no_credits": (
+        "no credits remaining",
+        "insufficient_quota",
+        "exceeded your current quota",
+        "billing",
+    ),
+    "codex_auth_failed": (
+        "401 unauthorized",
+        "missing bearer",
+        "invalid api key",
+        "incorrect api key",
+        "not logged in",
+        "please run `codex login`",
+    ),
+}
 
 
-def _is_auth_failure(stderr: str | None) -> bool:
+def _credential_failure(stderr: str | None) -> str | None:
+    """Return the specific owner-actionable failure code, if that's what this is."""
     text = (stderr or "").lower()
-    return any(marker in text for marker in _AUTH_FAILURE_MARKERS)
+    for code, markers in _CREDENTIAL_FAILURES.items():
+        if any(marker in text for marker in markers):
+            return code
+    return None
 
 
 def _safe_diff(cwd: str) -> str:
