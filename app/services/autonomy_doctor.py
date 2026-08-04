@@ -252,20 +252,27 @@ def _check_pipeline(db: Session, dx: Diagnosis) -> None:
         .limit(20)
         .all()
     )
-    broken = sum(1 for p in recent if (p.error or "") == "codex_auth_failed")
-    empty = sum(1 for p in recent if (p.error or "") == "empty_diff")
-    starved = bool(recent) and (broken > 0 or empty == len(recent))
+    codes = [str(p.error or "") for p in recent]
+    no_credits = codes.count("codex_no_credits")
+    auth_failed = codes.count("codex_auth_failed")
+    empty = codes.count("empty_diff")
+    blocked = no_credits + auth_failed
+    starved = bool(recent) and (blocked > 0 or empty == len(recent))
+    if no_credits:
+        detail = f"{no_credits} runs blocked: the code agent's account is out of credits"
+    elif auth_failed:
+        detail = f"{auth_failed} runs blocked: the code agent has no working credential"
+    elif recent:
+        detail = f"{empty}/{len(recent)} patches produced no diff"
+    else:
+        detail = "no patches attempted this hour"
     dx.record(
         Check(
             "code_agent",
             not starved,
-            (
-                f"{broken} auth failures, {empty}/{len(recent)} empty diffs"
-                if recent
-                else "no patches attempted this hour"
-            ),
-            "owner action required: the code agent has no working credential"
-            if broken
+            detail,
+            "owner action required — nothing here can be repaired automatically"
+            if blocked
             else None,
         )
     )
