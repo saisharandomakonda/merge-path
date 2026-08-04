@@ -238,6 +238,38 @@ def _check_pipeline(db: Session, dx: Diagnosis) -> None:
     dx.record(Check("runs_started", runs > 0, f"{runs} runs in the hour"))
     dx.record(Check("proposals_drafted", proposals > 0, f"{proposals} proposals in the hour"))
 
+    # The code agent is the whole PR path. When its credential lapses every
+    # invocation returns nothing, which for a full day looked exactly like the
+    # model declining to change anything. No remediation exists — a key can
+    # only be replaced by the owner — so the doctor's job is to say so loudly
+    # instead of reporting a healthy hour of comments.
+    from app.db.models import Patch
+
+    recent = (
+        db.query(Patch)
+        .filter(Patch.created_at >= _since())
+        .order_by(Patch.id.desc())
+        .limit(20)
+        .all()
+    )
+    broken = sum(1 for p in recent if (p.error or "") == "codex_auth_failed")
+    empty = sum(1 for p in recent if (p.error or "") == "empty_diff")
+    starved = bool(recent) and (broken > 0 or empty == len(recent))
+    dx.record(
+        Check(
+            "code_agent",
+            not starved,
+            (
+                f"{broken} auth failures, {empty}/{len(recent)} empty diffs"
+                if recent
+                else "no patches attempted this hour"
+            ),
+            "owner action required: the code agent has no working credential"
+            if broken
+            else None,
+        )
+    )
+
 
 def _check_supply(db: Session, dx: Diagnosis) -> None:
     """Is there anything left to work on at all?"""
