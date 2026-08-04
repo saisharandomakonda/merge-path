@@ -391,3 +391,50 @@ def test_unrevivable_failures_do_not_raise_a_permanent_false_alarm(db, tmp_env):
     check = next(c for c in report["checks"] if c["name"] == "recoverable_failures")
     assert check["ok"] is True
     assert check["remediation"] is None
+
+
+def test_stale_deployment_is_reported(db, tmp_env, monkeypatch):
+    """Code pushed but never pulled looks exactly like a fix that did not work."""
+    from app.services import autonomy_doctor
+
+    calls = {}
+
+    def _fake_run(cmd, **kwargs):
+        from types import SimpleNamespace
+
+        args = tuple(cmd[1:])
+        calls[args] = calls.get(args, 0) + 1
+        table = {
+            ("rev-parse", "--abbrev-ref", "HEAD"): "main",
+            ("fetch", "--quiet", "origin", "main"): "",
+            ("rev-parse", "HEAD"): "aaaaaaaaaaaa",
+            ("rev-parse", "origin/main"): "bbbbbbbbbbbb",
+            ("rev-list", "--count", "HEAD..origin/main"): "3",
+        }
+        return SimpleNamespace(returncode=0, stdout=table.get(args, ""), stderr="")
+
+    monkeypatch.setattr("subprocess.run", _fake_run)
+    check = autonomy_doctor._deployed_version_check()
+    assert check.ok is False
+    assert "3 commit(s) behind" in check.detail
+
+
+def test_current_deployment_is_quiet(db, tmp_env, monkeypatch):
+    from app.services import autonomy_doctor
+
+    def _fake_run(cmd, **kwargs):
+        from types import SimpleNamespace
+
+        args = tuple(cmd[1:])
+        table = {
+            ("rev-parse", "--abbrev-ref", "HEAD"): "main",
+            ("fetch", "--quiet", "origin", "main"): "",
+            ("rev-parse", "HEAD"): "cccccccccccc",
+            ("rev-parse", "origin/main"): "cccccccccccc",
+        }
+        return SimpleNamespace(returncode=0, stdout=table.get(args, ""), stderr="")
+
+    monkeypatch.setattr("subprocess.run", _fake_run)
+    check = autonomy_doctor._deployed_version_check()
+    assert check.ok is True
+    assert "current" in check.detail

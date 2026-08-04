@@ -271,10 +271,18 @@ def execute_requested_actions(db: Session, *, limit: int = 5) -> dict[str, Any]:
             "writes_disabled": False,
             "rate_limit_cooldown_minutes": cooling,
         }
+    # Pull requests jump the comment queue. Strict FIFO put five approved PRs
+    # behind 485 older comments — roughly eight hours at one send a minute —
+    # even though a PR carries far more value and the pipeline produces only a
+    # handful an hour. Comments are not starved by this: PR volume is bounded
+    # upstream by how fast patches can be generated and validated.
     rows = (
         db.query(PublicAction)
         .filter(PublicAction.status == "requested")
-        .order_by(PublicAction.requested_at.asc())
+        .order_by(
+            case((PublicAction.action_type == "open_pr", 0), else_=1),
+            PublicAction.requested_at.asc(),
+        )
         .limit(max(limit * 20, 40))
         .all()
     )
