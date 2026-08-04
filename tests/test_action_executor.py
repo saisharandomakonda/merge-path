@@ -143,3 +143,56 @@ def test_a_locked_thread_does_not_pause_the_whole_queue(db, monkeypatch):
     assert _is_global_throttle("forbidden:you have exceeded a secondary rate limit") is True
     assert _is_global_throttle("rate_limited:github secondary rate limit persists") is True
     assert db.query(SettingKV).filter(SettingKV.key == RATE_LIMIT_COOLDOWN_KEY).first() is None
+
+
+def test_pull_requests_jump_the_comment_queue(db, monkeypatch):
+    """Strict FIFO put approved PRs eight hours behind a comment backlog."""
+    from datetime import UTC, datetime, timedelta
+
+    from app.config import settings as app_settings
+    from app.db.models import PublicAction
+    from app.services.action_executor import execute_requested_actions, queue_allowed_proposals
+    from tests.fixtures import patch_github
+
+    monkeypatch.setattr(app_settings, "github_writes_enabled", True)
+    patch_github(monkeypatch)
+    monkeypatch.setattr(
+        "app.services.public_action_gateway.push_branch_to_fork",
+        lambda repo, branch, **kw: branch,
+    )
+    _allowed_proposal(db)  # an open_pr proposal
+    assert len(queue_allowed_proposals(db)) == 1
+    pr_action = db.query(PublicAction).one()
+    # An older comment already waiting: FIFO alone would send it first.
+    pr_action.requested_at = datetime.now(UTC)
+    from app.db.models import ActionProposal
+
+    pr_proposal = db.get(ActionProposal, pr_action.proposal_id)
+    comment_proposal = ActionProposal(
+        repo_id=pr_proposal.repo_id,
+        issue_id=pr_proposal.issue_id,
+        action_type="ask_one_question",
+        evidence_bundle_id=pr_proposal.evidence_bundle_id,
+        policy_version_id=pr_proposal.policy_version_id,
+        payload={"body": "q?"},
+        payload_hash="older-comment-hash",
+        risk_tier="low",
+        status="allowed",
+    )
+    db.add(comment_proposal)
+    db.flush()
+    db.add(
+        PublicAction(
+            proposal_id=comment_proposal.id,
+            idempotency_key="older-comment",
+            action_type="ask_one_question",
+            status="requested",
+            policy_version_id=pr_action.policy_version_id,
+            evidence_content_hash="e",
+            requested_at=datetime.now(UTC) - timedelta(hours=6),
+        )
+    )
+    db.flush()
+
+    result = execute_requested_actions(db, limit=1)
+    assert [e["type"] for e in result["executed"]] == ["open_pr"]
