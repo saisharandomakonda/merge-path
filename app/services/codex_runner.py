@@ -77,6 +77,18 @@ _CREDENTIAL_FAILURES = {
 }
 
 
+def codex_home() -> Path:
+    return Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex")
+
+
+def has_stored_login() -> bool:
+    """True when `codex login` has left a usable session on this machine."""
+    try:
+        return (codex_home() / "auth.json").is_file()
+    except OSError:
+        return False
+
+
 def _credential_failure(stderr: str | None) -> str | None:
     """Return the specific owner-actionable failure code, if that's what this is."""
     text = (stderr or "").lower()
