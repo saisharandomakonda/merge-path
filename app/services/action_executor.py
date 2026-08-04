@@ -328,6 +328,33 @@ def _is_revivable(code: str) -> bool:
     return code.startswith(_REVIVABLE_PREFIXES)
 
 
+def _recoverable_failure_rows(db: Session, *, limit: int) -> list[PublicAction]:
+    rows = (
+        db.query(PublicAction)
+        .join(ActionProposal, ActionProposal.id == PublicAction.proposal_id)
+        .filter(
+            PublicAction.status == "failed",
+            ActionProposal.status.in_(("allowed", "queued")),
+            PublicAction.attempt_count < settings.max_action_retries,
+        )
+        .order_by(PublicAction.id.desc())
+        .limit(limit)
+        .all()
+    )
+    return [a for a in rows if _is_revivable(str(a.last_error_code or ""))]
+
+
+def count_recoverable_failures(db: Session, *, limit: int = 200) -> int:
+    """How many failures a revival sweep would actually put back.
+
+    The doctor counted every failed-but-unspent action instead, so 53 rows it
+    could never revive (a structurally bad push, a rejected PR) made it name
+    ``recoverable_failures`` the first broken link every single hour. A
+    permanent false alarm is how a real one goes unnoticed.
+    """
+    return len(_recoverable_failure_rows(db, limit=limit))
+
+
 def revive_recoverable_failures(db: Session, *, limit: int = 50) -> dict[str, Any]:
     """Put back actions that failed for a reason we have since fixed.
 
