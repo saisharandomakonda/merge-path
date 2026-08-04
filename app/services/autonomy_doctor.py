@@ -135,12 +135,15 @@ def _deployed_version_check() -> Check:
     infrastructure action, not something a watchdog should do on its own.
     """
     import subprocess
+    from pathlib import Path
+
+    source_root = Path(__file__).resolve().parents[2]
 
     def _git(*args: str) -> str | None:
         try:
             done = subprocess.run(
                 ["git", *args],
-                cwd=str(settings.repo_root),
+                cwd=str(source_root),
                 capture_output=True,
                 text=True,
                 timeout=60,
