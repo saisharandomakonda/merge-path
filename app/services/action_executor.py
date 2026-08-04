@@ -292,10 +292,13 @@ def execute_requested_actions(db: Session, *, limit: int = 5) -> dict[str, Any]:
         except PublicActionExecutionError as exc:
             failed.append(action.id)
             _log.warning("public action %s failed: %s", action.id, exc)
-            code = str(getattr(action, "last_error_code", "") or "")
-            if code.startswith(("forbidden", "rate_limited")):
+            code = str(getattr(action, "last_error_code", "") or "").lower()
+            if _is_global_throttle(code):
                 _start_cooldown(db)
                 break
+            # Anything else — a locked conversation, an archived repo — is
+            # about that one action. Pausing the whole queue for it throttled
+            # 521 waiting comments down to three an hour (2026-08-04).
     return {"executed": executed, "failed": failed, "capped": capped, "writes_disabled": False}
 
 
