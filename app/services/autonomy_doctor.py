@@ -168,16 +168,10 @@ def _check_outbox(db: Session, dx: Diagnosis) -> None:
 
     # Approved work sitting in the graveyard because a bug we have since fixed
     # broke its delivery. The evidence is still valid; only the attempt failed.
-    dead = (
-        db.query(PublicAction)
-        .join(ActionProposal, ActionProposal.id == PublicAction.proposal_id)
-        .filter(
-            PublicAction.status == "failed",
-            ActionProposal.status.in_(("allowed", "queued")),
-            PublicAction.attempt_count < settings.max_action_retries,
-        )
-        .count()
-    )
+    # Count only what a revival sweep would actually put back — see
+    # count_recoverable_failures. Counting every spent failure made this the
+    # reported first broken link every hour, with nothing to repair.
+    dead = count_recoverable_failures(db)
     remediation = None
     if dead:
         result = revive_recoverable_failures(db)
