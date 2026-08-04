@@ -55,6 +55,21 @@ def _git(cwd: str, *args: str) -> tuple[int, str, str]:
     return proc.returncode, proc.stdout, proc.stderr
 
 
+_AUTH_FAILURE_MARKERS = (
+    "401 unauthorized",
+    "missing bearer",
+    "invalid api key",
+    "incorrect api key",
+    "not logged in",
+    "please run `codex login`",
+)
+
+
+def _is_auth_failure(stderr: str | None) -> bool:
+    text = (stderr or "").lower()
+    return any(marker in text for marker in _AUTH_FAILURE_MARKERS)
+
+
 def _safe_diff(cwd: str) -> str:
     # Include new files in the diff without staging their contents. This lets
     # downstream guardrails see tests/files Codex created from scratch.
