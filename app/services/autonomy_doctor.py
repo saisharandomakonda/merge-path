@@ -122,6 +122,51 @@ def _check_infrastructure(db: Session, dx: Diagnosis) -> None:
         except ValueError:
             fresh = False
     dx.record(Check("worker_heartbeat", fresh, str(beat_at or "never")))
+    dx.record(_deployed_version_check())
+
+
+def _deployed_version_check() -> Check:
+    """Is the running process actually the code that was last pushed?
+
+    A fix that is committed, tested and pushed but never pulled onto the box
+    looks identical to a fix that did not work: the metrics stay flat. That
+    happened on 2026-08-04 and cost twenty minutes of chasing a bug that had
+    already been fixed. The doctor only reports the drift — deploying is an
+    infrastructure action, not something a watchdog should do on its own.
+    """
+    import subprocess
+
+    def _git(*args: str) -> str | None:
+        try:
+            done = subprocess.run(
+                ["git", *args],
+                cwd=str(settings.repo_root),
+                capture_output=True,
+                text=True,
+                timeout=60,
+                check=False,
+            )
+        except (OSError, subprocess.SubprocessError):
+            return None
+        return done.stdout.strip() if done.returncode == 0 else None
+
+    branch = _git("rev-parse", "--abbrev-ref", "HEAD")
+    if not branch or branch == "HEAD":
+        return Check("deployed_version", True, "not a tracked checkout")
+    _git("fetch", "--quiet", "origin", branch)
+    local = _git("rev-parse", "HEAD")
+    remote = _git("rev-parse", f"origin/{branch}")
+    if not local or not remote:
+        return Check("deployed_version", True, "version unknown")
+    if local == remote:
+        return Check("deployed_version", True, f"{branch} @ {local[:8]} (current)")
+    behind = _git("rev-list", "--count", f"HEAD..origin/{branch}") or "?"
+    return Check(
+        "deployed_version",
+        False,
+        f"{branch} @ {local[:8]} is {behind} commit(s) behind origin/{branch}",
+        None,
+    )
 
 
 def _check_outbox(db: Session, dx: Diagnosis) -> None:
