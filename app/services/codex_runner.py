@@ -228,14 +228,13 @@ class CodexRunner:
         except Exception as exc:  # pragma: no cover
             return CodexResult(success=False, error=f"codex_exception:{exc}", exit_code=1)
 
-        # A credential failure and "the model found nothing to change" are
-        # opposite facts, and the pipeline recorded both as `empty_diff`. A day
-        # of pull requests was lost looking like model reticence when the CLI
-        # was simply unauthenticated, so name it where it happens.
-        if proc.returncode != 0 and _is_auth_failure(proc.stderr):
+        credential_failure = (
+            _credential_failure(proc.stderr) if proc.returncode != 0 else None
+        )
+        if credential_failure:
             return CodexResult(
                 success=False,
-                error="codex_auth_failed",
+                error=credential_failure,
                 exit_code=proc.returncode,
                 raw_stderr=proc.stderr[-4000:],
                 duration_seconds=time.time() - start,
