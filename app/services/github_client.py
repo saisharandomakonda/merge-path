@@ -159,7 +159,17 @@ class GitHubClient:
                         time.sleep(min(int(retry_after) + 5, 60))
                         rate_limit_waits += 1
                         continue
-                    raise GitHubError("forbidden", "GitHub forbidden", status=403)
+                    # A 403 with no rate-limit headers is usually about THIS
+                    # resource — a locked conversation, an archived repo, a
+                    # blocked account — not a global throttle. Keeping GitHub's
+                    # own words is what lets the outbox tell those apart:
+                    # treating every one of them as a rate limit paused the
+                    # whole queue for 20 minutes at a time (2026-08-04).
+                    try:
+                        detail = (r.json() or {}).get("message") if r.content else None
+                    except Exception:
+                        detail = None
+                    raise GitHubError("forbidden", str(detail or "GitHub forbidden"), status=403)
                 if r.status_code == 404:
                     raise GitHubError("repo_not_found", "GitHub returned 404", status=404)
                 if r.status_code >= 500:
