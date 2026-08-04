@@ -200,6 +200,21 @@ def _cap_reached(db: Session, action: PublicAction) -> str | None:
 RATE_LIMIT_COOLDOWN_KEY = "outbox:rate_limit_cooldown_until"
 RATE_LIMIT_COOLDOWN_MINUTES = 20
 
+# Only GitHub saying "you, everywhere, slow down" justifies pausing the queue.
+# A bare 403 usually means "not on this thread" and must cost one action, not
+# twenty minutes of everyone else's throughput.
+_GLOBAL_THROTTLE_MARKERS = (
+    "rate_limited",
+    "secondary rate limit",
+    "abuse detection",
+    "exceeded a secondary",
+    "too many requests",
+)
+
+
+def _is_global_throttle(code: str) -> bool:
+    return any(marker in code for marker in _GLOBAL_THROTTLE_MARKERS)
+
 
 def _cooldown_active(db: Session) -> int:
     """Minutes left on the secondary-rate-limit pause, 0 if none."""
