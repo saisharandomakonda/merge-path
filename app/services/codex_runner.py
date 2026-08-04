@@ -196,12 +196,19 @@ class CodexRunner:
         # subprocess so the CLI can use its stored ChatGPT/Codex login instead
         # of accidentally billing the OpenAI API key from `.env`.
         env = {**os.environ, "CODEX_NONINTERACTIVE": "1"}
-        if settings.codex_api_key:
-            # The CLI authenticates with OPENAI_API_KEY; CODEX_API_KEY alone
-            # leaves it with no bearer token. That went unnoticed while a
-            # stored `codex login` existed — when auth.json disappeared on
-            # 2026-08-04 every invocation started returning 401, which the
-            # pipeline recorded as `empty_diff` and no PR was opened for a day.
+        if has_stored_login():
+            # A `codex login` session means a subscription plan. Injecting an
+            # API key here would silently route every run to metered API
+            # billing instead — the opposite of what the owner is paying for.
+            env.pop("CODEX_API_KEY", None)
+            env.pop("OPENAI_API_KEY", None)
+        elif settings.codex_api_key:
+            # No stored login: fall back to the key. The CLI authenticates with
+            # OPENAI_API_KEY; CODEX_API_KEY alone leaves it with no bearer
+            # token, so both are set. That gap went unnoticed while a login
+            # existed — when auth.json disappeared on 2026-08-04 every run
+            # returned 401, was recorded as `empty_diff`, and a full day passed
+            # with no pull requests.
             env["CODEX_API_KEY"] = settings.codex_api_key
             env["OPENAI_API_KEY"] = settings.codex_api_key
         else:
