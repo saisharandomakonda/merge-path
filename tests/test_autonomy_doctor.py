@@ -329,10 +329,34 @@ def test_a_working_code_agent_reports_ok(db, tmp_env):
     )
     db.add(issue)
     db.flush()
-    db.add(Patch(issue_id=issue.id, status="validated"))
+    for _ in range(3):
+        db.add(Patch(issue_id=issue.id, status="validated"))
     db.add(Patch(issue_id=issue.id, error="empty_diff", status="guardrail_failed"))
     db.flush()
 
     report = diagnose_and_heal(db)
     agent = next(c for c in report["checks"] if c["name"] == "code_agent")
     assert agent["ok"] is True
+
+
+def test_a_mostly_empty_sweep_still_counts_as_starved(db, tmp_env):
+    """A dead agent emits the odd stray result; 100% is too strict a bar."""
+    from app.db.models import Patch
+    from app.services.autonomy_doctor import diagnose_and_heal
+
+    repo = _repo(db)
+    issue = Issue(
+        repo_id=repo.id, github_number=13, title="t", github_state="open",
+        github_url="https://github.com/u/r/issues/13",
+    )
+    db.add(issue)
+    db.flush()
+    for _ in range(9):
+        db.add(Patch(issue_id=issue.id, error="empty_diff", status="guardrail_failed"))
+    db.add(Patch(issue_id=issue.id, status="validated"))
+    db.flush()
+
+    report = diagnose_and_heal(db)
+    agent = next(c for c in report["checks"] if c["name"] == "code_agent")
+    assert agent["ok"] is False
+    assert "9/10" in agent["detail"]
