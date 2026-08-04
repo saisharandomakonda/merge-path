@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import shutil
 import subprocess
 from types import SimpleNamespace
 
@@ -113,3 +114,50 @@ def test_invoke_can_capture_last_message(tmp_env, tmp_path, monkeypatch):
     assert "response.txt" in args
     assert "Return the requested output as your final response." in seen["input"]
     assert "Do not edit files." in seen["input"]
+
+
+def test_a_subscription_login_is_never_overridden_by_an_api_key(tmp_path, monkeypatch):
+    """A stored `codex login` means a paid plan. Injecting an API key would
+    silently route every run to metered API billing instead."""
+    from app.config import settings as app_settings
+    from app.services import codex_runner
+
+    monkeypatch.setenv("CODEX_HOME", str(tmp_path))
+    monkeypatch.setattr(app_settings, "codex_api_key", "sk-should-not-be-used")
+
+    assert codex_runner.has_stored_login() is False
+
+    (tmp_path / "auth.json").write_text('{"tokens": {"access_token": "x"}}')
+    assert codex_runner.has_stored_login() is True
+
+
+def test_env_prefers_stored_login_then_falls_back_to_the_key(tmp_path, monkeypatch):
+    from app.config import settings as app_settings
+    from app.services import codex_runner
+
+    monkeypatch.setenv("CODEX_HOME", str(tmp_path))
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-ambient")
+    monkeypatch.setattr(app_settings, "codex_api_key", "sk-configured")
+
+    captured = {}
+
+    def _fake_run(cmd, **kwargs):
+        captured.update(kwargs.get("env") or {})
+        raise subprocess.TimeoutExpired(cmd, 1)
+
+    monkeypatch.setattr(subprocess, "run", _fake_run)
+    monkeypatch.setattr(shutil, "which", lambda _b: "/usr/bin/codex")
+
+    runner = codex_runner.CodexRunner()
+    inv = codex_runner.CodexInvocation(cwd=str(tmp_path), prompt="p")
+
+    # No stored login: the configured key authenticates the CLI.
+    runner.invoke(inv)
+    assert captured.get("OPENAI_API_KEY") == "sk-configured"
+
+    # Stored login present: no API key reaches the subprocess at all.
+    captured.clear()
+    (tmp_path / "auth.json").write_text('{"tokens": {"access_token": "x"}}')
+    runner.invoke(inv)
+    assert "OPENAI_API_KEY" not in captured
+    assert "CODEX_API_KEY" not in captured
