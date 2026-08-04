@@ -363,22 +363,10 @@ def revive_recoverable_failures(db: Session, *, limit: int = 50) -> dict[str, An
     approved and the evidence still stands, so the work is not lost — only the
     delivery attempt was. Bounded by the same retry cap as any other attempt.
     """
-    rows = (
-        db.query(PublicAction)
-        .join(ActionProposal, ActionProposal.id == PublicAction.proposal_id)
-        .filter(
-            PublicAction.status == "failed",
-            ActionProposal.status.in_(("allowed", "queued")),
-            PublicAction.attempt_count < settings.max_action_retries,
-        )
-        .order_by(PublicAction.id.desc())
-        .limit(limit)
-        .all()
-    )
-    revived = [a.id for a in rows if _is_revivable(str(a.last_error_code or ""))]
+    rows = _recoverable_failure_rows(db, limit=limit)
+    revived = [a.id for a in rows]
     for action in rows:
-        if action.id in revived:
-            action.status = "requested"
+        action.status = "requested"
     if revived:
         _log.info("revived %d recoverable outbox failures", len(revived))
     return {"revived": len(revived), "action_ids": revived[:20]}
