@@ -360,3 +360,34 @@ def test_a_mostly_empty_sweep_still_counts_as_starved(db, tmp_env):
     agent = next(c for c in report["checks"] if c["name"] == "code_agent")
     assert agent["ok"] is False
     assert "9/10" in agent["detail"]
+
+
+def test_unrevivable_failures_do_not_raise_a_permanent_false_alarm(db, tmp_env):
+    """Counting failures we can never retry named this the first broken link
+    every hour, with nothing to repair — noise that hides a real fault."""
+    from app.services.action_executor import count_recoverable_failures
+    from app.services.autonomy_doctor import diagnose_and_heal
+    from tests.test_action_ledger import _ledger_context
+
+    repo, issue, _pb, policy, evidence, _proposal = _ledger_context(db)
+    for idx, code in enumerate(("local:unpushable_branch", "github_error:Validation Failed")):
+        proposal = ActionProposal(
+            repo_id=repo.id, issue_id=issue.id, action_type="open_pr",
+            evidence_bundle_id=evidence.id, policy_version_id=policy.id,
+            payload={"title": "t", "body": "b"}, payload_hash=f"pf{idx}",
+            risk_tier="medium", status="allowed",
+        )
+        db.add(proposal)
+        db.flush()
+        db.add(PublicAction(
+            proposal_id=proposal.id, idempotency_key=f"pf{idx}", action_type="open_pr",
+            status="failed", attempt_count=1, last_error_code=code,
+            policy_version_id=policy.id, evidence_content_hash="e",
+        ))
+    db.flush()
+
+    assert count_recoverable_failures(db) == 0
+    report = diagnose_and_heal(db)
+    check = next(c for c in report["checks"] if c["name"] == "recoverable_failures")
+    assert check["ok"] is True
+    assert check["remediation"] is None
