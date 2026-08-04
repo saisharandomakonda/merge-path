@@ -166,7 +166,13 @@ class CodexRunner:
         # of accidentally billing the OpenAI API key from `.env`.
         env = {**os.environ, "CODEX_NONINTERACTIVE": "1"}
         if settings.codex_api_key:
+            # The CLI authenticates with OPENAI_API_KEY; CODEX_API_KEY alone
+            # leaves it with no bearer token. That went unnoticed while a
+            # stored `codex login` existed — when auth.json disappeared on
+            # 2026-08-04 every invocation started returning 401, which the
+            # pipeline recorded as `empty_diff` and no PR was opened for a day.
             env["CODEX_API_KEY"] = settings.codex_api_key
+            env["OPENAI_API_KEY"] = settings.codex_api_key
         else:
             env.pop("CODEX_API_KEY", None)
             env.pop("OPENAI_API_KEY", None)

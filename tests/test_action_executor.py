@@ -128,3 +128,18 @@ def test_rate_limit_pauses_the_outbox_instead_of_hammering_it(db, monkeypatch):
     result = execute_requested_actions(db, limit=5)
     assert result["executed"] == []
     assert result["rate_limit_cooldown_minutes"] > 0
+
+
+def test_a_locked_thread_does_not_pause_the_whole_queue(db, monkeypatch):
+    """A bare 403 is about one thread. Pausing everything for it throttled
+    521 waiting comments down to three an hour (2026-08-04)."""
+    from app.db.models import SettingKV
+    from app.services.action_executor import (
+        RATE_LIMIT_COOLDOWN_KEY,
+        _is_global_throttle,
+    )
+
+    assert _is_global_throttle("forbidden:issue is locked") is False
+    assert _is_global_throttle("forbidden:you have exceeded a secondary rate limit") is True
+    assert _is_global_throttle("rate_limited:github secondary rate limit persists") is True
+    assert db.query(SettingKV).filter(SettingKV.key == RATE_LIMIT_COOLDOWN_KEY).first() is None
