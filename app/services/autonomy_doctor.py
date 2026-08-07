@@ -123,6 +123,37 @@ def _check_infrastructure(db: Session, dx: Diagnosis) -> None:
             fresh = False
     dx.record(Check("worker_heartbeat", fresh, str(beat_at or "never")))
     dx.record(_deployed_version_check())
+    dx.record(_github_credential_check(db))
+
+
+def _github_credential_check(db: Session) -> Check:
+    """GitHub is the only thing this system reads from and writes to.
+
+    When the PAT expires GitHub does not reject the call — it downgrades us to
+    the anonymous 60/hour quota. Every run then dies at `preflight exceeded
+    30s`, output goes to zero, and nothing anywhere names the credential. That
+    cost a full day on 2026-08-07. No remediation exists: only the owner can
+    mint a token, so the doctor's whole job here is to say so.
+    """
+    from app.services.github_client import GitHubClient
+
+    try:
+        user = db.query(User).first()
+        health = GitHubClient.for_user(user).credential_health()
+    except Exception as exc:
+        return Check("github_credential", True, f"unchecked: {type(exc).__name__}")
+    if health["ok"]:
+        return Check(
+            "github_credential",
+            True,
+            f"authenticated, {health.get('remaining')}/{health.get('limit')} REST calls left",
+        )
+    return Check(
+        "github_credential",
+        False,
+        f"GitHub is not accepting the token ({health['reason']})",
+        "owner action required: issue a new GitHub PAT — nothing here is repairable automatically",
+    )
 
 
 def _deployed_version_check() -> Check:
