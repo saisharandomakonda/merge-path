@@ -57,3 +57,73 @@ def test_get_readme_decodes_base64():
         return httpx.Response(200, json={"encoding": "base64", "content": encoded})
     body = _client_with_handler(h).get_readme("facebook/react")
     assert body == "# hello"
+
+
+def test_an_expired_token_is_named_not_slept_on(monkeypatch):
+    """GitHub downgrades an expired PAT to anonymous rather than rejecting it.
+
+    Sleeping out the anonymous reset stalled every pipeline stage for a day.
+    """
+    from app.services.github_client import ANONYMOUS_HOURLY_LIMIT
+
+    slept: list[float] = []
+    monkeypatch.setattr("time.sleep", lambda s: slept.append(s))
+
+    def h(req):
+        return httpx.Response(
+            403,
+            headers={
+                "X-RateLimit-Limit": str(ANONYMOUS_HOURLY_LIMIT),
+                "X-RateLimit-Remaining": "0",
+                "X-RateLimit-Reset": "9999999999",
+            },
+            json={"message": "API rate limit exceeded"},
+        )
+
+    with pytest.raises(GitHubError) as ei:
+        _client_with_handler(h).get_repo("a/b")
+    assert ei.value.code == "pat_invalid"
+    assert not slept, "must not wait out an hour for a credential that will never work"
+
+
+def test_a_real_rate_limit_still_waits_but_within_a_stage_budget(monkeypatch):
+    """A genuine 5,000/h exhaustion is a pause, not a dead credential — but the
+    nap must stay under the shortest stage timeout (30s)."""
+    slept: list[float] = []
+    monkeypatch.setattr("time.sleep", lambda s: slept.append(s))
+    counter = {"n": 0}
+
+    def h(req):
+        counter["n"] += 1
+        if counter["n"] == 1:
+            return httpx.Response(
+                403,
+                headers={
+                    "X-RateLimit-Limit": "5000",
+                    "X-RateLimit-Remaining": "0",
+                    "X-RateLimit-Reset": "9999999999",
+                },
+                json={"message": "rate limited"},
+            )
+        return httpx.Response(200, json={"ok": True})
+
+    assert _client_with_handler(h).get_repo("a/b") == {"ok": True}
+    assert slept and max(slept) <= 30
+
+
+def test_credential_health_reports_a_live_token():
+    def h(req):
+        return httpx.Response(
+            200, json={"resources": {"core": {"limit": 5000, "remaining": 4980}}}
+        )
+
+    health = _client_with_handler(h).credential_health()
+    assert health["ok"] is True and health["limit"] == 5000
+
+
+def test_credential_health_flags_an_anonymous_ceiling():
+    def h(req):
+        return httpx.Response(200, json={"resources": {"core": {"limit": 60, "remaining": 55}}})
+
+    health = _client_with_handler(h).credential_health()
+    assert health["ok"] is False and health["reason"] == "pat_invalid"
