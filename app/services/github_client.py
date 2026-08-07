@@ -159,10 +159,15 @@ class GitHubClient:
                     # with nothing in the logs naming the dead credential.
                     # Waiting cannot help here, so say what is actually wrong.
                     if _is_anonymous_quota(r.headers):
+                        # Seen twice, from opposite causes: an expired token,
+                        # and (2026-08-07) a fully-scoped token on an account
+                        # GitHub had restricted — same 60/h ceiling, same
+                        # symptom. Name both, because a replacement token fixes
+                        # only one of them and we wasted a cycle assuming it.
                         raise GitHubError(
                             "pat_invalid",
-                            "GitHub is treating this token as anonymous (60/h quota); "
-                            "the PAT is expired or revoked",
+                            "GitHub is applying the anonymous 60/h quota: the token is "
+                            "expired or revoked, or the account itself is restricted",
                             status=401,
                         )
                     if remaining == "0" and reset:
