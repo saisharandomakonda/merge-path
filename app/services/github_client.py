@@ -30,6 +30,20 @@ _log = get_logger(__name__)
 _BASE = "https://api.github.com"
 _UA = f"Mergepath/{settings.app_version}"
 
+# GitHub's anonymous REST allowance. An authenticated token gets 5,000/hour, so
+# seeing this ceiling means our credential was not accepted at all.
+ANONYMOUS_HOURLY_LIMIT = 60
+# The shortest pipeline stage budget is 30s; a longer nap inside a request
+# turns a survivable pause into a hard stage failure.
+_MAX_RATE_LIMIT_SLEEP_SECONDS = 20
+
+
+def _is_anonymous_quota(headers: Any) -> bool:
+    try:
+        return int(headers.get("X-RateLimit-Limit", 0)) <= ANONYMOUS_HOURLY_LIMIT
+    except (TypeError, ValueError):
+        return False
+
 
 class GitHubError(Exception):
     def __init__(self, code: str, message: str, status: int = 400, details: dict | None = None):
