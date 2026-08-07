@@ -175,12 +175,31 @@ def _sent_today(db: Session, *, action_types: tuple[str, ...], repo_id: int | No
     return q.count()
 
 
+def _effective_caps(db: Session) -> tuple[int, int]:
+    """(comment cap, PR cap) for today, honouring the post-restriction ramp.
+
+    For recovery_ramp_days after GitHub access comes back, the tighter
+    recovery caps win over the configured ones. The account was restricted for
+    volume once already; a second strike is far harder to appeal than a slow
+    fortnight is to sit through.
+    """
+    from app.services.github_health import in_recovery_ramp
+
+    if in_recovery_ramp(db):
+        return (
+            min(settings.daily_comment_cap, settings.recovery_daily_comment_cap),
+            min(settings.daily_pr_cap, settings.recovery_daily_pr_cap),
+        )
+    return settings.daily_comment_cap, settings.daily_pr_cap
+
+
 def _cap_reached(db: Session, action: PublicAction) -> str | None:
     """Politeness floor: daily global and per-repo caps, per action class."""
+    comment_cap, pr_cap = _effective_caps(db)
     proposal = db.get(ActionProposal, action.proposal_id)
     repo_id = proposal.repo_id if proposal else None
     if action.action_type in _COMMENT_TYPES:
-        if _sent_today(db, action_types=_COMMENT_TYPES) >= settings.daily_comment_cap:
+        if _sent_today(db, action_types=_COMMENT_TYPES) >= comment_cap:
             return "daily_comment_cap"
         if repo_id is not None and (
             _sent_today(db, action_types=_COMMENT_TYPES, repo_id=repo_id)
