@@ -207,7 +207,7 @@ def _cap_reached(db: Session, action: PublicAction) -> str | None:
         ):
             return "per_repo_daily_comment_cap"
     elif action.action_type == "open_pr":
-        if _sent_today(db, action_types=("open_pr",)) >= settings.daily_pr_cap:
+        if _sent_today(db, action_types=("open_pr",)) >= pr_cap:
             return "daily_pr_cap"
         if repo_id is not None and (
             _sent_today(db, action_types=("open_pr",), repo_id=repo_id)
