@@ -82,10 +82,49 @@ def credential_ok(db: Session, *, max_age_minutes: int = DEFAULT_MAX_AGE_MINUTES
         _log.warning("github credential probe failed: %s", type(exc).__name__)
         return True
 
+    # A not-ok → ok transition is the moment access came back — after an
+    # expiry, or after GitHub lifted an account restriction. Stamp it: the
+    # outbox reads this to ramp volume up gently instead of resuming at the
+    # rate that got the account restricted in the first place.
+    previous = db.query(SettingKV).filter(SettingKV.key == HEALTH_KEY).first()
+    was_ok = bool((previous.value or {}).get("ok", True)) if previous else True
     _write_cache(
         db,
         {"ok": ok, "reason": reason, "checked_at": datetime.now(UTC).isoformat()},
     )
+    if ok and not was_ok:
+        stamp = {"at": datetime.now(UTC).isoformat()}
+        row = db.query(SettingKV).filter(SettingKV.key == RECOVERED_AT_KEY).first()
+        if row is None:
+            db.add(SettingKV(key=RECOVERED_AT_KEY, value=stamp))
+        else:
+            row.value = stamp
+        db.flush()
+        _log.warning("github access recovered; recovery ramp caps now apply")
     if not ok:
         _log.warning("github credential rejected (%s); pausing work that needs it", reason)
     return ok
+
+
+def in_recovery_ramp(db: Session) -> bool:
+    """True while we are inside the post-recovery caution window.
+
+    The account was restricted on 2026-08-07 after ~900 comments and ~190 PRs
+    in a week. Whatever GitHub's exact threshold is, resuming at full volume
+    the moment access returns is the one move guaranteed to re-trip it — and a
+    second strike is much harder to appeal. Configurable via
+    ``recovery_ramp_days``; 0 disables the ramp entirely.
+    """
+    if settings.recovery_ramp_days <= 0:
+        return False
+    row = db.query(SettingKV).filter(SettingKV.key == RECOVERED_AT_KEY).first()
+    at = (row.value or {}).get("at") if row else None
+    if not at:
+        return False
+    try:
+        stamp = datetime.fromisoformat(str(at))
+    except ValueError:
+        return False
+    if stamp.tzinfo is None:
+        stamp = stamp.replace(tzinfo=UTC)
+    return stamp >= datetime.now(UTC) - timedelta(days=settings.recovery_ramp_days)
