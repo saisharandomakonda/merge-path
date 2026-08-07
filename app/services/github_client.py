@@ -136,6 +136,21 @@ class GitHubClient:
                 if r.status_code == 403:
                     remaining = r.headers.get("X-RateLimit-Remaining")
                     reset = r.headers.get("X-RateLimit-Reset")
+                    # An expired or revoked token is not rejected with 401 — the
+                    # request is simply treated as anonymous, and anonymous gets
+                    # 60 requests an hour instead of 5,000. The quota is spent
+                    # in seconds, and every caller then sleeps for a reset that
+                    # is up to an hour away. On 2026-08-07 that stalled every
+                    # pipeline run at `preflight exceeded 30s` for a full day,
+                    # with nothing in the logs naming the dead credential.
+                    # Waiting cannot help here, so say what is actually wrong.
+                    if _is_anonymous_quota(r.headers):
+                        raise GitHubError(
+                            "pat_invalid",
+                            "GitHub is treating this token as anonymous (60/h quota); "
+                            "the PAT is expired or revoked",
+                            status=401,
+                        )
                     if remaining == "0" and reset:
                         if rate_limit_waits >= max_rate_limit_waits:
                             raise GitHubError(
@@ -145,7 +160,10 @@ class GitHubClient:
                             )
                         wait = max(0, int(reset) - int(time.time())) + 2
                         _log.warning("rate-limited; sleeping %ss", wait)
-                        time.sleep(min(wait, 60))
+                        # Never sleep past a caller's stage budget: the shortest
+                        # is 30s, and a 60s nap turned a recoverable pause into
+                        # a hard stage failure.
+                        time.sleep(min(wait, _MAX_RATE_LIMIT_SLEEP_SECONDS))
                         rate_limit_waits += 1
                         continue
                     retry_after = r.headers.get("Retry-After")
