@@ -269,13 +269,20 @@ class GitHubClient:
         return {"ok": True, "reason": None, "limit": limit, "remaining": remaining}
 
     def _anonymous_ceiling_cause(self) -> str:
-        """token_expired or account_restricted — they need different owners' fixes."""
+        """token_expired or account_restricted — different fixes, different urgency.
+
+        ``/user`` with a genuinely dead token gets an actual HTTP 401, which
+        this client maps to ``pat_invalid`` with status=400. A restricted
+        account authenticates fine but is throttled at the anonymous tier, so
+        ``/user`` comes back 403-with-anonymous-headers — which the request
+        layer surfaces as the synthesized status=401 — or even plain 200 when
+        a sliver of quota remains. Only the true 401 implicates the token.
+        """
         try:
             self._request("GET", "/user")
         except GitHubError as exc:
-            if exc.status in (400, 401) or exc.code == "pat_invalid":
+            if exc.status == 400 and exc.code == "pat_invalid":
                 return "token_expired"
-            # Authenticated but throttled/forbidden: the account, not the token.
             return "account_restricted"
         return "account_restricted"
 
