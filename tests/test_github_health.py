@@ -94,3 +94,14 @@ def test_pool_is_not_retired_on_scans_that_read_nothing(db):
     assert retire_exhausted_repos(db) == []
     db.refresh(repo)
     assert repo.paused is False, "a repo must never be retired from an unreadable scan"
+
+
+def test_engagement_also_stops_when_github_rejects_us(db):
+    """Engagement reads issues before deciding anything; blind it only churns."""
+    from app.services.engagement_poller import kickoff_engagement_for_all_repos_sync
+
+    _seed(db, ok=False)
+    db.commit()
+    result = kickoff_engagement_for_all_repos_sync()
+    assert result["queued"] == 0
+    assert result["blocked_reasons"] == {"github_credential_rejected": 1}
