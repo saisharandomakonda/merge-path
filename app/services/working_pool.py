@@ -88,6 +88,15 @@ def _has_open_pr(db: Session, repo_id: int) -> bool:
 def retire_exhausted_repos(db: Session, *, now: datetime | None = None) -> list[int]:
     """Free the slots of repositories with no work left in them."""
     from app.services.contribution_scheduler import _best_candidate
+    from app.services.github_health import credential_ok
+
+    # "No eligible issues" is a claim about upstream, and it can only be made
+    # from a scan that actually read upstream. With a rejected credential every
+    # scan comes back empty, and this loop then retires the entire pool for a
+    # reason that is not true — 37 repositories in one day (2026-08-07).
+    if not credential_ok(db):
+        _log.warning("pool retirement skipped: cannot read GitHub to judge exhaustion")
+        return []
 
     current = now or _utcnow()
     retired: list[int] = []
