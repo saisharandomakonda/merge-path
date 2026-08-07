@@ -16,6 +16,7 @@ import pytest
 from app.config import settings
 from app.db.models import ObservedEvent, PublicAction, PullRequest
 from app.services.github_client import GitHubError
+from app.services.reply_signals import NEGATIVE_SIGNALS
 from tests.fixtures import patch_github
 from tests.test_action_executor import _allowed_proposal
 from tests.test_action_ledger import _repo_and_issue
@@ -224,3 +225,48 @@ def test_an_unpushable_branch_is_retired_not_retried(db, monkeypatch):
 
     # And the revival sweep must leave it alone rather than loop it forever.
     assert revive_recoverable_failures(db)["revived"] == 0
+
+
+def test_window_counts_match_the_row_level_truth(db):
+    """The SQL aggregation replaced a Python loop; it must count the same."""
+    from datetime import UTC, datetime, timedelta
+
+    from app.api.pulse import _window_counts
+    from app.db.models import ObservedEvent, OutcomeLabel
+    from tests.test_action_ledger import _repo_and_issue
+
+    repo, issue = _repo_and_issue(db)
+    now = datetime.now(UTC)
+    mentioning = ObservedEvent(
+        source="github", repo_id=repo.id, issue_id=issue.id, event_type="issue_comment",
+        external_id="x-1", subject_external_id="e-1", payload_hash="h-1", occurred_at=now - timedelta(hours=2),
+        raw_payload_redacted={"mentions_us": True},
+    )
+    quiet = ObservedEvent(
+        source="github", repo_id=repo.id, issue_id=issue.id, event_type="issue_comment",
+        external_id="x-2", subject_external_id="e-2", payload_hash="h-2", occurred_at=now - timedelta(hours=2),
+        raw_payload_redacted={"mentions_us": False},
+    )
+    removed = ObservedEvent(
+        source="github", repo_id=repo.id, issue_id=issue.id, event_type="our_comment_removed",
+        external_id="x-3", subject_external_id="e-3", payload_hash="h-3", occurred_at=now - timedelta(hours=2),
+        raw_payload_redacted={},
+    )
+    db.add_all([mentioning, quiet, removed])
+    db.flush()
+    db.add(OutcomeLabel(
+        observed_event_id=mentioning.id, label=sorted(NEGATIVE_SIGNALS)[0],
+        taxonomy_version="v1", classifier_version="v1",
+    ))
+    db.flush()
+
+    counts = _window_counts(db, repo_ids=[repo.id], since=now - timedelta(hours=24))
+    assert counts["replies_received"] == 2       # both issue_comment rows
+    assert counts["mentions"] == 1               # only the one flagged mentions_us
+    assert counts["comments_removed"] == 1
+    assert counts["negative_signals"] == 1
+
+    # Outside the window nothing is counted.
+    empty = _window_counts(db, repo_ids=[repo.id], since=now - timedelta(minutes=1))
+    assert empty["replies_received"] == 0
+    assert empty["negative_signals"] == 0
