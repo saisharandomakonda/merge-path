@@ -148,11 +148,22 @@ def _github_credential_check(db: Session) -> Check:
             True,
             f"authenticated, {health.get('remaining')}/{health.get('limit')} REST calls left",
         )
+    reason = str(health.get("reason") or "unknown")
+    if reason == "account_restricted":
+        # The one failure a new token cannot fix. We burned a replacement
+        # token on 2026-08-07 before learning to tell these apart.
+        return Check(
+            "github_credential",
+            False,
+            "the GitHub ACCOUNT is restricted (valid token, anonymous quota, profile 404)",
+            "owner action required: appeal at https://support.github.com/contact — "
+            "a new token will not help",
+        )
     return Check(
         "github_credential",
         False,
-        f"GitHub is not accepting the token ({health['reason']})",
-        "owner action required: issue a new GitHub PAT — nothing here is repairable automatically",
+        f"GitHub is not accepting the token ({reason})",
+        "owner action required: issue a new GitHub PAT",
     )
 
 
