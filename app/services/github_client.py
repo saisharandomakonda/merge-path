@@ -239,9 +239,16 @@ class GitHubClient:
         """One cheap call that says whether GitHub still accepts our token.
 
         ``/rate_limit`` does not itself consume quota, and its reported ceiling
-        is the giveaway: 60/hour means GitHub silently downgraded us to
-        anonymous because the PAT expired. Every other symptom of that — stage
-        timeouts, empty sweeps, zero output — is downstream noise.
+        is the giveaway: 60/hour means GitHub is treating us as anonymous.
+        Every other symptom of that — stage timeouts, empty sweeps, zero
+        output — is downstream noise.
+
+        Two very different faults share that ceiling, and only one of them is
+        fixable with a new token, so we go one probe further. A dead token gets
+        401 from ``/user``; a *restricted account* still authenticates (GitHub
+        even names the user id in the throttle message) but is capped at the
+        anonymous tier anyway. On 2026-08-07 we replaced a perfectly good
+        token because the message didn't make this distinction.
         """
         try:
             body = self._request("GET", "/rate_limit").body or {}
@@ -253,8 +260,24 @@ class GitHubClient:
         if not isinstance(limit, int):
             return {"ok": False, "reason": "unreadable_rate_limit", "limit": None}
         if limit <= ANONYMOUS_HOURLY_LIMIT:
-            return {"ok": False, "reason": "pat_invalid", "limit": limit, "remaining": remaining}
+            return {
+                "ok": False,
+                "reason": self._anonymous_ceiling_cause(),
+                "limit": limit,
+                "remaining": remaining,
+            }
         return {"ok": True, "reason": None, "limit": limit, "remaining": remaining}
+
+    def _anonymous_ceiling_cause(self) -> str:
+        """token_expired or account_restricted — they need different owners' fixes."""
+        try:
+            self._request("GET", "/user")
+        except GitHubError as exc:
+            if exc.status in (400, 401) or exc.code == "pat_invalid":
+                return "token_expired"
+            # Authenticated but throttled/forbidden: the account, not the token.
+            return "account_restricted"
+        return "account_restricted"
 
     def get_repo(self, full_name: str) -> dict[str, Any]:
         return self._request("GET", f"/repos/{full_name}").body or {}
