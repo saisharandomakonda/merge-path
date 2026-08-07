@@ -147,6 +147,16 @@ def schedule_contributions(db: Session, *, now: datetime | None = None) -> dict[
     """
     current = now or datetime.now(UTC)
 
+    # Every stage of a contribution run reads from GitHub. With a credential
+    # GitHub will not accept, each one dies on a timeout after burning a slot:
+    # 3,129 failed runs against 70 successes in a day (2026-08-07). Scheduling
+    # more of them cannot help and buries the real signal.
+    from app.services.github_health import credential_ok
+
+    if not credential_ok(db):
+        _log.warning("scheduler idle: GitHub is not accepting our credential")
+        return {"scheduled": 0, "skipped_no_github": True, "runs": []}
+
     # Sending is capped by GitHub at roughly 72 actions/hour; drafting is not
     # capped at all. Left alone the pipeline builds a backlog it can never
     # send, and sound proposals expire unsent by the thousand. When the
