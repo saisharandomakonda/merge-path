@@ -105,3 +105,58 @@ def test_engagement_also_stops_when_github_rejects_us(db):
     result = kickoff_engagement_for_all_repos_sync()
     assert result["queued"] == 0
     assert result["blocked_reasons"] == {"github_credential_rejected": 1}
+
+
+def test_recovery_is_stamped_when_access_returns(db, monkeypatch):
+    """The not-ok -> ok transition starts the ramp clock."""
+    from app.services.github_health import RECOVERED_AT_KEY, in_recovery_ramp
+
+    _seed(db, ok=False, age_minutes=120)  # stale, so the probe runs
+
+    class _Client:
+        def credential_health(self):
+            return {"ok": True, "reason": None, "limit": 5000, "remaining": 4999}
+
+    monkeypatch.setattr(
+        "app.services.github_client.GitHubClient.for_user", classmethod(lambda cls, u: _Client())
+    )
+    assert credential_ok(db) is True
+    row = db.query(SettingKV).filter(SettingKV.key == RECOVERED_AT_KEY).first()
+    assert row is not None and row.value.get("at")
+    assert in_recovery_ramp(db) is True
+
+
+def test_ramp_caps_bind_the_outbox_after_recovery(db):
+    """Resuming at the volume that caused the restriction would re-trip it."""
+    from app.config import settings
+    from app.services.action_executor import _effective_caps
+    from app.services.github_health import RECOVERED_AT_KEY
+
+    # No recovery stamp: normal caps apply.
+    assert _effective_caps(db) == (settings.daily_comment_cap, settings.daily_pr_cap)
+
+    db.add(SettingKV(key=RECOVERED_AT_KEY, value={"at": datetime.now(UTC).isoformat()}))
+    db.flush()
+    comment_cap, pr_cap = _effective_caps(db)
+    assert comment_cap == settings.recovery_daily_comment_cap
+    assert pr_cap == settings.recovery_daily_pr_cap
+
+
+def test_ramp_expires_after_the_window(db):
+    from app.config import settings
+    from app.services.github_health import RECOVERED_AT_KEY, in_recovery_ramp
+
+    old = datetime.now(UTC) - timedelta(days=settings.recovery_ramp_days + 1)
+    db.add(SettingKV(key=RECOVERED_AT_KEY, value={"at": old.isoformat()}))
+    db.flush()
+    assert in_recovery_ramp(db) is False
+
+
+def test_ramp_can_be_disabled_by_config(db, monkeypatch):
+    from app.config import settings
+    from app.services.github_health import RECOVERED_AT_KEY, in_recovery_ramp
+
+    db.add(SettingKV(key=RECOVERED_AT_KEY, value={"at": datetime.now(UTC).isoformat()}))
+    db.flush()
+    monkeypatch.setattr(settings, "recovery_ramp_days", 0)
+    assert in_recovery_ramp(db) is False

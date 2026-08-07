@@ -121,9 +121,24 @@ def test_credential_health_reports_a_live_token():
     assert health["ok"] is True and health["limit"] == 5000
 
 
-def test_credential_health_flags_an_anonymous_ceiling():
+def test_anonymous_ceiling_with_a_dead_token_names_the_token():
+    """/user returns a true 401 -> the token itself is expired or revoked."""
     def h(req):
+        if req.url.path == "/user":
+            return httpx.Response(401, json={"message": "Bad credentials"})
         return httpx.Response(200, json={"resources": {"core": {"limit": 60, "remaining": 55}}})
 
     health = _client_with_handler(h).credential_health()
-    assert health["ok"] is False and health["reason"] == "pat_invalid"
+    assert health["ok"] is False and health["reason"] == "token_expired"
+
+
+def test_anonymous_ceiling_with_a_live_token_names_the_account():
+    """The token authenticates yet the quota stays anonymous: the ACCOUNT is
+    restricted, and replacing the token cannot help (we tried, 2026-08-07)."""
+    def h(req):
+        if req.url.path == "/user":
+            return httpx.Response(200, json={"login": "someone", "id": 1})
+        return httpx.Response(200, json={"resources": {"core": {"limit": 60, "remaining": 55}}})
+
+    health = _client_with_handler(h).credential_health()
+    assert health["ok"] is False and health["reason"] == "account_restricted"
