@@ -112,6 +112,13 @@ class Settings(BaseSettings):
     daily_pr_cap: int = 1000
     per_repo_daily_comment_cap: int = 25
     per_repo_daily_pr_cap: int = 10
+    # Post-restriction ramp: GitHub restricted the account on 2026-08-07 after
+    # ~900 comments and ~190 PRs in a week. For this many days after access
+    # recovers, the outbox holds to the recovery caps below regardless of the
+    # normal caps, so reinstatement is not immediately re-flagged. 0 disables.
+    recovery_ramp_days: int = 14
+    recovery_daily_comment_cap: int = 20
+    recovery_daily_pr_cap: int = 3
     # F1: the outbox executor sweep (Q7). Off = proposals queue but never send.
     action_executor_enabled: bool = True
     min_health_score: int = 40
