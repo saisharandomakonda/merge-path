@@ -577,6 +577,21 @@ def kickoff_engagement_for_all_repos_sync() -> dict[str, Any]:
     db = session_scope()
     try:
         released = _release_stale_engagement_runs(db)
+        # Engagement reads issues and threads from GitHub before it can decide
+        # anything. With a rejected credential every run abandons after burning
+        # a slot — 242 of them in two hours on 2026-08-07 — and none of it can
+        # produce work. Same rule as contribution scheduling: stop, don't churn.
+        from app.services.github_health import credential_ok
+
+        if not credential_ok(db):
+            _log.warning("engagement idle: GitHub is not accepting our credential")
+            return _finish_engagement_sweep({
+                "checked": 0,
+                "queued": 0,
+                "skipped_repos": 0,
+                "stale_runs_released": released,
+                "blocked_reasons": {"github_credential_rejected": 1},
+            })
         if not _runtime_bool(db, "auto_engage_after_onboarding", settings.auto_engage_after_onboarding):
             return _finish_engagement_sweep({
                 "checked": 0,
