@@ -48,8 +48,15 @@ def _repo_ids(db: Session, user: User) -> list[int]:
 
 
 def _window_counts(db: Session, *, repo_ids: list[int], since: datetime) -> dict[str, int]:
-    actions = (
-        db.query(PublicAction)
+    """Counts for one window, aggregated in SQL.
+
+    This used to load every row in the window and count in Python, then ask for
+    outcome labels with an ``IN`` list of every event id. At a week's volume
+    that single query took 10.5 seconds while the other three windows took 0.02
+    — the dashboard appeared to hang because it waits on all four.
+    """
+    action_counts = dict(
+        db.query(PublicAction.action_type, func.count())
         .join(ActionProposal, ActionProposal.id == PublicAction.proposal_id)
         .filter(
             ActionProposal.repo_id.in_(repo_ids),
@@ -57,62 +64,77 @@ def _window_counts(db: Session, *, repo_ids: list[int], since: datetime) -> dict
             PublicAction.executed_at >= since,
             PublicAction.status == "succeeded",
         )
+        .group_by(PublicAction.action_type)
         .all()
     )
     failed = (
-        db.query(PublicAction)
+        db.query(func.count(PublicAction.id))
         .join(ActionProposal, ActionProposal.id == PublicAction.proposal_id)
         .filter(
             ActionProposal.repo_id.in_(repo_ids),
             PublicAction.status == "failed",
             PublicAction.requested_at >= since,
         )
-        .count()
+        .scalar()
+        or 0
     )
-    events = (
-        db.query(ObservedEvent)
+    event_counts = dict(
+        db.query(ObservedEvent.event_type, func.count())
         .filter(
             ObservedEvent.repo_id.in_(repo_ids),
             ObservedEvent.occurred_at >= since,
         )
+        .group_by(ObservedEvent.event_type)
         .all()
     )
-    mentions = sum(
-        1
-        for event in events
-        if event.event_type in _REPLY_TYPES
-        and bool((event.raw_payload_redacted or {}).get("mentions_us"))
-    )
-    negative = 0
-    if events:
-        negative = (
-            db.query(OutcomeLabel)
-            .filter(
-                OutcomeLabel.observed_event_id.in_([e.id for e in events]),
-                OutcomeLabel.label.in_(_NEGATIVE_LABELS),
-            )
-            .count()
+    # `mentions_us` lives inside the redacted payload. Reading it in SQL keeps
+    # the rows in the database instead of materialising a week of events.
+    mentions = (
+        db.query(func.count(ObservedEvent.id))
+        .filter(
+            ObservedEvent.repo_id.in_(repo_ids),
+            ObservedEvent.occurred_at >= since,
+            ObservedEvent.event_type.in_(_REPLY_TYPES),
+            func.json_extract(ObservedEvent.raw_payload_redacted, "$.mentions_us").in_(
+                (1, "true", True)
+            ),
         )
+        .scalar()
+        or 0
+    )
+    # A join, not an IN list of every event id in the window.
+    negative = (
+        db.query(func.count(OutcomeLabel.id))
+        .join(ObservedEvent, ObservedEvent.id == OutcomeLabel.observed_event_id)
+        .filter(
+            ObservedEvent.repo_id.in_(repo_ids),
+            ObservedEvent.occurred_at >= since,
+            OutcomeLabel.label.in_(_NEGATIVE_LABELS),
+        )
+        .scalar()
+        or 0
+    )
     merged = (
-        db.query(PullRequest)
+        db.query(func.count(PullRequest.id))
         .filter(
             PullRequest.repo_id.in_(repo_ids),
             PullRequest.merged_at.isnot(None),
             PullRequest.merged_at >= since,
         )
-        .count()
+        .scalar()
+        or 0
     )
     return {
-        "comments_posted": sum(1 for a in actions if a.action_type in COMMENT_TYPES),
-        "prs_opened": sum(1 for a in actions if a.action_type == "open_pr"),
+        "comments_posted": sum(n for t, n in action_counts.items() if t in COMMENT_TYPES),
+        "prs_opened": action_counts.get("open_pr", 0),
         "prs_merged": merged,
-        "replies_received": sum(1 for e in events if e.event_type in _REPLY_TYPES),
+        "replies_received": sum(n for t, n in event_counts.items() if t in _REPLY_TYPES),
         "mentions": mentions,
         "reviews_received": sum(
-            1 for e in events if e.event_type in ("pr_review", "pr_review_request")
+            n for t, n in event_counts.items() if t in ("pr_review", "pr_review_request")
         ),
         "negative_signals": negative,
-        "comments_removed": sum(1 for e in events if e.event_type == "our_comment_removed"),
+        "comments_removed": event_counts.get("our_comment_removed", 0),
         "actions_failed": failed,
     }
 
