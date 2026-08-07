@@ -28,6 +28,7 @@ from app.utils.logging import get_logger
 _log = get_logger(__name__)
 
 HEALTH_KEY = "github:credential_health"
+RECOVERED_AT_KEY = "github:recovered_at"
 DEFAULT_MAX_AGE_MINUTES = 10
 
 
