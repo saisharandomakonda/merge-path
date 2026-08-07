@@ -230,6 +230,27 @@ class GitHubClient:
     def get_authenticated_user(self) -> dict[str, Any]:
         return self._request("GET", "/user").body or {}
 
+    def credential_health(self) -> dict[str, Any]:
+        """One cheap call that says whether GitHub still accepts our token.
+
+        ``/rate_limit`` does not itself consume quota, and its reported ceiling
+        is the giveaway: 60/hour means GitHub silently downgraded us to
+        anonymous because the PAT expired. Every other symptom of that — stage
+        timeouts, empty sweeps, zero output — is downstream noise.
+        """
+        try:
+            body = self._request("GET", "/rate_limit").body or {}
+        except GitHubError as exc:
+            return {"ok": False, "reason": exc.code, "limit": None}
+        core = ((body.get("resources") or {}).get("core") or {})
+        limit = core.get("limit")
+        remaining = core.get("remaining")
+        if not isinstance(limit, int):
+            return {"ok": False, "reason": "unreadable_rate_limit", "limit": None}
+        if limit <= ANONYMOUS_HOURLY_LIMIT:
+            return {"ok": False, "reason": "pat_invalid", "limit": limit, "remaining": remaining}
+        return {"ok": True, "reason": None, "limit": limit, "remaining": remaining}
+
     def get_repo(self, full_name: str) -> dict[str, Any]:
         return self._request("GET", f"/repos/{full_name}").body or {}
 
