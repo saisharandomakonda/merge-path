@@ -160,3 +160,19 @@ def test_ramp_can_be_disabled_by_config(db, monkeypatch):
     db.flush()
     monkeypatch.setattr(settings, "recovery_ramp_days", 0)
     assert in_recovery_ramp(db) is False
+
+
+def test_the_outbox_holds_everything_while_the_account_is_restricted(db, monkeypatch):
+    """A shadow-banned post is thrown-away work that worsens the appeal record."""
+    from app.services import action_executor
+    from app.services.action_executor import execute_requested_actions
+
+    _seed(db, ok=False)
+
+    def _boom(*a, **k):
+        raise AssertionError("gateway must not be called while the credential is rejected")
+
+    monkeypatch.setattr(action_executor, "execute_public_action", _boom)
+    result = execute_requested_actions(db, limit=5)
+    assert result["executed"] == []
+    assert result.get("credential_rejected") is True

@@ -83,6 +83,15 @@ def credential_ok(db: Session, *, max_age_minutes: int = DEFAULT_MAX_AGE_MINUTES
         _log.warning("github credential probe failed: %s", type(exc).__name__)
         return True
 
+    # Only a definite "GitHub is not accepting this identity" may stop the
+    # system. An unreadable body, a 5xx, or a network blip is our probe or
+    # GitHub having a bad moment — failing closed on those would add a second
+    # outage on top of the first.
+    definite_rejections = {"token_expired", "account_restricted", "pat_invalid"}
+    if not ok and reason not in definite_rejections:
+        _log.warning("github credential probe indeterminate (%s); assuming ok", reason)
+        return True
+
     # A not-ok → ok transition is the moment access came back — after an
     # expiry, or after GitHub lifted an account restriction. Stamp it: the
     # outbox reads this to ramp volume up gently instead of resuming at the
