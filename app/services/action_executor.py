@@ -291,6 +291,22 @@ def execute_requested_actions(db: Session, *, limit: int = 5) -> dict[str, Any]:
             "writes_disabled": False,
             "rate_limit_cooldown_minutes": cooling,
         }
+    # While the account is restricted, a write occasionally squeezes through
+    # the anonymous quota — one did on 2026-08-08 — and lands shadow-banned:
+    # posted, but invisible to everyone except us. Each such post is thrown-away
+    # work that also worsens the record GitHub reviews at appeal time, so the
+    # sender holds everything until the credential is accepted again.
+    from app.services.github_health import credential_ok
+
+    if not credential_ok(db):
+        _log.warning("outbox holding: GitHub is not accepting our credential")
+        return {
+            "executed": [],
+            "failed": [],
+            "capped": [],
+            "writes_disabled": False,
+            "credential_rejected": True,
+        }
     # Pull requests jump the comment queue. Strict FIFO put five approved PRs
     # behind 485 older comments — roughly eight hours at one send a minute —
     # even though a PR carries far more value and the pipeline produces only a
