@@ -119,6 +119,26 @@ class Settings(BaseSettings):
     recovery_ramp_days: int = 14
     recovery_daily_comment_cap: int = 20
     recovery_daily_pr_cap: int = 3
+
+    # Paced mode (owner-approved 2026-08-12, see docs/northstar/paced_plan.html).
+    # Volume mode optimised for throughput and got the account restricted. Paced
+    # mode inverts that: a small curated cohort, hard daily ceilings, and a
+    # minimum interval between sends. The interval is a rate-safety floor —
+    # GitHub's secondary limits trip on burst, not on total — and a courtesy one:
+    # ten repositories should not each wake up to a wall of our notifications.
+    paced_mode: bool = False
+    paced_daily_comment_cap: int = 100
+    paced_daily_pr_cap: int = 10
+    paced_comment_min_gap_minutes: int = 20
+    paced_pr_min_gap_minutes: int = 120
+    # The curated cohort: how many repositories we work at once, and how long a
+    # cohort is held before re-selection. A week is long enough to answer a
+    # maintainer, land a review round, and see whether they engage at all.
+    paced_cohort_size: int = 10
+    paced_cohort_tenure_days: int = 7
+    # Working-pool horizon. Queue only what one day can actually send; anything
+    # deeper is memory spent on work that will expire before its turn.
+    paced_queue_horizon_hours: int = 24
     # F1: the outbox executor sweep (Q7). Off = proposals queue but never send.
     action_executor_enabled: bool = True
     min_health_score: int = 40
