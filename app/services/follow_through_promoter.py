@@ -67,6 +67,17 @@ def promote_pending_follow_through(db: Session, *, limit: int = 10) -> dict[str,
     """
     promoted: list[int] = []
     skipped = 0
+    # A promoted run reads GitHub before it can do anything, so while the
+    # credential is rejected every one abandons at preflight — and because the
+    # task is only fulfilled by observed GitHub truth, it stays pending and is
+    # promoted again next sweep. That loop produced ~130 doomed runs an hour on
+    # 2026-08-12 and the write contention behind the remaining lock errors.
+    # The obligations are not lost: they keep their due dates and promote as
+    # soon as access returns.
+    from app.services.github_health import credential_known_bad
+
+    if credential_known_bad(db):
+        return {"promoted": [], "skipped": 0, "blocked": "github_credential_rejected"}
     tasks = (
         db.query(FollowThroughTask)
         .filter(
