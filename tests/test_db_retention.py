@@ -119,7 +119,13 @@ def test_one_referenced_row_does_not_fail_the_whole_sweep(db):
     )
     prunable = [_event(db) for _ in range(3)]
     db.flush()
+    doomed_ids = [row.id for row in prunable]
+    kept_id = kept.id
     assert prune_superseded_events(db)["deleted"] == 3
-    assert db.get(ObservedEvent, kept.id) is not None
-    for row in prunable:
-        assert db.get(ObservedEvent, row.id) is None
+    live = {
+        row[0]
+        for row in db.query(ObservedEvent.id).filter(
+            ObservedEvent.id.in_([kept_id, *doomed_ids])
+        )
+    }
+    assert live == {kept_id}
