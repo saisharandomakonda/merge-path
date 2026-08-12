@@ -6,6 +6,7 @@ its totals, so paced mode holds a floor on the interval between sends.
 
 from __future__ import annotations
 
+import itertools
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -30,19 +31,44 @@ def paced(monkeypatch):
     return settings
 
 
-def _proposal_id(db) -> int:
-    """A real proposal row: public_actions.proposal_id is NOT NULL."""
+_KEY_SEQ = itertools.count()
+
+
+def _context(db):
+    """One ledger context per session; extra proposals reuse its repo."""
     from tests.test_action_ledger import _ledger_context
 
-    _repo, _issue, _pb, _policy, _evidence, proposal = _ledger_context(db)
-    return proposal.id
+    if not hasattr(db, "_pacing_ctx"):
+        db._pacing_ctx = _ledger_context(db)
+    return db._pacing_ctx
 
 
-def _sent(db, action_type: str, *, minutes_ago: int) -> PublicAction:
-    row = PublicAction(
-        proposal_id=_proposal_id(db),
+def _row(db, action_type: str, *, status: str, minutes_ago: int = 0) -> PublicAction:
+    """A public_actions row with every NOT NULL column the schema demands."""
+    from app.db.models import ActionProposal
+
+    repo, issue, _pb, policy, evidence, _proposal = _context(db)
+    n = next(_KEY_SEQ)
+    proposal = ActionProposal(
+        repo_id=repo.id,
+        issue_id=issue.id,
         action_type=action_type,
-        status="succeeded",
+        evidence_bundle_id=evidence.id,
+        policy_version_id=policy.id,
+        payload={"n": n},
+        payload_hash=f"{n:064d}",
+        risk_tier="low",
+        status="allowed",
+    )
+    db.add(proposal)
+    db.flush()
+    row = PublicAction(
+        proposal_id=proposal.id,
+        idempotency_key=f"pacing-{n}",
+        action_type=action_type,
+        status=status,
+        policy_version_id=policy.id,
+        evidence_content_hash=evidence.content_hash,
         executed_at=datetime.now(UTC) - timedelta(minutes=minutes_ago),
     )
     db.add(row)
@@ -50,30 +76,34 @@ def _sent(db, action_type: str, *, minutes_ago: int) -> PublicAction:
     return row
 
 
+def _sent(db, action_type: str, *, minutes_ago: int) -> PublicAction:
+    return _row(db, action_type, status="succeeded", minutes_ago=minutes_ago)
+
+
 def test_no_spacing_when_paced_mode_is_off(db):
-    _sent(db, "comment", minutes_ago=1)
-    assert minutes_until_clear(db, "comment") == 0
+    _sent(db, "ask_one_question", minutes_ago=1)
+    assert minutes_until_clear(db, "ask_one_question") == 0
 
 
 def test_first_send_of_the_day_is_never_held(db, paced):
-    assert minutes_until_clear(db, "comment") == 0
+    assert minutes_until_clear(db, "ask_one_question") == 0
 
 
 def test_a_recent_comment_holds_the_next_one(db, paced):
-    _sent(db, "comment", minutes_ago=5)
-    assert minutes_until_clear(db, "comment") > 0
+    _sent(db, "ask_one_question", minutes_ago=5)
+    assert minutes_until_clear(db, "ask_one_question") > 0
 
 
 def test_the_gap_clears_once_it_has_elapsed(db, paced):
-    _sent(db, "comment", minutes_ago=25)
-    assert minutes_until_clear(db, "comment") == 0
+    _sent(db, "ask_one_question", minutes_ago=25)
+    assert minutes_until_clear(db, "ask_one_question") == 0
 
 
 def test_comments_and_pull_requests_run_on_independent_clocks(db, paced):
     """A queued PR must not wait behind a comment's gap."""
-    _sent(db, "comment", minutes_ago=1)
+    _sent(db, "ask_one_question", minutes_ago=1)
     assert minutes_until_clear(db, "open_pr") == 0
-    assert minutes_until_clear(db, "comment") > 0
+    assert minutes_until_clear(db, "ask_one_question") > 0
 
 
 def test_pull_requests_hold_the_longer_gap(db, paced):
@@ -86,23 +116,13 @@ def test_pull_requests_hold_the_longer_gap(db, paced):
 
 def test_a_failed_attempt_does_not_reset_the_clock(db, paced):
     """A failure cost the maintainer nothing, so it must not delay real work."""
-    db.add(
-        PublicAction(
-            proposal_id=None,
-            action_type="comment",
-            status="failed",
-            executed_at=datetime.now(UTC),
-        )
-    )
-    db.flush()
-    assert minutes_until_clear(db, "comment") == 0
+    _row(db, "ask_one_question", status="failed")
+    assert minutes_until_clear(db, "ask_one_question") == 0
 
 
 def test_spacing_hold_names_the_wait(db, paced):
-    _sent(db, "comment", minutes_ago=2)
-    action = PublicAction(proposal_id=None, action_type="comment", status="requested")
-    db.add(action)
-    db.flush()
+    _sent(db, "ask_one_question", minutes_ago=2)
+    action = _row(db, "ask_one_question", status="requested")
     hold = spacing_hold(db, action)
     assert hold is not None and hold.startswith("comment_min_gap:")
 
