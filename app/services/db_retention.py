@@ -104,6 +104,7 @@ def prune_superseded_events(
             ObservedEvent.event_type.in_(_PRUNABLE_EVENT_TYPES),
             ObservedEvent.is_current.is_(False),
             ObservedEvent.last_seen_at < cutoff,
+            *_unreferenced(),
         )
         .count()
     )
