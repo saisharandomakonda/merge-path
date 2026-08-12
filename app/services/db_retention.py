@@ -64,14 +64,21 @@ def _held_by_a_promise() -> Any:
     )
 
 
+# One sweep's worth of rows, and the size of each DELETE inside it. Both are
+# small on purpose. A 20,000-row delete was tried first and lost the lock race
+# against the live workers — the cleanup reproduced the contention it exists to
+# remove. Small statements interleave with ordinary traffic instead.
+_SWEEP_LIMIT = 2_000
+_DELETE_CHUNK = 250
+
+
 def prune_superseded_events(
-    db: Session, *, now: datetime | None = None, limit: int = 20_000
+    db: Session, *, now: datetime | None = None, limit: int = _SWEEP_LIMIT
 ) -> dict[str, Any]:
     """Delete superseded CI observations older than the retention window.
 
-    Bounded per sweep: a single 300k-row delete would hold the write lock for
-    exactly as long as the contention this exists to prevent. Successive daily
-    sweeps drain the backlog instead.
+    Bounded per sweep, and chunked within it: the whole point is to give the
+    write lock back between statements so live work is never blocked.
     """
     now = now or datetime.now(UTC)
     cutoff = now - timedelta(days=settings.ci_event_retention_days)
