@@ -232,14 +232,9 @@ def _ensure_supply(autonomy: dict[str, Any], *, already_queued: int = 0) -> dict
     # race against real work (2026-08-12: nine runs a minute dying on
     # "database is locked" after the full 30s busy_timeout). Idle is the
     # correct behaviour when there is nothing we are allowed to read.
-    from app.services.github_health import credential_ok
+    from app.services.github_health import credential_known_bad
 
-    healthy = credential_ok(db)
-    # The probe refreshes a cached health row. Commit it now: leaving that
-    # write uncommitted holds the write lock for the whole sweep, which is the
-    # contention this gate exists to remove.
-    db.commit()
-    if not healthy:
+    if credential_known_bad(db):
         db.close()
         return {"triggered": False, "reason": "github_credential_rejected"}
     queued: list[int] = []
@@ -390,11 +385,13 @@ def maintain_working_pool_sync() -> dict[str, Any]:
             # Onboarding and rescan both read GitHub before they do anything.
             # With the credential rejected they only produce doomed runs and
             # the write contention that comes with queuing them in a burst.
-            from app.services.github_health import credential_ok
+            from app.services.github_health import credential_known_bad
 
-            healthy = credential_ok(db)
-            db.commit()  # release the health-cache write lock before the sweep
-            queue_capacity = max(0, backlog_limit - active_runs) if healthy else 0
+            queue_capacity = (
+                0
+                if credential_known_bad(db)
+                else max(0, backlog_limit - active_runs)
+            )
             incomplete_limit = min(settings.onboarding_recovery_batch_size, queue_capacity)
             incomplete_ids = [
                 repo.id
