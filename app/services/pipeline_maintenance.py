@@ -392,9 +392,9 @@ def maintain_working_pool_sync() -> dict[str, Any]:
             # the write contention that comes with queuing them in a burst.
             from app.services.github_health import credential_ok
 
-            queue_capacity = (
-                max(0, backlog_limit - active_runs) if credential_ok(db) else 0
-            )
+            healthy = credential_ok(db)
+            db.commit()  # release the health-cache write lock before the sweep
+            queue_capacity = max(0, backlog_limit - active_runs) if healthy else 0
             incomplete_limit = min(settings.onboarding_recovery_batch_size, queue_capacity)
             incomplete_ids = [
                 repo.id
