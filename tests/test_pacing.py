@@ -30,9 +30,17 @@ def paced(monkeypatch):
     return settings
 
 
+def _proposal_id(db) -> int:
+    """A real proposal row: public_actions.proposal_id is NOT NULL."""
+    from tests.test_action_ledger import _ledger_context
+
+    _repo, _issue, _pb, _policy, _evidence, proposal = _ledger_context(db)
+    return proposal.id
+
+
 def _sent(db, action_type: str, *, minutes_ago: int) -> PublicAction:
     row = PublicAction(
-        proposal_id=None,
+        proposal_id=_proposal_id(db),
         action_type=action_type,
         status="succeeded",
         executed_at=datetime.now(UTC) - timedelta(minutes=minutes_ago),
