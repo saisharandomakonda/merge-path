@@ -82,7 +82,7 @@ def prune_superseded_events(
             ObservedEvent.event_type.in_(_PRUNABLE_EVENT_TYPES),
             ObservedEvent.is_current.is_(False),
             ObservedEvent.last_seen_at < cutoff,
-            *_unreferenced(),
+            _held_by_a_promise(),
         )
         .order_by(ObservedEvent.id.asc())
         .limit(limit)
@@ -92,6 +92,15 @@ def prune_superseded_events(
     if not ids:
         return {"deleted": 0, "remaining": 0}
 
+    from app.db.models import OutcomeLabel
+
+    # Child first: the label holds the event under RESTRICT, so the pair has to
+    # go in that order or the delete is refused.
+    labels_deleted = (
+        db.query(OutcomeLabel)
+        .filter(OutcomeLabel.observed_event_id.in_(ids))
+        .delete(synchronize_session=False)
+    )
     deleted = (
         db.query(ObservedEvent)
         .filter(ObservedEvent.id.in_(ids))
