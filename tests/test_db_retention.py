@@ -84,3 +84,42 @@ def test_retention_window_is_configurable(db, monkeypatch):
     assert prune_superseded_events(db)["deleted"] == 0
     monkeypatch.setattr(settings, "ci_event_retention_days", 2)
     assert prune_superseded_events(db)["deleted"] == 1
+
+
+def test_a_labelled_event_is_kept(db):
+    """RESTRICT is the schema saying this observation became an outcome."""
+    from app.db.models import OutcomeLabel
+
+    event = _event(db)
+    db.add(
+        OutcomeLabel(
+            observed_event_id=event.id,
+            taxonomy_version="v1",
+            classifier_version="v1",
+            label="ci_failed",
+        )
+    )
+    db.flush()
+    assert prune_superseded_events(db)["deleted"] == 0
+    assert db.get(ObservedEvent, event.id) is not None
+
+
+def test_one_referenced_row_does_not_fail_the_whole_sweep(db):
+    """Filtering beats catching: a 20k sweep must not die on one live row."""
+    from app.db.models import OutcomeLabel
+
+    kept = _event(db)
+    db.add(
+        OutcomeLabel(
+            observed_event_id=kept.id,
+            taxonomy_version="v1",
+            classifier_version="v1",
+            label="ci_failed",
+        )
+    )
+    prunable = [_event(db) for _ in range(3)]
+    db.flush()
+    assert prune_superseded_events(db)["deleted"] == 3
+    assert db.get(ObservedEvent, kept.id) is not None
+    for row in prunable:
+        assert db.get(ObservedEvent, row.id) is None

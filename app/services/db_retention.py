@@ -97,6 +97,10 @@ def prune_superseded_events(
         .delete(synchronize_session=False)
     )
     db.flush()
+    # The bulk delete skips the identity map for speed, which leaves the caller
+    # holding objects that no longer exist. Expiring makes the session tell the
+    # truth on next access instead of serving a deleted row from cache.
+    db.expire_all()
 
     remaining = (
         db.query(ObservedEvent)
