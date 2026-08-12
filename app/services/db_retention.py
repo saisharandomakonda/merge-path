@@ -101,19 +101,25 @@ def prune_superseded_events(
 
     from app.db.models import OutcomeLabel
 
-    # Child first: the label holds the event under RESTRICT, so the pair has to
-    # go in that order or the delete is refused.
-    labels_deleted = (
-        db.query(OutcomeLabel)
-        .filter(OutcomeLabel.observed_event_id.in_(ids))
-        .delete(synchronize_session=False)
-    )
-    deleted = (
-        db.query(ObservedEvent)
-        .filter(ObservedEvent.id.in_(ids))
-        .delete(synchronize_session=False)
-    )
-    db.flush()
+    deleted = 0
+    labels_deleted = 0
+    for start in range(0, len(ids), _DELETE_CHUNK):
+        chunk = ids[start : start + _DELETE_CHUNK]
+        # Child first: the label holds the event under RESTRICT, so the pair
+        # has to go in that order or the delete is refused.
+        labels_deleted += (
+            db.query(OutcomeLabel)
+            .filter(OutcomeLabel.observed_event_id.in_(chunk))
+            .delete(synchronize_session=False)
+        )
+        deleted += (
+            db.query(ObservedEvent)
+            .filter(ObservedEvent.id.in_(chunk))
+            .delete(synchronize_session=False)
+        )
+        # Commit per chunk so the write lock is released between statements
+        # rather than held for the whole sweep.
+        db.commit()
     # The bulk delete skips the identity map for speed, which leaves the caller
     # holding objects that no longer exist. Expiring makes the session tell the
     # truth on next access instead of serving a deleted row from cache.
