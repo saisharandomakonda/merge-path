@@ -86,8 +86,8 @@ def test_retention_window_is_configurable(db, monkeypatch):
     assert prune_superseded_events(db)["deleted"] == 1
 
 
-def test_a_labelled_event_is_kept(db):
-    """RESTRICT is the schema saying this observation became an outcome."""
+def test_a_label_is_pruned_with_its_event(db):
+    """The observer labels every event, so labels are the same exhaust."""
     from app.db.models import OutcomeLabel
 
     event = _event(db)
@@ -100,32 +100,45 @@ def test_a_labelled_event_is_kept(db):
         )
     )
     db.flush()
-    assert prune_superseded_events(db)["deleted"] == 0
-    assert db.get(ObservedEvent, event.id) is not None
+    result = prune_superseded_events(db)
+    assert result["deleted"] == 1
+    assert result["labels_deleted"] == 1
+    assert db.query(OutcomeLabel).count() == 0
 
 
-def test_one_referenced_row_does_not_fail_the_whole_sweep(db):
-    """Filtering beats catching: a 20k sweep must not die on one live row."""
-    from app.db.models import OutcomeLabel
+def test_an_event_a_promise_hangs_off_is_kept(db):
+    """A follow-through is a commitment we made; it outlives any retention."""
+    from app.db.models import FollowThroughTask, Repository, User
 
-    kept = _event(db)
+    user = db.query(User).first()
+    repo = Repository(
+        user_id=user.id,
+        upstream_url="https://github.com/u/promise",
+        upstream_owner="u",
+        upstream_name="promise",
+        fork_url="https://github.com/o/promise",
+        fork_owner="o",
+        fork_name="promise",
+    )
+    db.add(repo)
+    db.flush()
+    held, prunable = _event(db), _event(db)
     db.add(
-        OutcomeLabel(
-            observed_event_id=kept.id,
-            taxonomy_version="v1",
-            classifier_version="v1",
-            label="ci_failed",
+        FollowThroughTask(
+            source_event_id=held.id,
+            repo_id=repo.id,
+            action_type="reply_to_review",
+            status="pending",
+            due_at=datetime.now(UTC) + timedelta(days=1),
         )
     )
-    prunable = [_event(db) for _ in range(3)]
     db.flush()
-    doomed_ids = [row.id for row in prunable]
-    kept_id = kept.id
-    assert prune_superseded_events(db)["deleted"] == 3
+    held_id, prunable_id = held.id, prunable.id
+    assert prune_superseded_events(db)["deleted"] == 1
     live = {
         row[0]
         for row in db.query(ObservedEvent.id).filter(
-            ObservedEvent.id.in_([kept_id, *doomed_ids])
+            ObservedEvent.id.in_([held_id, prunable_id])
         )
     }
-    assert live == {kept_id}
+    assert live == {held_id}
