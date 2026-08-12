@@ -119,6 +119,12 @@ class Settings(BaseSettings):
     recovery_ramp_days: int = 14
     recovery_daily_comment_cap: int = 20
     recovery_daily_pr_cap: int = 3
+    # Observation-log retention. Every CI poll writes a ci_run row and
+    # supersedes the last, so the table grows with polling frequency, not with
+    # events: 323k of 327k rows on 2026-08-12, in a 1.2 GB database, which put
+    # writes into lock contention and killed engagement runs outright.
+    # Superseded ci_run rows are read by nobody; this is how long they linger.
+    ci_event_retention_days: int = 2
     # F1: the outbox executor sweep (Q7). Off = proposals queue but never send.
     action_executor_enabled: bool = True
     min_health_score: int = 40
