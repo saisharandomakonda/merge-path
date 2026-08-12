@@ -26,6 +26,7 @@ from app.config import settings
 from app.db.models import ActionProposal, EvidenceBundle, PublicAction
 from app.schemas.ledger import ProposalFreshness
 from app.services.action_ledger import queue_public_action
+from app.services.pacing import spacing_hold
 from app.services.public_action_gateway import (
     PublicActionExecutionError,
     PublicActionGatewayNotReady,
