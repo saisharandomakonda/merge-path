@@ -120,7 +120,7 @@ def prune_superseded_events(
         # Commit per chunk so the write lock is released between statements
         # rather than held for the whole sweep.
         db.commit()
-    # The bulk delete skips the identity map for speed, which leaves the caller
+    # The bulk deletes skip the identity map for speed, which leaves the caller
     # holding objects that no longer exist. Expiring makes the session tell the
     # truth on next access instead of serving a deleted row from cache.
     db.expire_all()
