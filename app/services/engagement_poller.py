@@ -460,6 +460,18 @@ def kickoff_for_repo(
             if diagnostics is not None:
                 diagnostics["outcome"] = "repo_missing_or_paused"
             return 0
+        # The hourly cron that calls this is gated, but the onboarding/rescan
+        # stage calls it too — so with the credential rejected the rescans that
+        # succeed kept spawning engagement runs that could only abandon at
+        # preflight: 130 an hour on 2026-08-12, every one of them doomed before
+        # it started. Read-only check; the probing variant would make this a
+        # second writer inside somebody else's transaction.
+        from app.services.github_health import credential_known_bad
+
+        if credential_known_bad(db):
+            if diagnostics is not None:
+                diagnostics["outcome"] = "github_credential_rejected"
+            return 0
         per_repo_cap = _runtime_int(
             db, "max_outstanding_comments_per_repo", settings.max_outstanding_comments_per_repo
         )
