@@ -226,6 +226,17 @@ def _ensure_supply(autonomy: dict[str, Any], *, already_queued: int = 0) -> dict
     if already_queued > 0:
         return {"triggered": False, "reason": "sweep_already_queued_work"}
     db = session_scope()
+    # A rescan is a GitHub read. Blind, every run it queues abandons at
+    # preflight — and because the watchdog fires them in one burst, ~150 an
+    # hour opened write transactions at the same instant and lost the lock
+    # race against real work (2026-08-12: nine runs a minute dying on
+    # "database is locked" after the full 30s busy_timeout). Idle is the
+    # correct behaviour when there is nothing we are allowed to read.
+    from app.services.github_health import credential_ok
+
+    if not credential_ok(db):
+        db.close()
+        return {"triggered": False, "reason": "github_credential_rejected"}
     queued: list[int] = []
     try:
         inflight = (
