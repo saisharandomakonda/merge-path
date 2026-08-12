@@ -202,3 +202,33 @@ def test_the_supply_watchdog_still_runs_when_github_is_healthy(db):
     db.commit()
     result = _ensure_supply({"scheduled": 0})
     assert result.get("reason") != "github_credential_rejected"
+
+
+def test_the_onboarding_stage_does_not_spawn_doomed_engagement_runs(db):
+    """The hourly cron is gated, but the rescan stage calls this directly.
+
+    On 2026-08-12 the rescans that succeeded kept queuing 130 engagement runs
+    an hour, every one abandoning at preflight on a rejected credential.
+    """
+    from app.services.engagement_poller import kickoff_for_repo
+
+    user = db.query(User).first()
+    repo = Repository(
+        user_id=user.id,
+        upstream_url="https://github.com/u/doomed",
+        upstream_owner="u",
+        upstream_name="doomed",
+        fork_url="https://github.com/o/doomed",
+        fork_owner="o",
+        fork_name="doomed",
+    )
+    db.add(repo)
+    db.flush()
+
+    _seed(db, ok=False)
+    diagnostics: dict = {}
+    repo_id = repo.id
+    db.commit()
+    queued = kickoff_for_repo(repo_id, diagnostics=diagnostics)
+    assert queued == 0
+    assert diagnostics["outcome"] == "github_credential_rejected"
