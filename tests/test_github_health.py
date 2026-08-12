@@ -232,3 +232,15 @@ def test_the_onboarding_stage_does_not_spawn_doomed_engagement_runs(db):
     queued = kickoff_for_repo(repo_id, diagnostics=diagnostics)
     assert queued == 0
     assert diagnostics["outcome"] == "github_credential_rejected"
+
+
+def test_follow_through_does_not_promote_runs_that_can_only_abandon(db):
+    """The task is fulfilled by observed GitHub truth, so a blind promotion
+    loops forever: run abandons at preflight, task stays pending, promoted
+    again next sweep. ~130 doomed runs an hour on 2026-08-12."""
+    from app.services.follow_through_promoter import promote_pending_follow_through
+
+    _seed(db, ok=False)
+    result = promote_pending_follow_through(db)
+    assert result["promoted"] == []
+    assert result["blocked"] == "github_credential_rejected"
