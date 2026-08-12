@@ -116,6 +116,25 @@ def credential_ok(db: Session, *, max_age_minutes: int = DEFAULT_MAX_AGE_MINUTES
     return ok
 
 
+def credential_known_bad(db: Session, *, max_age_minutes: int = DEFAULT_MAX_AGE_MINUTES) -> bool:
+    """True only when a fresh cache already says GitHub refused us.
+
+    Read-only on purpose. ``credential_ok`` probes and writes the cache when it
+    is stale, which is right for the paths that are about to call GitHub — but
+    a background sweep that merely wants to know whether to queue work must not
+    become a second writer. On 2026-08-12 it did, and its uncommitted
+    ``settings_kv`` insert deadlocked against the caller's own transaction.
+
+    Unknown means "carry on": the outbox and the scheduler refresh this cache
+    on their own cadence, so a sweep can safely piggyback on what they learned
+    and default to working when nothing is recorded.
+    """
+    cached = _read_cache(db, max_age_minutes=max_age_minutes)
+    if cached is None:
+        return False
+    return not bool(cached.get("ok", True))
+
+
 def in_recovery_ramp(db: Session) -> bool:
     """True while we are inside the post-recovery caution window.
 
