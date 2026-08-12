@@ -39,28 +39,29 @@ _log = get_logger(__name__)
 _PRUNABLE_EVENT_TYPES = ("ci_run",)
 
 
-def _unreferenced() -> list[Any]:
-    """Filters excluding events some other table still points at.
+def _held_by_a_promise() -> Any:
+    """Filter excluding events a follow-through task still hangs off.
 
     ``OutcomeLabel`` and ``FollowThroughTask`` both hold the event under
-    ``ondelete="RESTRICT"``. That constraint is the schema stating which events
-    stopped being exhaust: a CI observation that was classified, or that a
-    promise now hangs off, is an outcome and is kept for good. Filtering here
-    rather than catching the integrity error keeps one referenced row from
-    failing a whole 20,000-row sweep.
+    ``ondelete="RESTRICT"``, but they mean different things here.
+
+    A label is not evidence that an event matters: the observer classifies
+    *every* event it records, so ``outcome_labels`` is a second copy of the
+    same exhaust — 327,844 rows against 327,844 events on 2026-08-12, of which
+    323,345 described superseded CI polls. Its only reader joins on
+    ``is_current``, exactly as the event's readers do, so a label on a
+    superseded row is as unread as the row. The pair is pruned together.
+
+    A follow-through task is the opposite: it is a promise the system made off
+    the back of that observation, and it must outlive any retention policy.
     """
-    from app.db.models import FollowThroughTask, OutcomeLabel
-
-    return [
-        ~db_exists(OutcomeLabel.observed_event_id),
-        ~db_exists(FollowThroughTask.source_event_id),
-    ]
-
-
-def db_exists(column: Any) -> Any:
     from sqlalchemy import exists, select
 
-    return exists(select(1).where(column == ObservedEvent.id))
+    from app.db.models import FollowThroughTask
+
+    return ~exists(
+        select(1).where(FollowThroughTask.source_event_id == ObservedEvent.id)
+    )
 
 
 def prune_superseded_events(
