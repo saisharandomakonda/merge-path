@@ -333,6 +333,13 @@ def execute_requested_actions(db: Session, *, limit: int = 5) -> dict[str, Any]:
             # whole queue until midnight.
             capped.append({"action_id": action.id, "cap": cap})
             continue
+        # Paced mode: the interval floor between consecutive sends of this
+        # class. Skip rather than stop — comments and PRs run on independent
+        # clocks, so a held comment must not delay a PR that is already clear.
+        hold = spacing_hold(db, action)
+        if hold is not None:
+            capped.append({"action_id": action.id, "cap": hold})
+            continue
         try:
             result = execute_public_action(db, public_action_id=action.id)
             executed.append(
