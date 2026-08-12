@@ -101,3 +101,10 @@ def prune_superseded_events_sync() -> dict[str, Any]:
         return {"deleted": 0, "error": type(exc).__name__}
     finally:
         db.close()
+
+
+async def prune_events_job(ctx: dict[str, Any]) -> dict[str, Any]:
+    """ARQ entry point. Offloaded: a sync body would block arq's event loop."""
+    from app.pipeline.queue import offload
+
+    return await offload(prune_superseded_events_sync)

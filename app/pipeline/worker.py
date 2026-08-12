@@ -55,6 +55,7 @@ try:
     from app.pipeline.queue import run_pipeline_arq
     from app.pipeline.traction_worker import poll_traction
     from app.services.autonomy_doctor import autonomy_doctor_job
+    from app.services.db_retention import prune_events_job
     from app.services.discussion_engager import run_discussion_engager
     from app.services.engagement_poller import auto_kickoff_engagement, poll_engagement
     from app.services.engagement_results import sync_engagement_results
@@ -146,7 +147,7 @@ try:
         ceiling and far above the north star's daily need.
         """
 
-        functions = [run_action_executor_job, autonomy_doctor_job]
+        functions = [run_action_executor_job, autonomy_doctor_job, prune_events_job]
         redis_settings = RedisSettings.from_dsn(settings.redis_url)
         queue_name = "mergepath:outbox"
         max_jobs = 2
@@ -156,6 +157,9 @@ try:
             # worker: the watchdog has to run precisely when the main worker is
             # in trouble, so it must not share that worker's job slots.
             cron(autonomy_doctor_job, minute={7}, run_at_startup=True),
+            # Observation-log retention. Hourly rather than daily: one sweep is
+            # bounded at 20k rows, and the backlog it drains was six figures.
+            cron(prune_events_job, minute={23}, run_at_startup=True),
         ]
 
 
