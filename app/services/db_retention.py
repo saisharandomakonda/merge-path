@@ -1,0 +1,103 @@
+"""Keeping the observation log from becoming the outage.
+
+``observed_events`` is append-only by design: each poll writes a new row and
+marks the previous one for that subject ``is_current = False``. That is correct
+for issue comments, reviews and merges — a few thousand rows that traction math
+reads and that are worth keeping.
+
+CI is different in kind. Every poll of every open pull request writes another
+``ci_run`` row and supersedes the last, so the table grows with polling
+frequency rather than with anything that happened. On 2026-08-12 that reached
+323,345 ``ci_run`` rows out of 327,844 total — 98.6% of the table, in a 1.2 GB
+database — of which only a handful were current. The cost was not disk: writes
+began contending, and engagement runs started dying on
+``database is locked`` after waiting out the full 30-second ``busy_timeout``.
+Successful runs fell from ~50/hour to zero.
+
+Age-based retention would not have helped: only 4,734 rows were older than
+thirty days. The bloat is *superseded rows inside the window*, so that is what
+this prunes — and only for ``ci_run``, whose superseded rows no reader ever
+queries (every consumer filters ``is_current.is_(True)``). Nothing that carries
+outcome meaning is touched.
+"""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+from sqlalchemy.orm import Session
+
+from app.config import settings
+from app.db.models import ObservedEvent
+from app.utils.logging import get_logger
+
+_log = get_logger(__name__)
+
+# Only event types whose superseded rows are pure polling exhaust. Everything
+# else in observed_events is an outcome and is kept regardless of age.
+_PRUNABLE_EVENT_TYPES = ("ci_run",)
+
+
+def prune_superseded_events(
+    db: Session, *, now: datetime | None = None, limit: int = 20_000
+) -> dict[str, Any]:
+    """Delete superseded CI observations older than the retention window.
+
+    Bounded per sweep: a single 300k-row delete would hold the write lock for
+    exactly as long as the contention this exists to prevent. Successive daily
+    sweeps drain the backlog instead.
+    """
+    now = now or datetime.now(UTC)
+    cutoff = now - timedelta(days=settings.ci_event_retention_days)
+
+    doomed = (
+        db.query(ObservedEvent.id)
+        .filter(
+            ObservedEvent.event_type.in_(_PRUNABLE_EVENT_TYPES),
+            ObservedEvent.is_current.is_(False),
+            ObservedEvent.last_seen_at < cutoff,
+        )
+        .order_by(ObservedEvent.id.asc())
+        .limit(limit)
+        .all()
+    )
+    ids = [row[0] for row in doomed]
+    if not ids:
+        return {"deleted": 0, "remaining": 0}
+
+    deleted = (
+        db.query(ObservedEvent)
+        .filter(ObservedEvent.id.in_(ids))
+        .delete(synchronize_session=False)
+    )
+    db.flush()
+
+    remaining = (
+        db.query(ObservedEvent)
+        .filter(
+            ObservedEvent.event_type.in_(_PRUNABLE_EVENT_TYPES),
+            ObservedEvent.is_current.is_(False),
+            ObservedEvent.last_seen_at < cutoff,
+        )
+        .count()
+    )
+    _log.info("pruned %d superseded ci observations, %d still queued", deleted, remaining)
+    return {"deleted": deleted, "remaining": remaining}
+
+
+def prune_superseded_events_sync() -> dict[str, Any]:
+    """Cron entrypoint: own session, own commit."""
+    from app.db.session import session_scope
+
+    db = session_scope()
+    try:
+        result = prune_superseded_events(db)
+        db.commit()
+        return result
+    except Exception as exc:
+        db.rollback()
+        _log.warning("event prune failed: %s", type(exc).__name__)
+        return {"deleted": 0, "error": type(exc).__name__}
+    finally:
+        db.close()
