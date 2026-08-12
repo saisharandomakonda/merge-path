@@ -170,7 +170,10 @@ def schedule_contributions(db: Session, *, now: datetime | None = None) -> dict[
         .filter(ActionProposal.status == "allowed", PublicAction.id.is_(None))
         .count()
     )
-    if unsent >= settings.max_unsent_backlog:
+    from app.services.pacing import queue_depth_target
+
+    backlog_ceiling = queue_depth_target()
+    if unsent >= backlog_ceiling:
         _log.info("scheduler idle: %s approved actions already waiting to send", unsent)
         return {"scheduled": 0, "skipped_backlog": True, "unsent": unsent, "runs": []}
 
