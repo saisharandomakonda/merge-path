@@ -176,3 +176,29 @@ def test_the_outbox_holds_everything_while_the_account_is_restricted(db, monkeyp
     result = execute_requested_actions(db, limit=5)
     assert result["executed"] == []
     assert result.get("credential_rejected") is True
+
+
+def test_the_supply_watchdog_stops_when_github_rejects_us(db):
+    """Blind rescans only queue runs that abandon at preflight.
+
+    Worse, the watchdog queues them in one burst: on 2026-08-12 ~150 doomed
+    runs an hour opened write transactions at the same instant and lost the
+    lock race against real work.
+    """
+    from app.services.pipeline_maintenance import _ensure_supply
+
+    _seed(db, ok=False)
+    db.commit()
+    result = _ensure_supply({"scheduled": 0})
+    assert result["triggered"] is False
+    assert result["reason"] == "github_credential_rejected"
+
+
+def test_the_supply_watchdog_still_runs_when_github_is_healthy(db):
+    """The gate must close only on a definite rejection, never by default."""
+    from app.services.pipeline_maintenance import _ensure_supply
+
+    _seed(db, ok=True)
+    db.commit()
+    result = _ensure_supply({"scheduled": 0})
+    assert result.get("reason") != "github_credential_rejected"

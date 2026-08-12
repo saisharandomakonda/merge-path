@@ -234,7 +234,12 @@ def _ensure_supply(autonomy: dict[str, Any], *, already_queued: int = 0) -> dict
     # correct behaviour when there is nothing we are allowed to read.
     from app.services.github_health import credential_ok
 
-    if not credential_ok(db):
+    healthy = credential_ok(db)
+    # The probe refreshes a cached health row. Commit it now: leaving that
+    # write uncommitted holds the write lock for the whole sweep, which is the
+    # contention this gate exists to remove.
+    db.commit()
+    if not healthy:
         db.close()
         return {"triggered": False, "reason": "github_credential_rejected"}
     queued: list[int] = []
