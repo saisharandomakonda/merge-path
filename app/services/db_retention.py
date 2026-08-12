@@ -39,6 +39,30 @@ _log = get_logger(__name__)
 _PRUNABLE_EVENT_TYPES = ("ci_run",)
 
 
+def _unreferenced() -> list[Any]:
+    """Filters excluding events some other table still points at.
+
+    ``OutcomeLabel`` and ``FollowThroughTask`` both hold the event under
+    ``ondelete="RESTRICT"``. That constraint is the schema stating which events
+    stopped being exhaust: a CI observation that was classified, or that a
+    promise now hangs off, is an outcome and is kept for good. Filtering here
+    rather than catching the integrity error keeps one referenced row from
+    failing a whole 20,000-row sweep.
+    """
+    from app.db.models import FollowThroughTask, OutcomeLabel
+
+    return [
+        ~db_exists(OutcomeLabel.observed_event_id),
+        ~db_exists(FollowThroughTask.source_event_id),
+    ]
+
+
+def db_exists(column: Any) -> Any:
+    from sqlalchemy import exists, select
+
+    return exists(select(1).where(column == ObservedEvent.id))
+
+
 def prune_superseded_events(
     db: Session, *, now: datetime | None = None, limit: int = 20_000
 ) -> dict[str, Any]:
