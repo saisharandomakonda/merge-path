@@ -184,13 +184,15 @@ def _effective_caps(db: Session) -> tuple[int, int]:
     fortnight is to sit through.
     """
     from app.services.github_health import in_recovery_ramp
+    from app.services.pacing import daily_send_budget
 
+    comment_cap, pr_cap = daily_send_budget()
     if in_recovery_ramp(db):
         return (
-            min(settings.daily_comment_cap, settings.recovery_daily_comment_cap),
-            min(settings.daily_pr_cap, settings.recovery_daily_pr_cap),
+            min(comment_cap, settings.recovery_daily_comment_cap),
+            min(pr_cap, settings.recovery_daily_pr_cap),
         )
-    return settings.daily_comment_cap, settings.daily_pr_cap
+    return comment_cap, pr_cap
 
 
 def _cap_reached(db: Session, action: PublicAction) -> str | None:
