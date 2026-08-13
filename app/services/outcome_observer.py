@@ -737,6 +737,18 @@ def sync_outcome_observer_sync(*, user_id: int | None = None) -> dict[str, int]:
     db = session_scope()
     try:
         totals = {"repos": 0, "events": 0, "labels": 0, "failed": 0, "tasks_pending": 0, "tasks_escalated": 0}
+        # Observation is entirely GitHub reads. With the credential rejected
+        # every call fails, but the sweep still walks every tracked issue and
+        # pull request of every repository, logging a failure for each — dozens
+        # a minute, saturating the worker so that real runs time out at their
+        # 30s stage budget (six engagement runs died that way at 04:12 on
+        # 2026-08-13). Nothing is lost by waiting: GitHub truth is still there
+        # when access returns, and the sweep re-reads it from scratch.
+        from app.services.github_health import credential_known_bad
+
+        if credential_known_bad(db):
+            _log.info("outcome observer idle: GitHub is not accepting our credential")
+            return totals
         users = {user.id: user for user in db.query(User).all()}
         clients: dict[int, GitHubClient] = {}
         repo_query = db.query(Repository)
