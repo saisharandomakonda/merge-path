@@ -244,3 +244,16 @@ def test_follow_through_does_not_promote_runs_that_can_only_abandon(db):
     result = promote_pending_follow_through(db)
     assert result["promoted"] == []
     assert result["blocked"] == "github_credential_rejected"
+
+
+def test_the_outcome_observer_stops_when_github_rejects_us(db):
+    """Observation is pure GitHub reads; blind it walks every tracked issue
+    and PR only to log a failure for each — dozens a minute, saturating the
+    worker until real runs died at their 30s stage budget."""
+    from app.services.outcome_observer import sync_outcome_observer_sync
+
+    _seed(db, ok=False)
+    db.commit()
+    totals = sync_outcome_observer_sync()
+    assert totals["repos"] == 0
+    assert totals["failed"] == 0
