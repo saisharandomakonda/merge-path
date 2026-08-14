@@ -178,11 +178,22 @@ def select_cohort(
     if not candidates:
         return {"selected": [], "skipped": "no_repositories"}
 
-    ranked = sorted(
-        ((score_repo(db, repo, now=now), repo) for repo in candidates),
-        key=lambda pair: (-pair[0], pair[1].id),
-    )
-    chosen = [repo for _score, repo in ranked[: settings.paced_cohort_size]]
+    pinned = _pinned_full_names()
+    if pinned:
+        by_name = {
+            f"{repo.upstream_owner}/{repo.upstream_name}": repo for repo in candidates
+        }
+        chosen = [by_name[name] for name in pinned if name in by_name]
+        ranked = [(1.0, repo) for repo in chosen]
+        missing = [name for name in pinned if name not in by_name]
+        if missing:
+            _log.warning("pinned cohort names not in the pool: %s", ", ".join(missing))
+    else:
+        ranked = sorted(
+            ((score_repo(db, repo, now=now), repo) for repo in candidates),
+            key=lambda pair: (-pair[0], pair[1].id),
+        )
+        chosen = [repo for _score, repo in ranked[: settings.paced_cohort_size]]
     chosen_ids = [repo.id for repo in chosen]
 
     for repo in candidates:
