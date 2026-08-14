@@ -28,9 +28,18 @@ _SEQ = itertools.count()
 
 @pytest.fixture
 def paced(monkeypatch):
+    """Paced mode with the shipped pin stubbed out.
+
+    Most tests here exercise the scorer; the shipped cohort names real
+    upstream repositories that no fixture creates, so leaving the pin active
+    would make every one of them a test of the fallback path instead.
+    """
+    from app.services import repo_curation
+
     monkeypatch.setattr(settings, "paced_mode", True)
     monkeypatch.setattr(settings, "paced_cohort_size", 3)
     monkeypatch.setattr(settings, "paced_cohort_tenure_days", 7)
+    monkeypatch.setattr(repo_curation, "_pinned_full_names", lambda: [])
     return settings
 
 
@@ -186,3 +195,14 @@ def test_the_shipped_pin_names_ten_real_repositories():
     assert all("/" in entry["repo"] for entry in repos)
     assert all(entry["why"].strip() for entry in repos)
     assert payload["signals_excluded"], "record why the degenerate signals were dropped"
+
+
+def test_a_pin_that_matches_nothing_does_not_pause_the_whole_pool(db, paced, monkeypatch):
+    """Honouring an unmatched pin would leave the system with no work at all."""
+    from app.services import repo_curation
+
+    user = db.query(User).first()
+    for _ in range(5):
+        _signal(db, _repo(db, user))
+    monkeypatch.setattr(repo_curation, "_pinned_full_names", lambda: ["nobody/nothing"])
+    assert len(select_cohort(db, user)["selected"]) == settings.paced_cohort_size
