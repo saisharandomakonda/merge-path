@@ -121,6 +121,27 @@ def score_repo(db: Session, repo: Repository, *, now: datetime | None = None) ->
     )
 
 
+def _pinned_full_names() -> list[str]:
+    """The pinned ``owner/name`` list, or empty when the pin is absent.
+
+    A missing or malformed file is not an error: it simply means selection
+    falls back to scoring, which is where this ends up once the responsiveness
+    signals are trustworthy again.
+    """
+    import json
+    from pathlib import Path
+
+    path = Path(__file__).resolve().parents[2] / PINNED_COHORT_FILE
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    repos = payload.get("repos")
+    if not isinstance(repos, list):
+        return []
+    return [str(entry["repo"]) for entry in repos if isinstance(entry, dict) and entry.get("repo")]
+
+
 def _read_cohort(db: Session) -> dict[str, Any] | None:
     row = db.query(SettingKV).filter(SettingKV.key == COHORT_KEY).first()
     value = row.value if row else None
