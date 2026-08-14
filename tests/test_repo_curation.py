@@ -142,3 +142,47 @@ def test_paced_mode_off_selects_nothing(db, monkeypatch):
     monkeypatch.setattr(settings, "paced_mode", False)
     user = db.query(User).first()
     assert select_cohort(db, user)["skipped"] == "paced_mode_off"
+
+
+def test_the_pinned_cohort_is_used_when_present(db, paced, monkeypatch):
+    """The scorer cannot be trusted while 60% of its inputs are constants."""
+    from app.services import repo_curation
+
+    user = db.query(User).first()
+    wanted = _repo(db, user)
+    wanted.upstream_owner, wanted.upstream_name = "posit-dev", "py-shiny"
+    for _ in range(4):
+        _signal(db, _repo(db, user), response=0.99, review_hours=1.0, merge=0.99)
+    _signal(db, wanted, response=0.0, review_hours=300.0, merge=0.0, commit_days=200)
+    db.flush()
+
+    monkeypatch.setattr(
+        repo_curation, "_pinned_full_names", lambda: ["posit-dev/py-shiny"]
+    )
+    result = select_cohort(db, user)
+    assert result["selected"] == [wanted.id], "the pin must beat the scorer"
+
+
+def test_a_missing_pin_falls_back_to_scoring(db, paced, monkeypatch):
+    from app.services import repo_curation
+
+    user = db.query(User).first()
+    for _ in range(5):
+        _signal(db, _repo(db, user))
+    monkeypatch.setattr(repo_curation, "_pinned_full_names", lambda: [])
+    assert len(select_cohort(db, user)["selected"]) == settings.paced_cohort_size
+
+
+def test_the_shipped_pin_names_ten_real_repositories():
+    """Guards the file itself: ten entries, each with a reason."""
+    import json
+    from pathlib import Path
+
+    payload = json.loads(
+        (Path(__file__).resolve().parents[1] / "docs/northstar/cohort_v1.json").read_text()
+    )
+    repos = payload["repos"]
+    assert len(repos) == 10
+    assert all("/" in entry["repo"] for entry in repos)
+    assert all(entry["why"].strip() for entry in repos)
+    assert payload["signals_excluded"], "record why the degenerate signals were dropped"

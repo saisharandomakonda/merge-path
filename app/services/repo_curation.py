@@ -200,11 +200,15 @@ def select_cohort(
         return {"selected": [], "skipped": "no_repositories"}
 
     pinned = _pinned_full_names()
-    if pinned:
-        by_name = {
-            f"{repo.upstream_owner}/{repo.upstream_name}": repo for repo in candidates
-        }
-        chosen = [by_name[name] for name in pinned if name in by_name]
+    by_name = {f"{repo.upstream_owner}/{repo.upstream_name}": repo for repo in candidates}
+    resolved = [by_name[name] for name in pinned if name in by_name] if pinned else []
+    if pinned and not resolved:
+        # The pin names nothing we actually have. Honouring it would pause every
+        # repository and leave the system with no work at all, so the scorer —
+        # imperfect as it is — is the safer answer.
+        _log.warning("pinned cohort matched no repository in the pool; scoring instead")
+    if resolved:
+        chosen = resolved
         ranked = [(1.0, repo) for repo in chosen]
         missing = [name for name in pinned if name not in by_name]
         if missing:
