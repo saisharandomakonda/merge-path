@@ -37,6 +37,18 @@ _log = get_logger(__name__)
 COHORT_KEY = "paced:cohort"
 NOT_IN_COHORT_REASON = "not_in_cohort"
 
+# A hand-checked cohort, selected 2026-08-14 from live signals and recorded in
+# docs/northstar/cohort_v1.json with a reason per repository. It exists because
+# the automatic scorer cannot be trusted yet: `maintainer_response_rate` reads
+# 0.0 and `external_merge_rate` reads 1.0 on all 84 repositories, so 60% of the
+# score is a constant and every candidate ties. Selection instead used review
+# latency, commit recency, eligible-issue supply, and inbound engagement per
+# comment we had already sent — the fields that actually vary.
+#
+# Delete the pin once those two signals are real again; ``select_cohort`` falls
+# back to scoring automatically.
+PINNED_COHORT_FILE = "docs/northstar/cohort_v1.json"
+
 # Weights sum to 1.0. Responsiveness dominates deliberately: every other
 # property is worthless if nobody answers.
 _WEIGHTS = {
