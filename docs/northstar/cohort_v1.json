@@ -1,0 +1,138 @@
+{
+  "version": 1,
+  "selected_on": "2026-08-14",
+  "tenure_days": 7,
+  "selection_basis": "live health signals + our own engagement history, dev DB, 84 candidate repositories",
+  "signals_excluded": {
+    "maintainer_response_rate": "degenerate — 0.0 on all 84 repositories, not a real measurement",
+    "external_merge_rate": "degenerate — 1.0 on all 84 repositories, not a real measurement"
+  },
+  "signals_used": [
+    "median_review_hours (varies 0.1–290h across the pool)",
+    "days since last commit",
+    "count of open, eligible, indexed issues",
+    "observed inbound events per comment we already sent (engagement return)"
+  ],
+  "repos": [
+    {
+      "repo": "posit-dev/py-shiny",
+      "stars": 1745,
+      "median_review_hours": 0.5,
+      "last_commit_days": 6,
+      "eligible_issues": 67,
+      "our_comments_sent": 17,
+      "inbound_events": 144,
+      "return_ratio": 8.5,
+      "why": "Half-hour median review is the fastest in the pool at real scale, and the highest inbound return of any repo we have already worked. Maintained by Posit; contribution process is documented and enforced."
+    },
+    {
+      "repo": "rotki/rotki",
+      "stars": 3969,
+      "median_review_hours": 0.4,
+      "last_commit_days": 4,
+      "eligible_issues": 73,
+      "our_comments_sent": 5,
+      "inbound_events": 19,
+      "return_ratio": 3.8,
+      "why": "Near-immediate review, large eligible backlog, and only five prior comments from us — effectively a fresh start with a fast-moving team."
+    },
+    {
+      "repo": "eclipse-sumo/sumo",
+      "stars": 4129,
+      "median_review_hours": 19.1,
+      "last_commit_days": 1,
+      "eligible_issues": 70,
+      "our_comments_sent": 3,
+      "inbound_events": 76,
+      "return_ratio": 25.3,
+      "why": "Highest engagement return in the pool (25 inbound events for 3 comments) and almost no prior contact. Eclipse Foundation governance means a real review process rather than a silent queue."
+    },
+    {
+      "repo": "getsolus/packages",
+      "stars": 136,
+      "median_review_hours": 8.4,
+      "last_commit_days": 0,
+      "eligible_issues": 80,
+      "our_comments_sent": 8,
+      "inbound_events": 46,
+      "return_ratio": 5.8,
+      "why": "Committed today, sub-day review, 80 eligible issues. A small distro-packaging project where a competent outside fix is visible rather than lost."
+    },
+    {
+      "repo": "OWASP/Nest",
+      "stars": 423,
+      "median_review_hours": 12.7,
+      "last_commit_days": 0,
+      "eligible_issues": 73,
+      "our_comments_sent": 6,
+      "inbound_events": 27,
+      "return_ratio": 4.5,
+      "why": "Committed today, half-day review, minimal prior contact. OWASP actively recruits outside contributors, so a stranger opening a PR is expected rather than suspicious."
+    },
+    {
+      "repo": "milvus-io/pymilvus",
+      "stars": 1406,
+      "median_review_hours": 0.1,
+      "last_commit_days": 9,
+      "eligible_issues": 78,
+      "our_comments_sent": 20,
+      "inbound_events": 84,
+      "return_ratio": 4.2,
+      "why": "Fastest recorded review in the pool. Client-library issues are small, self-contained and testable — the shape of work most likely to pass validation and land."
+    },
+    {
+      "repo": "holoviz/hvplot",
+      "stars": 1356,
+      "median_review_hours": 2.7,
+      "last_commit_days": 14,
+      "eligible_issues": 64,
+      "our_comments_sent": 16,
+      "inbound_events": 148,
+      "return_ratio": 9.3,
+      "why": "Second-highest return among repos we have already worked, with a sub-3-hour review median. The fortnight since the last commit is the one risk; reassess at tenure end."
+    },
+    {
+      "repo": "catalyst-cooperative/pudl",
+      "stars": 600,
+      "median_review_hours": 12.1,
+      "last_commit_days": 4,
+      "eligible_issues": 74,
+      "our_comments_sent": 15,
+      "inbound_events": 26,
+      "return_ratio": 1.7,
+      "why": "Data-pipeline project with clear reproducible issues and a maintainer team that reviews within half a day. The lowest return ratio in the cohort — kept as the deliberate test of whether that ratio predicts anything."
+    },
+    {
+      "repo": "LMFDB/lmfdb",
+      "stars": 293,
+      "median_review_hours": 10.0,
+      "last_commit_days": 1,
+      "eligible_issues": 77,
+      "our_comments_sent": 17,
+      "inbound_events": 45,
+      "return_ratio": 2.6,
+      "why": "Active daily, ten-hour review, 77 eligible issues. Academic project where correctness matters more than volume — a good match for evidence-first contributions."
+    },
+    {
+      "repo": "ROCm/TheRock",
+      "stars": 1202,
+      "median_review_hours": 9.3,
+      "last_commit_days": 1,
+      "eligible_issues": 49,
+      "our_comments_sent": 9,
+      "inbound_events": 31,
+      "return_ratio": 3.4,
+      "why": "AMD-maintained, committed yesterday, sub-day review. Smallest eligible backlog in the cohort, which is fine at ten PRs a day across ten repositories."
+    }
+  ],
+  "rejected_with_reason": {
+    "Priivacy-ai/spec-kitty": "our own sandbox repository, not an upstream target",
+    "Scottcjn/rustchain-bounties": "bounty-farming repository; paid-task culture is not the contribution culture this is for, despite the best return ratio in the pool",
+    "GTNewHorizons/GT-New-Horizons-Modpack": "game modpack, 0 inbound events, not a codebase where our fixes apply",
+    "cobbler/cobbler": "141h median review, last commit 18 days ago, and 55 comments already sent — slow and already saturated",
+    "amd/gaia": "133h median review",
+    "RDFLib/rdflib": "291h median review — a PR there is stored, not reviewed",
+    "maziyarpanahi/openmed": "6 inbound events against 15 comments sent; the lowest return in the pool",
+    "Bears-R-Us/arkouda": "30 comments already sent for 24 inbound; goodwill already spent"
+  }
+}
